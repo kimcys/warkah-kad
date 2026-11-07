@@ -169,6 +169,16 @@ try {
   await shot("step3-chosen");
   if (!DESKTOP) await ev(`document.querySelector('.cd-sheet .close').click()`);
   check("going back to 'follow the theme' removes the choice", await ev(`(()=>{[...document.querySelectorAll('.cd-models')][0].querySelector('.cd-model.auto').click();return true})()`) && (await sleep(1500), (await serverCard(cardId)).draft.couple.model.groom === undefined));
+  // the outfit colour of a figure: swatches, a small recoloured picture, saved with the card
+  check("each figure has an outfit colour picker with a small picture", (await ev(`document.querySelectorAll('.cd-outfit-view').length`)) === 2 && (await ev(`document.querySelectorAll('.cd-outfit').length`)) >= 12);
+  await ev(`(()=>{const sw=[...document.querySelectorAll('.cd-outfits')][0];[...sw.querySelectorAll('button.cd-outfit')].find(b=>b.textContent.includes('Hijau zamrud')).click();return true})()`);
+  await sleep(1500);
+  check("choosing a colour is saved on the server and marked", (await serverCard(cardId)).draft?.couple?.outfit?.groom === "#1F6B4F" && await ev(`[...document.querySelectorAll('.cd-outfits')][0].querySelector('.cd-outfit.on').textContent.includes('Hijau zamrud')`));
+  check("the small picture is painted in that colour (green pixels on the figure)", await ev(`(()=>{const c=document.querySelectorAll('.cd-outfit-view')[0];const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let green=0;for(let i=0;i<d.length;i+=4){if(d[i+3]>200&&d[i+1]>d[i]+25&&d[i+1]>d[i+2]+10)green++}return green>400})()`));
+  await shot("step3-outfit");
+  await ev(`[...document.querySelectorAll('.cd-outfits')][0].querySelector('button.cd-outfit').click()`);
+  await sleep(1200);
+  check("'Asal' puts the figure back as it was", (await serverCard(cardId)).draft?.couple?.outfit?.groom == null);
   check("music: the song field is there on this step", await ev(`document.body.innerText.includes('Belum ada lagu')`));
 
   // ---------- steps 4 and 5: pictures and extras (the tier is set by an admin for now, so set it the same way)
@@ -314,6 +324,24 @@ try {
     check("the live card is not offered to search engines (a wedding invitation is private), and every photo of theirs is there", await ev(`(async()=>{const urls=[...document.images].map(i=>i.getAttribute('src')).filter(s=>s&&s.includes('/event/'));const codes=await Promise.all(urls.map(u=>fetch(u).then(r=>r.status)));return !!document.querySelector('meta[name=robots][content*=noindex]') && urls.length>=4 && codes.every(c=>c===200)})()`));
     await shot("live-card");
     console.log("INFO live card errors:", JSON.stringify(jsErrors.slice(before2, before2 + 2)).slice(0, 300));
+    // a guest uses the live card: its RSVP form writes to Warkah Kad's own store, not to Firebase
+    check("the live card is set to use Warkah Kad's own store", (await ev(`JSON.parse(document.getElementById('warkah-data').textContent).store.mode`)) === "cloudflare");
+    await ev(`document.querySelector('[data-panel="rsvpPanel"]').click()`); await sleep(600);
+    await ev(`(()=>{const f=document.querySelector('#rsvpForm');const set=(el,v,e)=>{el.value=v;el.dispatchEvent(new Event(e,{bubbles:true}))};set(f.querySelector('[name=name]'),'Tetamu Walk','input');set(f.querySelector('[name=attendance]'),'Hadir','change');set(f.querySelector('[name=guests]'),'2','change');set(f.querySelector('[name=message]'),'Selamat pengantin baru','input');f.requestSubmit()})()`);
+    const answers = async () => ev(`fetch('/api/cards/${cardId}/guests',{credentials:'same-origin'}).then(r=>r.json())`);
+    let seen = {}; for (let i = 0; i < 40; i++) { seen = await answers(); if (seen.rsvps?.length && seen.wishes?.length) break; await sleep(250); }
+    check("Warkah Kad holds the guest's RSVP and wish, with the name", seen.rsvps?.some((r) => r.name === "Tetamu Walk" && r.attendance === "Hadir" && r.guests === 2) && seen.wishes?.some((w) => w.message === "Selamat pengantin baru"), JSON.stringify(seen).slice(0, 200));
+    await sleep(500); await shot("guest-rsvp-sent");
+    const stats = await ev(`fetch('/api/g/${BRIDE.toLowerCase()}-farid/rsvp-stats').then(r=>r.json())`);
+    check("the public count the card shows is 2 guests coming", stats.guests === 2 && stats.attending === 1, JSON.stringify(stats));
+    // the customer reads it in their account
+    await nav(`/app/cards/${cardId}/guests`);
+    check("the guests screen lists the RSVP with the name", await waitFor(`document.querySelector('.gst-row') && document.querySelector('.gst-row').innerText.includes('Tetamu Walk') && document.querySelector('.gst-stat strong').textContent==='2'`, 8000));
+    await shot("guests-rsvp");
+    await click("Ucapan");
+    check("the Ucapan tab shows the wish, and the file for it can be downloaded", await waitFor(`document.querySelector('.gst-row') && document.querySelector('.gst-row').innerText.includes('Selamat pengantin baru')`, 4000) && (await ev(`document.querySelector('.gst a[download]').getAttribute('href')`)).includes('kind=wishes'));
+    await shot("guests-wishes");
+    await nav(`/app/cards/${cardId}/terbit`); await waitFor(`document.querySelector('.cd-pub')`);
     // changing the card afterwards makes the preview outdated
     await nav(`/app/cards/${cardId}/majlis`);
     await waitFor(`document.querySelector('.cd-form .field')`);
@@ -335,6 +363,15 @@ try {
     check("the card is back to paid and can still be edited", after.card?.status === "paid", JSON.stringify(after.card?.status));
   }
 
+  // ---------- Reka Khas: the customer asks the team for a designed theme
+  await nav("/app/requests");
+  check("the Reka Khas page asks for a name, a WhatsApp number and a description", await waitFor(`document.querySelector('.cd-req-page textarea')`));
+  await ev(`(()=>{const set=(el,v)=>{const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const f=document.querySelector('.cd-req-page');set(f.querySelector('input[type=text]'),'Dina Walk');set(f.querySelector('input[type=tel]'),'012-345 6789');set(f.querySelectorAll('textarea')[0],'Tema pantai senja dengan ombak emas.');return true})()`);
+  await click("Hantar permintaan");
+  check("the request is sent and appears in the customer's own list as waiting", await waitFor(`document.querySelector('.cd-req') && document.querySelector('.cd-req').innerText.includes('Dina Walk') && document.querySelector('.cd-req .cd-badge').innerText.includes('Baharu')`, 8000));
+  await shot("reka-khas");
+  check("the server holds it with a clean WhatsApp number", (await ev(`fetch('/api/requests',{credentials:'same-origin'}).then(r=>r.json())`)).requests.length === 1);
+
   // ---------- staff: the admin screen (this customer is made an admin, as `npm run make-admin` would)
   check("an ordinary customer has no Admin link", !(await ev(`[...document.querySelectorAll('.brandbar button')].some(b=>b.textContent==='Admin')`)));
   execSync(`cd api && npx wrangler d1 execute warkah-kad --local --command "UPDATE users SET role='admin' WHERE email='${email}'"`, { stdio: "ignore" });
@@ -354,6 +391,11 @@ try {
   await ev(`(()=>{const s=document.querySelector('.stf-row select');s.value='full';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   await ev(`[...document.querySelectorAll('.stf-row button')].find(b=>b.textContent.includes('Simpan pakej')).click()`);
   check("the tier can be changed afterwards", await waitFor(`document.querySelector('.stf-row').innerText.includes('Penuh')`) && (await serverCard(made.card.id)).card?.tier === "full");
+  check("the admin screen lists the Reka Khas request with a WhatsApp link", await waitFor(`document.querySelector('.stf-req') && document.querySelector('.stf-req').innerText.includes('Dina Walk') && document.querySelector('.stf-req a[href^="https://wa.me/60123456789"]')`, 8000));
+  await shot("admin-requests");
+  await ev(`(()=>{const r=document.querySelector('.stf-req');const s=r.querySelector('select');s.value='talking';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await ev(`[...document.querySelector('.stf-req').querySelectorAll('button')].find(b=>b.textContent.trim()==='Simpan').click()`);
+  check("the team's follow-up is saved and the customer's list shows it", await waitFor(`document.querySelector('.stf-req select').value==='talking'`, 6000) && (await ev(`fetch('/api/requests',{credentials:'same-origin'}).then(r=>r.json())`)).requests[0].status === "talking");
   await setInput(".stf-in", "tiada-siapa-begini");
   check("an empty search says so", await waitFor(`document.querySelector('.stf-none')`));
 

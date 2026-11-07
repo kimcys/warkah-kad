@@ -58,6 +58,8 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** State-changing requests must come from our own origin. SameSite=Lax already blocks cross-site cookies; this is the second lock. */
 export const sameOriginOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
+  // The guest API (/api/g/...) is called by published cards and uses no cookie, so there is nothing for a forged request to ride on; it has its own CORS rules.
+  if (new URL(c.req.url).pathname.startsWith("/api/g/")) return next();
   const origin = c.req.header("Origin");
   if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: "forbidden_origin" }, 403);
   await next();

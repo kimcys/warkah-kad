@@ -70,6 +70,9 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     getCardPublish: (id) => api(`/api/cards/${enc(id)}/publish`, { fresh: true }),
     publishCard: (id) => api(`/api/cards/${enc(id)}/publish`, { method: "POST", json: {} }),
     unpublishCard: (id) => api(`/api/cards/${enc(id)}/unpublish`, { method: "POST", json: {} }),
+    /* ----- what guests sent from the published card (the owner only) ----- */
+    getGuests: (id) => api(`/api/cards/${enc(id)}/guests`, { fresh: true }),
+    deleteWish: (id, wishId) => api(`/api/cards/${enc(id)}/wishes/${enc(wishId)}`, { method: "DELETE" }),
     /** kind: cover | portrait | gallery | gift | qr | music; slot: groom / bride for portraits, g1.. for gift photos. */
     uploadCardAsset(id, kind, file, slot) {
       const form = new FormData();
@@ -79,7 +82,13 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
       return api(`/api/cards/${enc(id)}/assets`, { method: "POST", form });
     },
     deleteCardAsset: (id, assetId) => api(`/api/cards/${enc(id)}/assets/${enc(assetId)}`, { method: "DELETE" }),
+    /* ----- Reka Khas: ask the team to design a theme ----- */
+    listRequests: async () => (await api("/api/requests", { fresh: true })).requests,
+    createRequest: (body) => api("/api/requests", { method: "POST", json: body }),
+
     /* ----- staff (admin accounts only) ----- */
+    adminRequests: (status = "") => api(`/api/admin/requests?status=${enc(status)}`, { fresh: true }),
+    adminPatchRequest: (id, body) => api(`/api/admin/requests/${enc(id)}`, { method: "PATCH", json: body }),
     adminCards: (q = "") => api(`/api/admin/cards?q=${enc(q)}`, { fresh: true }),
     adminLive: () => api("/api/admin/live", { fresh: true }),
     adminRefreshLive: () => api("/api/admin/live/refresh", { method: "POST", json: {} }),

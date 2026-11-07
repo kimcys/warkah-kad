@@ -113,12 +113,33 @@ export async function staffView(ctx) {
     } }, icon("check"), t("Kemas kini kad terbit"));
     liveBox.replaceChildren(h("div", { class: "stf-live-text" }, ...lines), go);
   }
+  // Reka Khas requests: who asked, how to reach them, where it stands, and a private note
+  const REQ = { new: "Baharu", talking: "Sedang berbincang", accepted: "Diterima", declined: "Tidak diteruskan", done: "Siap" };
+  const reqBox = h("div", { class: "stf-reqs" });
+  async function drawRequests() {
+    let r;
+    try { r = await api.adminRequests(); } catch (e) { if (isSignedOut(e)) return signIn(); reqBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan permintaan Reka Khas."))); return; }
+    const waiting = r.requests.filter((x) => x.status === "new" || x.status === "talking").length;
+    reqBox.replaceChildren(h("h2", { class: "sec" }, t("Permintaan Reka Khas"), waiting ? h("span", { class: "stf-n" }, String(waiting)) : null),
+      ...(r.requests.length ? r.requests.map((x) => {
+        const select = h("select", { "aria-label": t("Status") }, ...r.statuses.map((s) => h("option", { value: s, selected: s === x.status }, t(REQ[s]))));
+        const note = h("input", { type: "text", maxlength: 500, value: x.adminNote || "", placeholder: t("Catatan untuk pasukan"), "aria-label": t("Catatan") });
+        const save = h("button", { type: "button", class: "btn light slim", onclick: async () => {
+          try { await api.adminPatchRequest(x.id, { status: select.value, adminNote: note.value }); toast(t("Disimpan"), "check"); drawRequests(); } catch (e) { if (isSignedOut(e)) return signIn(); toast(t("Tidak dapat menyimpan."), "alert"); }
+        } }, t("Simpan"));
+        return h("article", { class: "stf-req" },
+          h("div", { class: "stf-req-top" }, h("strong", {}, x.name), h("span", { class: "muted" }, `${x.ownerEmail}${x.cardSlug ? ` · /${x.cardSlug}` : ""}`)),
+          h("p", {}, x.brief), x.links ? h("p", { class: "muted" }, x.links) : null,
+          h("div", { class: "cd-pv-acts" }, h("a", { class: "btn light slim", href: x.whatsapp, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("WhatsApp {n}", { n: x.phone })), select, note, save));
+      }) : [h("p", { class: "muted" }, t("Belum ada permintaan."))]));
+  }
   show(wide(page(header(t("Aktifkan kad"), back),
     h("div", { class: "stf" },
-      liveBox,
+      liveBox, reqBox,
       h("p", { class: "stf-lead" }, t("Cari pelanggan yang menghubungi anda di WhatsApp, kemudian tandakan kadnya sudah dibayar selepas anda menerima bayaran.")),
       h("div", { class: "stf-search" }, icon("search"), query, clear), count, results))));
   search();
   drawLive();
+  drawRequests();
   requestAnimationFrame(() => query.focus());
 }

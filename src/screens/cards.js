@@ -26,6 +26,7 @@ export function cardsView(ctx, rest = []) {
   const [a, b] = rest;
   if (!a) return cardsHome(ctx);
   if (a === "new") return newCard(ctx);
+  if (b === "guests") return import("./guests.js").then((m) => m.guestsView(ctx, a));
   return cardEditor(ctx, a, b);
 }
 
@@ -54,7 +55,8 @@ async function cardsHome(ctx) {
     cards.length ? h("div", { class: "cd-list" }, ...cards.map(row)) : h("div", { class: "cd-empty" }, h("h2", {}, t("Cipta kad jemputan pertama anda")), h("p", { class: "muted" }, t("Isi maklumat, pilih tema, warna dan pengantin, dan lihat contohnya terus."))),
     cards.length >= MAX_CARDS
       ? h("div", { class: "page-pad" }, h("p", { class: "muted center" }, t("Anda sudah mempunyai tiga kad, had satu akaun.")))
-      : h("div", { class: "page-pad" }, h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, icon("plus"), t("Cipta kad baharu")))));
+      : h("div", { class: "page-pad" }, h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, icon("plus"), t("Cipta kad baharu"))),
+    h("div", { class: "page-pad" }, h("p", { class: "muted center" }, t("Mahu tema yang direka khas untuk anda? "), h("a", { href: "/app/requests", onclick: (e) => { e.preventDefault(); go("/app/requests"); } }, t("Minta Reka Khas"))))));
   listPage.classList.add("cdx");
   show(listPage);
 }
@@ -283,7 +285,13 @@ async function cardEditor(ctx, id, stepId) {
       return { node: picker.node };
     }
     if (field.kind === "palette") { const c = renderField(field, { value, onInput: (v) => commit({ palette: v === "classic" ? null : v }), theme: themeEntry() }); paletteControl = c; return c; }
-    if (field.kind === "model") return renderField(field, { value, onInput: (v) => commit({ couple: { model: { [field.path.endsWith("groom") ? "groom" : "bride"]: v || null } } }), models: catalogue.models, culture: themeEntry()?.culture });
+    if (field.kind === "model") return renderField(field, { value, onInput: (v) => { commit({ couple: { model: { [field.path.endsWith("groom") ? "groom" : "bride"]: v || null } } }); outfitControls[field.path.endsWith("groom") ? "groom" : "bride"]?.redraw(); }, models: catalogue.models, culture: themeEntry()?.culture });
+    if (field.kind === "outfit") {
+      const who = field.path.endsWith("groom") ? "groom" : "bride";
+      const c = renderField(field, { value, onInput: (v) => commit({ couple: { outfit: { [who]: v || null } } }), colours: catalogue.outfitColours || [], models: catalogue.models, figure: () => model.draft.couple?.model?.[who] || themeEntry()?.defaultModels?.[who] || catalogue.models.find((m) => m.who === who && m.culture === themeEntry()?.culture)?.id || catalogue.models.find((m) => m.who === who)?.id });
+      outfitControls[who] = c;
+      return c;
+    }
     if (field.kind === "song") {
       return renderField(field, { value, onInput: () => {}, song: {
         current: () => model.assets.find((a) => a.kind === "music"),
@@ -295,6 +303,7 @@ async function cardEditor(ctx, id, stepId) {
     return renderField(field, { value, onInput: changeField(field) });
   }
   let paletteControl = null;
+  const outfitControls = {};
   const paintPalette = () => paletteControl?.redraw?.(model.draft.palette, themeEntry());
 
   // ----- the last step: what is left, and the card's address
@@ -313,7 +322,7 @@ async function cardEditor(ctx, id, stepId) {
       !status?.ready ? h("section", {}, h("h2", { class: "sec" }, t("Yang belum lengkap")), ...group(status?.missing ?? [], (m) => t(m.label))) : null,
       problems.length ? h("section", {}, h("h2", { class: "sec" }, t("Perlu dibetulkan")), h("ul", { class: "problems" }, ...problems.map((p) => h("li", {}, h("strong", {}, p.field), ": ", p.message)))) : null,
       h("section", {}, h("h2", { class: "sec" }, t("Alamat kad")), slugBox),
-      h("section", {}, h("h2", { class: "sec" }, t("Pakej")), h("p", {}, h("strong", {}, catalogue.tiers.find((x) => x.id === model.card.tier)?.label || ""), " ", culturePill(themeEntry()?.culture || "modern")), h("p", { class: "muted" }, t("Harga akan dimaklumkan kemudian."))),
+      h("section", {}, h("h2", { class: "sec" }, t("Pakej")), h("p", {}, h("strong", {}, catalogue.tiers.find((x) => x.id === model.card.tier)?.label || ""), " ", culturePill(themeEntry()?.culture || "modern")), h("p", { class: "muted" }, t("Harga akan dimaklumkan kemudian.")), h("p", {}, h("a", { href: `/app/requests?card=${id}`, onclick: (e) => { e.preventDefault(); ctx.go(`/app/requests?card=${id}`); } }, t("Mahu tema yang direka khas? Minta Reka Khas")))),
       h("section", {}, h("h2", { class: "sec" }, t("Pratonton kad anda")), previewPanel()),
       h("section", { class: "publish" }, h("h2", { class: "sec" }, t("Terbitkan")), publishPanel())
     ].filter(Boolean));
@@ -394,6 +403,7 @@ async function cardEditor(ctx, id, stepId) {
             h("a", { class: "btn light slim", href: pub.url, target: "_blank", rel: "noopener noreferrer" }, t("Buka kad")),
             h("button", { type: "button", class: "btn light slim", onclick: async () => { try { await navigator.clipboard.writeText(pub.url); toast(t("Pautan disalin")); } catch { toast(pub.url); } } }, t("Salin pautan")),
             h("a", { class: "btn light slim", href: `https://wa.me/?text=${encodeURIComponent(pub.url)}`, target: "_blank", rel: "noopener noreferrer" }, t("Kongsi di WhatsApp"))));
+          kids.push(h("p", {}, h("a", { class: "btn primary slim", href: `/app/cards/${id}/guests`, onclick: (e) => { e.preventDefault(); ctx.go(`/app/cards/${id}/guests`); } }, icon("user"), t("Lihat RSVP dan ucapan tetamu"))));
         }
         if (state === "live" || state === "changed") kids.push(confirmDown
           ? h("div", { class: "cd-down", role: "group" },

@@ -43,6 +43,7 @@ export function account({ go, path = [] }) {
     const ctx = { api, go, show, page, header, waiting, signIn, view, wide };
     const [section, ...rest] = path;
     if (section === "admin") return staffView(ctx);
+    if (section === "requests") return import("./custom.js").then((m) => m.requestsView(ctx, new URLSearchParams(location.search).get("card") || ""));
     if (section === "cards") return import("./cards.js").then((m) => m.cardsView(ctx, rest));
     go("/app/cards");   // /app on its own is the list of cards
   }

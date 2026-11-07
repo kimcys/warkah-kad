@@ -7,8 +7,11 @@ import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { buildRoutes } from "./routes/build";
 import { cardSite } from "./routes/card-site";
+import { cardGuestRoutes } from "./routes/card-guests";
 import { cardRoutes, catalogueRoute } from "./routes/cards";
+import { guestRoutes } from "./routes/guest";
 import { previewSite } from "./routes/preview-site";
+import { adminRequestRoutes, requestRoutes } from "./routes/requests";
 
 export interface Deps {
   /** Injected in tests; production resolves it from the environment (fails closed without credentials). */
@@ -40,9 +43,13 @@ export function createApp(overrides: Partial<Deps> = {}) {
 
   app.route("/api/auth", authRoutes(deps.email));
   app.route("/api/admin", adminRoutes);
+  app.route("/api/admin", adminRequestRoutes);
+  app.route("/api/requests", requestRoutes(deps.email));
   app.route("/api/cards", cardRoutes);
+  app.route("/api/cards", cardGuestRoutes);
   app.route("/api/catalogue", catalogueRoute);
   app.route("/api/build", buildRoutes);
+  app.route("/api/g", guestRoutes);
   app.route("/p", previewSite);
 
   // The Worker answers first for almost every path (so /<slug>/ can be a card); what it does not own is the site's own files (landing page and builder).

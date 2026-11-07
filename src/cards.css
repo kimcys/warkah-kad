@@ -74,8 +74,8 @@
 .cdx .iconbtn.cd-small { width: 36px; height: 36px; font-size: 0.95rem; }
 .cdx .field.list > .btn { justify-self: start; }
 .cdx .cd-palettes { display: flex; flex-wrap: wrap; gap: 8px; }
-.cdx .cd-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 8px; border: 1px solid var(--ctl-border); border-radius: var(--r-pill); background: var(--card); color: var(--text); font-size: 0.88rem; }
-.cdx .cd-chip.on { border: 2px solid var(--ink); padding: 5px 13px 5px 7px; background: var(--c-selected); }
+.cdx .cd-chip, .gst .cd-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 8px; border: 1px solid var(--ctl-border); border-radius: var(--r-pill); background: var(--card); color: var(--text); font-size: 0.88rem; }
+.cdx .cd-chip.on, .gst .cd-chip.on { border: 2px solid var(--ink); padding: 5px 13px 5px 7px; background: var(--c-selected); }
 .cdx .cd-chip .cd-swatch { display: inline-flex; }
 .cdx .cd-chip .cd-swatch i { display: block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--card); margin-left: -6px; }
 .cdx .cd-chip .cd-swatch i:first-child { margin-left: 0; }
@@ -175,3 +175,34 @@
 .stf-check input { width: 22px; height: 22px; accent-color: var(--c-maroon); }
 .stf-live { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--hair2); border-radius: var(--r-panel); background: var(--c-card); }
 .stf-live-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 260px; line-height: 1.45; font-size: 0.95rem; }
+/* guests of a published card (/app/cards/<id>/guests) */
+.gst { max-width: 760px; margin: 0 auto; padding: 8px 20px 48px; display: flex; flex-direction: column; gap: 14px; }
+.gst-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.gst-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--hair2); border-radius: var(--r-field); background: var(--c-card); }
+.gst-stat strong { font: 500 1.8rem/1.1 var(--f-display); color: var(--head); }
+.gst-stat span { font-size: 0.82rem; color: var(--text2); }
+.gst-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gst .cd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gst .cd-chip { padding: 6px 16px; }
+.gst .cd-chip.on { padding: 5px 15px; }
+.gst-search { min-height: 48px; padding: 0 14px; border: 1px solid var(--ctl-border); border-radius: var(--r-field); background: var(--field); font: 500 1rem var(--body); }
+.gst-list { display: flex; flex-direction: column; }
+.gst-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(185, 138, 62, 0.4); }
+.gst-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.gst-main strong { font-weight: 500; }
+/* the outfit colour of a figure: a small recoloured picture beside the swatches */
+.cdx .cd-outfit-row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.cdx .cd-outfit-view { flex: none; width: 112px; height: auto; aspect-ratio: 150 / 224; border: 1px solid var(--hair2); border-radius: var(--r-field); background: var(--c-card); }
+.cdx .cd-outfits { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 220px; }
+.cdx .cd-outfit-custom { width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+/* Reka Khas: the request page and the team's list */
+.cd-req-page { display: flex; flex-direction: column; gap: 12px; max-width: 620px; margin: 0 auto; }
+.cd-req-page textarea, .cd-req-page input[type=text], .cd-req-page input[type=tel], .cd-req-page input[type=date] { width: 100%; }
+.cd-req-list { max-width: 620px; margin: 8px auto 40px; padding: 0 20px; }
+.cd-req { padding: 12px 0; border-bottom: 1px solid rgba(185, 138, 62, 0.4); }
+.stf-reqs { display: flex; flex-direction: column; gap: 12px; }
+.stf-n { margin-left: 8px; padding: 1px 9px; border-radius: 999px; background: var(--c-maroon); color: var(--on-ink); font: 500 0.8rem var(--body); }
+.stf-req { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--hair2); border-radius: var(--r-panel); background: var(--c-card); }
+.stf-req p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.stf-req-top { display: flex; flex-direction: column; gap: 2px; }
+.stf-req select, .stf-req input { min-height: 40px; padding: 0 10px; border: 1px solid var(--ctl-border); border-radius: 10px; background: var(--field); font: inherit; }

@@ -3,6 +3,9 @@ import type { EmailMessage } from "./email";
 export const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+/** A subject must be one line, whatever a user typed. */
+export const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+
 type Content = Omit<EmailMessage, "to">;
 
 const SERIF = "Georgia,'Times New Roman',Times,serif";

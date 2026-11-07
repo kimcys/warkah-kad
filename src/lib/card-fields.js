@@ -1,6 +1,7 @@
 // The controls of the invitation builder's form: one function per kind of field in the kit's BUILDER_STEPS.
 // Each returns { node, setError(message) }. `value` is what readValue (card-form.js) gives; `onInput(newValue)` is called on every change,
 // and the screen turns it into a patch and saves it. The words are Malay (t(): the Malay text is the key).
+import { recolourOptionsFor, recolourOutfit } from "@warkah/card-kit";
 import { h, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { listShape } from "./card-form.js";
@@ -175,7 +176,51 @@ function songField(field, { value, onInput, song }) {
   return { node, setError: (m) => { err.textContent = m || ""; }, redraw: draw };
 }
 
-const RENDERERS = { text, url: text, longtext, lines, number, select, datetime, list, palette: paletteField, model: modelField, song: songField };
+/**
+ * The colour of one figure's outfit: the library's colours as swatches, any colour of the customer's own, and a small picture of the chosen figure in that colour.
+ * The picture is recoloured here in the browser with the kit's own function, the same one the card build uses, so what they see is what the card gets.
+ * `figure()` says which model is showing (their choice, or the theme's own); `redraw()` is called when it changes.
+ */
+function outfitField(field, { value, onInput, colours, models, figure }) {
+  const node = h("div", { class: "field" });
+  const swatches = h("div", { class: "cd-outfits", role: "radiogroup", "aria-label": t(field.label) });
+  const canvas = h("canvas", { class: "cd-outfit-view", width: 150, height: 224, role: "img", "aria-label": t("Pratonton warna pakaian") });
+  const custom = h("input", { type: "color", class: "cd-outfit-custom", "aria-label": t("Pilih warna sendiri"), value: /^#[0-9a-f]{6}$/i.test(value || "") ? value : "#1F6B4F" });
+  let current = value || "";
+  let token = 0;
+  const show = async () => {
+    const mine = ++token;
+    const id = figure();
+    const entry = models.find((m) => m.id === id);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!entry) return;
+    const img = new Image();
+    img.src = `/builder/models/${entry.file}`;
+    try { await img.decode(); } catch { return; }
+    if (mine !== token) return;
+    const scale = Math.min(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
+    const w = Math.round(img.naturalWidth * scale), h2 = Math.round(img.naturalHeight * scale);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, Math.round((canvas.width - w) / 2), 0, w, h2);
+    if (!/^#[0-9a-f]{6}$/i.test(current)) return;
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    recolourOutfit(frame.data, current, { width: canvas.width, height: canvas.height, ...recolourOptionsFor(id) });
+    ctx.putImageData(frame, 0, 0);
+  };
+  const pick = (hex) => { current = hex || ""; draw(); onInput(current); void show(); };
+  const draw = () => swatches.replaceChildren(
+    ...colours.map((c) => h("button", { type: "button", class: `cd-chip cd-outfit${(c.hex || "") === current ? " on" : ""}`, role: "radio", "aria-checked": String((c.hex || "") === current), title: t(c.label), onclick: () => pick(c.hex) },
+      c.hex ? h("span", { class: "cd-swatch" }, h("i", { style: `background:${c.hex}` })) : null, h("span", {}, t(c.label)))),
+    h("label", { class: "cd-chip cd-outfit" }, h("span", {}, t("Warna sendiri")), custom));
+  custom.addEventListener("input", () => { current = custom.value.toUpperCase(); draw(); void show(); });
+  custom.addEventListener("change", () => onInput(current));
+  draw(); void show();
+  node.append(h("span", { class: "lab" }, t(field.label)), field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, h("div", { class: "cd-outfit-row" }, canvas, swatches));
+  return { node, setError() {}, redraw: () => void show() };
+}
+
+const RENDERERS = { text, url: text, longtext, lines, number, select, datetime, list, palette: paletteField, model: modelField, outfit: outfitField, song: songField };
 
 /** The control for a field, or null for kinds the screen draws itself (theme, toggles, images). */
 export function renderField(field, args) {
