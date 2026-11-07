@@ -47,9 +47,17 @@ async function building(c: { env: Cloudflare.Env; req: { param(n: string): strin
   return card ? { job, card } : null;
 }
 
+/** The engine version the build server says it builds with (header X-Engine, or `engine` in the done body). It is what a card should be rebuilt to match. */
+const ENGINE = /^[a-f0-9]{8,64}$/;
+async function noteEngine(db: D1Database, value: unknown, now: number) {
+  if (typeof value !== "string" || !ENGINE.test(value)) return;
+  await db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('engine', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(value, now).run();
+}
+
 buildRoutes.post("/claim", async (c) => {
   const db = c.env.DB;
   const now = c.get("now");
+  await noteEngine(db, c.req.header("X-Engine"), now);
   // A build that went quiet is put back in the queue (or given up on after a few tries), so a crashed build server does not leave a customer waiting.
   await db.batch([
     db.prepare("UPDATE card_jobs SET state = 'failed', error = 'timeout', finished_at = ?1 WHERE state = 'building' AND claimed_at < ?2 AND attempts >= ?3").bind(now, now - BUILD_TIMEOUT, MAX_ATTEMPTS),
@@ -58,10 +66,10 @@ buildRoutes.post("/claim", async (c) => {
   const claimed = await db
     .prepare(
       "UPDATE card_jobs SET state = 'building', claimed_at = ?1, attempts = attempts + 1 " +
-        "WHERE id = (SELECT id FROM card_jobs WHERE state = 'queued' ORDER BY created_at LIMIT 1) AND state = 'queued' RETURNING id, card_id, kind, draft_version"
+        "WHERE id = (SELECT id FROM card_jobs WHERE state = 'queued' ORDER BY created_at LIMIT 1) AND state = 'queued' RETURNING id, card_id, kind, draft_version, refresh"
     )
     .bind(now)
-    .first<{ id: string; card_id: string; kind: "preview" | "publish"; draft_version: number | null }>();
+    .first<{ id: string; card_id: string; kind: "preview" | "publish"; draft_version: number | null; refresh: number }>();
   if (!claimed) return c.body(null, 204);
   const card = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(claimed.card_id).first<CardRow>();
   const give = async (state: string, error: string) => { await db.prepare("UPDATE card_jobs SET state = ?, error = ?, finished_at = ? WHERE id = ?").bind(state, error, now, claimed.id).run(); return c.body(null, 204); };
@@ -70,6 +78,7 @@ buildRoutes.post("/claim", async (c) => {
     // What goes live is the version the customer previewed. If the card was edited since they asked, it is not built: they preview again.
     if (card.draft_version !== claimed.draft_version) return give("failed", "changed");
     if (card.status !== "paid" && card.status !== "live") return give("failed", "not_paid");
+    if (claimed.refresh && card.status !== "live") return give("failed", "not_live");          // a rebuild never puts a card back online that was taken down meanwhile
   } else {
     if (!card.preview_token) return give("failed", "card_gone");
     await db.prepare("UPDATE card_jobs SET draft_version = ? WHERE id = ?").bind(card.draft_version, claimed.id).run();   // the version and the draft come from one read
@@ -113,9 +122,12 @@ buildRoutes.post("/jobs/:id/done", async (c) => {
   if (!(await c.env.MEDIA.head(prefix + "index.html"))) return c.json({ error: "incomplete" }, 409);
   if (job.kind === "publish") {
     const previous = card.live_job;
+    const body = (await c.req.json().catch(() => ({}))) as { engine?: unknown };
+    const engine = [body.engine, c.req.header("X-Engine")].find((v) => typeof v === "string" && ENGINE.test(v)) as string | undefined;
+    await noteEngine(c.env.DB, engine, now);
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE card_jobs SET state = 'ready', error = NULL, finished_at = ? WHERE id = ?").bind(now, job.id),
-      c.env.DB.prepare("UPDATE cards SET status = 'live', published_at = COALESCE(published_at, ?1), live_job = ?2, live_version = ?3, updated_at = ?1 WHERE id = ?4").bind(now, job.id, job.draft_version, card.id)
+      c.env.DB.prepare("UPDATE cards SET status = 'live', published_at = COALESCE(published_at, ?1), live_job = ?2, live_version = ?3, live_engine = ?5, updated_at = ?1 WHERE id = ?4").bind(now, job.id, job.draft_version, card.id, engine ?? null)
     ]);
     if (previous && previous !== job.id) await deletePrefix(c.env.MEDIA, livePrefix(card.slug, previous)).catch((e) => console.error("old live delete failed", e));
     return c.json({ ok: true });

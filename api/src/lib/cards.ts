@@ -20,6 +20,7 @@ export interface CardRow {
   preview_job: string | null;
   live_job: string | null;
   live_version: number | null;
+  live_engine: string | null;
   live_json: string | null;
   published_at: number | null;
   created_at: number;

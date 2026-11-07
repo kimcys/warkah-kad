@@ -173,3 +173,5 @@
 .stf-f select { min-height: 48px; padding: 0 12px; border: 1px solid var(--ctl-border); border-radius: 10px; background: var(--field); font: 500 1rem var(--body); color: inherit; }
 .stf-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.95rem; color: var(--text); }
 .stf-check input { width: 22px; height: 22px; accent-color: var(--c-maroon); }
+.stf-live { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--hair2); border-radius: var(--r-panel); background: var(--c-card); }
+.stf-live-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 260px; line-height: 1.45; font-size: 0.95rem; }

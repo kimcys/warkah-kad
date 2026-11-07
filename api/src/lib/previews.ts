@@ -13,6 +13,7 @@ export interface JobRow {
   kind: "preview" | "publish";
   state: "queued" | "building" | "ready" | "failed";
   draft_version: number | null;
+  refresh: number;
   attempts: number;
   error: string | null;
   created_at: number;

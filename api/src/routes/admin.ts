@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { ADDONS, ADDON_KEYS, TIERS } from "@warkah/card-kit";
 import { cardView, parseDraft, assetsOf, statusOf, type CardRow } from "../lib/cards";
+import { wakeBuilder } from "../builder";
 import { requireAdmin, requireUser, type AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
 
@@ -55,4 +56,45 @@ adminRoutes.patch("/cards/:id", async (c) => {
   const row = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(c.req.param("id")).first<CardRow>())!;
   const draft = parseDraft(row);
   return c.json({ card: cardView(row, draft, statusOf(row, draft, await assetsOf(db, row.id))) });
+});
+
+// ---------- live card updates. A published card is a static build, so an engine fix does not reach it by itself. The build server reports the engine
+// version it builds with, a published card records the version it was built with, and a rebuild is queued for every live card that is behind.
+// Only a card with no unpublished changes is rebuilt (it is rebuilt exactly as it is, from the version the customer approved); one that has been
+// edited since publishing is skipped and gets the new engine when its customer next publishes. A rebuild is invisible to the customer, and it never
+// puts back online a card that was taken down meanwhile.
+
+async function liveState(db: D1Database) {
+  const engine = (await db.prepare("SELECT value FROM settings WHERE key = 'engine'").first<{ value: string }>())?.value ?? null;
+  const counts = await db
+    .prepare(
+      "SELECT COUNT(*) AS total, " +
+        "COALESCE(SUM(CASE WHEN live_version != draft_version THEN 1 ELSE 0 END), 0) AS edited, " +
+        "COALESCE(SUM(CASE WHEN live_version = draft_version AND (live_engine IS NULL OR live_engine != ?1) THEN 1 ELSE 0 END), 0) AS outdated " +
+        "FROM cards WHERE status = 'live' AND live_job IS NOT NULL"
+    )
+    .bind(engine ?? "")
+    .first<{ total: number; edited: number; outdated: number }>();
+  const pending = await db.prepare("SELECT COUNT(*) AS n FROM card_jobs WHERE refresh = 1 AND state IN ('queued', 'building')").first<{ n: number }>();
+  return { engine, live: counts!.total, outdated: engine ? counts!.outdated : 0, editedSinceLive: counts!.edited, pending: pending!.n };
+}
+
+adminRoutes.get("/live", async (c) => c.json(await liveState(c.env.DB)));
+
+adminRoutes.post("/live/refresh", async (c) => {
+  const db = c.env.DB;
+  const state = await liveState(db);
+  if (!state.engine) return c.json({ error: "engine_unknown" }, 409);   // no build server has reported in yet: nothing to compare against
+  const result = await db
+    .prepare(
+      "INSERT INTO card_jobs (id, card_id, kind, draft_version, refresh, created_at) " +
+        "SELECT lower(hex(randomblob(16))), k.id, 'publish', k.live_version, 1, ?1 FROM cards k " +
+        "WHERE k.status = 'live' AND k.live_job IS NOT NULL AND k.live_version = k.draft_version AND (k.live_engine IS NULL OR k.live_engine != ?2) " +
+        "AND NOT EXISTS (SELECT 1 FROM card_jobs j WHERE j.card_id = k.id AND j.kind = 'publish' AND j.state IN ('queued', 'building')) LIMIT 500"
+    )
+    .bind(c.get("now"), state.engine)
+    .run();
+  const queued = result.meta.changes ?? 0;
+  if (queued) { try { c.executionCtx.waitUntil(wakeBuilder(c.env).catch((e) => console.error("wake builder failed", e))); } catch { /* no execution context (tests) */ } }
+  return c.json({ queued, ...(await liveState(db)) });
 });

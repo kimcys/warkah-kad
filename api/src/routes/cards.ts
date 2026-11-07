@@ -293,7 +293,7 @@ cardRoutes.get("/:id/files/*", async (c) => {
 
 // ---------- preview: a real build of the customer's own card, made by the build server (routes/build.ts). Required before the card can be bought.
 
-const latestJob = (db: D1Database, cardId: string, kind: "preview" | "publish" = "preview") => db.prepare("SELECT * FROM card_jobs WHERE card_id = ? AND kind = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(cardId, kind).first<JobRow>();
+const latestJob = (db: D1Database, cardId: string, kind: "preview" | "publish" = "preview") => db.prepare("SELECT * FROM card_jobs WHERE card_id = ? AND kind = ? AND refresh = 0 ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(cardId, kind).first<JobRow>();
 
 cardRoutes.get("/:id/preview", async (c) => {
   const row = await ownedCard(c.env.DB, c.get("user"), c.req.param("id"));
@@ -370,7 +370,7 @@ cardRoutes.post("/:id/publish", async (c) => {
   if (!preview || preview.version !== row.draft_version) return c.json({ error: "preview_required" }, 409);    // the customer must have seen the card as it is now
   if (!(await allow(db, `card:publish:${row.id}`, 10, HOUR, now))) return c.json({ error: "rate_limited" }, 429);
 
-  const waiting = await db.prepare("SELECT * FROM card_jobs WHERE card_id = ? AND kind = 'publish' AND state = 'queued' LIMIT 1").bind(row.id).first<JobRow>();
+  const waiting = await db.prepare("SELECT * FROM card_jobs WHERE card_id = ? AND kind = 'publish' AND state = 'queued' AND refresh = 0 LIMIT 1").bind(row.id).first<JobRow>();
   if (!waiting) await db.prepare("INSERT INTO card_jobs (id, card_id, kind, draft_version, created_at) VALUES (?, ?, 'publish', ?, ?)").bind(crypto.randomUUID(), row.id, row.draft_version, now).run();
   wake(c);
   return c.json(publishView(row, await latestJob(db, row.id, "publish"), now, originOf(c)), 202);

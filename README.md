@@ -37,6 +37,14 @@ Sign-in codes are printed in the Worker's log while `EMAIL_MODE=fake`.
 
 Until payment is online, an admin activates a card: `npm --prefix api run make-admin -- you@example.com`, then `PATCH /api/admin/cards/:id {"paid": true, "tier": "full"}`.
 
+## Live card updates
+
+A published card is a static build, so an engine or theme fix does not reach it by itself. The build server sends a fingerprint of the engine (`scripts/engine-version.mjs`, a hash of `src/`, `public/core` and the build's dependencies) with every call; a published card records the fingerprint it was built with (`cards.live_engine`). In `/app/admin` the panel at the top shows how many live cards were built by an older engine, with one button, "Kemas kini kad terbit" (`POST /api/admin/live/refresh`), that queues a rebuild for each.
+
+- Only a card with no unpublished changes is rebuilt, exactly as it is (from the version its customer approved). A card edited since publishing is skipped and gets the new engine when its customer next publishes.
+- A rebuild builds under a new job prefix and switches over when done, so the card never goes offline; a failed rebuild changes nothing.
+- A rebuild is invisible to the customer (`card_jobs.refresh = 1` is left out of their publish status), and it never puts back online a card that was unpublished while it waited.
+
 ## Settings
 
 One place each, so moving to `kad.warkah.com.my` is a settings change:

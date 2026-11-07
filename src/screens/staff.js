@@ -93,10 +93,32 @@ export async function staffView(ctx) {
   query.addEventListener("input", () => { clearTimeout(timer); clear.hidden = !query.value; timer = setTimeout(search, 250); });
   query.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); search(); } });
 
+  // live card updates: how many published cards were built by an older engine, and one button to rebuild them
+  const liveBox = h("div", { class: "stf-live", role: "status" });
+  async function drawLive() {
+    let s;
+    try { s = await api.adminLive(); } catch (e) { if (isSignedOut(e)) return signIn(); liveBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan status kad terbit."))); return; }
+    const lines = [h("strong", {}, t("Kad terbit: {n}", { n: s.live }))];
+    if (!s.engine) lines.push(h("span", { class: "muted" }, t("Belum ada pelayan binaan yang melapor, jadi versi terkini belum diketahui.")));
+    else {
+      lines.push(h("span", {}, s.outdated ? t("{n} dibina dengan versi lama dan boleh dikemas kini.", { n: s.outdated }) : t("Semua kad terbit menggunakan versi terkini.")));
+      if (s.editedSinceLive) lines.push(h("span", { class: "muted" }, t("{n} ada ubahan yang belum diterbitkan; ia dilangkau dan mendapat versi baharu apabila pelanggan menerbitkannya.", { n: s.editedSinceLive })));
+      if (s.pending) lines.push(h("span", { class: "muted" }, t("{n} sedang menunggu atau dibina.", { n: s.pending })));
+    }
+    const go = h("button", { class: "btn light slim", type: "button", disabled: !s.engine || !s.outdated, onclick: async () => {
+      if (!(await confirmDialog({ title: t("Kemas kini {n} kad?", { n: s.outdated }), text: t("Setiap kad dibina semula seperti yang sedia diterbitkan, tanpa mengubah kandungannya. Pelanggan tidak perlu berbuat apa-apa dan kad tidak terhenti."), confirmLabel: t("Kemas kini") }))) return;
+      go.disabled = true;
+      try { const r = await api.adminRefreshLive(); toast(t("{n} kad dimasukkan dalam giliran", { n: r.queued }), "check"); } catch (e) { if (isSignedOut(e)) return signIn(); toast(t("Tidak dapat mengemas kini."), "alert"); }
+      drawLive();
+    } }, icon("check"), t("Kemas kini kad terbit"));
+    liveBox.replaceChildren(h("div", { class: "stf-live-text" }, ...lines), go);
+  }
   show(wide(page(header(t("Aktifkan kad"), back),
     h("div", { class: "stf" },
+      liveBox,
       h("p", { class: "stf-lead" }, t("Cari pelanggan yang menghubungi anda di WhatsApp, kemudian tandakan kadnya sudah dibayar selepas anda menerima bayaran.")),
       h("div", { class: "stf-search" }, icon("search"), query, clear), count, results))));
   search();
+  drawLive();
   requestAnimationFrame(() => query.focus());
 }
