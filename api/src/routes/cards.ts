@@ -2,10 +2,11 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { THEME_KEYS, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
 import catalogue from "@warkah/card-kit/catalogue.json";
-import { ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_CARDS_PER_USER, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
+import { addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_CARDS_PER_USER, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
 import { UPLOAD_STATUS, inspect, place, ruleFor, unreference } from "../lib/card-assets";
 import { serveObject } from "../lib/media";
 import { deletePrefix, livePrefix, livePreview, newToken, previewView, publishView, type JobRow } from "../lib/previews";
+import { wakeBuilder } from "../builder";
 import { allow } from "../lib/ratelimit";
 import { requireUser, type AppEnv } from "../lib/session";
 import { randomSuffix } from "../lib/text";
@@ -24,7 +25,12 @@ catalogueRoute.get("/", (c) => {
 });
 
 export const cardRoutes = new Hono<AppEnv>();
-cardRoutes.use("*", requireUser);
+
+
+/** Wakes the builder container (if there is one) right after a job is queued, without making the customer wait for it. */
+function wake(c: { env: Cloudflare.Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }) {
+  try { c.executionCtx.waitUntil(wakeBuilder(c.env).catch((e) => console.error("wake builder failed", e))); } catch { /* no execution context (tests): nothing to wake */ }
+}cardRoutes.use("*", requireUser);
 
 const CreateSchema = v.strictObject({
   lang: v.optional(v.picklist(["ms", "en"])),
@@ -120,7 +126,7 @@ cardRoutes.patch("/:id", async (c) => {
   if (json.length > MAX_DRAFT_BYTES) return c.json({ error: "too_large" }, 413);
 
   // A switch their package does not include is refused, not silently dropped.
-  const effective = effectiveFeatures(draft, row.tier);
+  const effective = effectiveFeatures(draft, row.tier, addonsOf(row));
   const explicit = (draft.features && typeof draft.features === "object" ? draft.features : {}) as Record<string, unknown>;
   const locked = Object.keys(explicit).filter((k) => explicit[k] === true && effective[k] === false);
   if (locked.length) {
@@ -314,6 +320,7 @@ cardRoutes.post("/:id/preview", async (c) => {
     }
     await db.prepare("INSERT INTO card_jobs (id, card_id, kind, created_at) VALUES (?, ?, 'preview', ?)").bind(crypto.randomUUID(), row.id, now).run();
   }
+  wake(c);
   const fresh = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>())!;
   return c.json(previewView(fresh, await latestJob(db, row.id), now), 202);
 });
@@ -365,5 +372,6 @@ cardRoutes.post("/:id/publish", async (c) => {
 
   const waiting = await db.prepare("SELECT * FROM card_jobs WHERE card_id = ? AND kind = 'publish' AND state = 'queued' LIMIT 1").bind(row.id).first<JobRow>();
   if (!waiting) await db.prepare("INSERT INTO card_jobs (id, card_id, kind, draft_version, created_at) VALUES (?, ?, 'publish', ?, ?)").bind(crypto.randomUUID(), row.id, row.draft_version, now).run();
+  wake(c);
   return c.json(publishView(row, await latestJob(db, row.id, "publish"), now, originOf(c)), 202);
 });

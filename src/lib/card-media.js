@@ -89,14 +89,14 @@ export function galleryField({ field, draft, media, commit }) {
 }
 
 /** The switches: what the card has. Pages first, then extras; ones outside the package are locked. */
-export function featureToggles({ field, features, effective, tier, onToggle }) {
-  const rows = featureRows(features, effective, tier);
+export function featureToggles({ field, features, effective, tier, addons = [], addonKeys = [], onToggle }) {
+  const rows = featureRows(features, effective, tier, addons, addonKeys);
   const list = h("div", { class: "cd-switches" });
-  const draw = (eff) => list.replaceChildren(...featureRows(features, eff, tier).map((r) => {
+  const draw = (eff) => list.replaceChildren(...featureRows(features, eff, tier, addons, addonKeys).map((r) => {
     const box = h("input", { type: "checkbox", checked: r.on, disabled: r.locked, role: "switch", "aria-label": t(r.label) });
     box.addEventListener("change", () => onToggle(r.key, box.checked));
     return h("label", { class: `cd-switch${r.locked ? " locked" : ""}` }, box,
-      h("span", { class: "cd-switch-text" }, h("strong", {}, t(r.label)), h("span", { class: "muted" }, t(r.description)), r.locked ? h("em", {}, t("Tidak termasuk dalam pakej anda")) : null));
+      h("span", { class: "cd-switch-text" }, h("strong", {}, t(r.label)), h("span", { class: "muted" }, t(r.description)), r.locked ? h("em", {}, r.addon ? t("Tidak termasuk dalam pakej anda. Boleh ditambah sebagai tambah-an: hubungi kami.") : t("Tidak termasuk dalam pakej anda. Ada dalam pakej Penuh.")) : null));
   }));
   void rows;
   draw(effective);

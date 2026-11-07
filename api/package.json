@@ -11,6 +11,7 @@
     "make-admin": "node scripts/make-admin.mjs"
   },
   "dependencies": {
+    "@cloudflare/containers": "^0.3.7",
     "@warkah/card-kit": "file:../../warkah-engine/kit",
     "hono": "^4.13.14",
     "valibot": "^1.5.0"

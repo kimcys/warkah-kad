@@ -343,12 +343,13 @@ export const versionedUrl = (url, asset) => (asset?.createdAt ? `${url}?v=${asse
  * The rows of the "choose what your card has" list: every feature the builder offers, whether it is on, and whether the package allows it.
  *   catalogue   the kit's features (OFFERED ones)   effective   effectiveFeatures(draft, tier)   tier   the tiers list with .features
  */
-export function featureRows(features, effective, tier) {
-  const allowedKeys = tier?.features === "all" ? null : new Set(tier?.features ?? []);
+export function featureRows(features, effective, tier, addons = [], addonKeys = []) {
+  const allowedKeys = tier?.features === "all" ? null : new Set([...(tier?.features ?? []), ...addons]);
   const rows = features.map((f) => ({
     key: f.key, group: f.group, label: f.label, description: f.description,
     on: effective?.[f.key] === true,
-    locked: allowedKeys !== null && !allowedKeys.has(f.key)
+    locked: allowedKeys !== null && !allowedKeys.has(f.key),
+    addon: addonKeys.includes(f.key)          // a locked row that can be bought on its own
   }));
   return [...rows.filter((r) => r.group === "page"), ...rows.filter((r) => r.group === "addon")];
 }

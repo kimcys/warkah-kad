@@ -20,6 +20,8 @@ declare namespace Cloudflare {
     EMAIL_REPLY_TO?: string;
     /** "fake" prints emails to the console. Local development only; never set on a deployed Worker. */
     EMAIL_MODE?: string;
+    /** The builder container (Cloudflare Containers). Absent in local development and tests, where the build server runs on a laptop. */
+    BUILDER?: DurableObjectNamespace<import("../src/builder").Builder>;
     TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
   }
 }

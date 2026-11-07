@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { senderFromEnv, type EmailSender } from "./lib/email";
+import { buildsPending, wakeBuilder } from "./builder";
 import { cleanup } from "./lib/cleanup";
 import { sameOriginOnly, type AppEnv } from "./lib/session";
 import { adminRoutes } from "./routes/admin";
@@ -54,11 +55,15 @@ export function createApp(overrides: Partial<Deps> = {}) {
   return app;
 }
 
+const DAILY = "0 20 * * *";
 const app = createApp();
+export { Builder } from "./builder";
 
 export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
-    ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now()));
+    // Every minute: keep the builder awake while there is work. Daily (20:00 UTC = 04:00 Malaysia): cleanup.
+    if (controller.cron === DAILY) ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now()));
+    else ctx.waitUntil((async () => { if (await buildsPending(env.DB)) await wakeBuilder(env); })().catch((e) => console.error("wake builder failed", e)));
   }
 } satisfies ExportedHandler<Cloudflare.Env>;

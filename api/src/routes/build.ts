@@ -5,7 +5,7 @@
 //   PUT  /jobs/:id/out/*      one file of the finished card
 //   POST /jobs/:id/done       { files } the preview is ready (needs index.html)      POST /jobs/:id/fail   { error }
 import { Hono } from "hono";
-import { assetsOf, parseDraft, type CardRow } from "../lib/cards";
+import { addonsOf, assetsOf, parseDraft, type CardRow } from "../lib/cards";
 import { BUILD_TIMEOUT, MAX_ATTEMPTS, PREVIEW_TTL, deletePrefix, livePrefix, previewPrefix, type JobRow } from "../lib/previews";
 import type { AppEnv } from "../lib/session";
 
@@ -76,7 +76,7 @@ buildRoutes.post("/claim", async (c) => {
   }
   const assets = await assetsOf(db, card.id);
   return c.json({
-    job: { id: claimed.id, kind: claimed.kind, token: card.preview_token, slug: card.slug, tier: card.tier, lang: card.lang, draftVersion: card.draft_version },
+    job: { id: claimed.id, kind: claimed.kind, token: card.preview_token, slug: card.slug, tier: card.tier, addons: addonsOf(card), lang: card.lang, draftVersion: card.draft_version },
     draft: parseDraft(card),
     assets: assets.map((a) => ({ path: a.path, bytes: a.bytes, contentType: a.content_type }))
   });

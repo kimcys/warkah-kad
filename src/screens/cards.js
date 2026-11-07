@@ -263,7 +263,7 @@ async function cardEditor(ctx, id, stepId) {
 
   function control_(field) {
     if (field.kind === "toggle") {
-      const c = featureToggles({ field, features: catalogue.features.filter((f) => f.offered !== false), effective: features(), tier: tierEntry(), onToggle: (key, on) => { commit({ features: { [key]: on } }); drawStep(); } });
+      const c = featureToggles({ field, features: catalogue.features.filter((f) => f.offered !== false), effective: features(), tier: tierEntry(), addons: model.card.addons || [], addonKeys: (catalogue.addons || []).map((a) => a.key), onToggle: (key, on) => { commit({ features: { [key]: on } }); drawStep(); } });
       return c;
     }
     if (field.kind === "image") {

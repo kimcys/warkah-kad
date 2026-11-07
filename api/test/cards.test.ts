@@ -273,14 +273,43 @@ describe("cards: the package (tier)", () => {
     expect((await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie))).card.version).toBe(1);
   });
 
-  it("never offers Kenang, whatever the package", async () => {
+  it("has no Kenang feature at all: the key is not known, so it never turns anything on", async () => {
     const h = harness();
     const customer = await signedIn(h), staff = await admin(h);
     const { card } = await newCard(h, customer.cookie);
     await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "custom" }, staff.cookie);
-    const res = await patch(h, customer.cookie, card.id, 1, { features: { kenang: true } });
-    expect(res.status).toBe(403);
-    expect((await h.json(res)).error).toBe("not_offered");
+    await patch(h, customer.cookie, card.id, 1, { features: { kenang: true } });
+    const got = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, customer.cookie));
+    expect(got.status.locked.some((l: { feature: string }) => l.feature === "kenang")).toBe(false);
+    const catalogue = await h.json(await h.call("GET", "/api/catalogue", undefined, customer.cookie));
+    expect(catalogue.features.some((f: { key: string }) => f.key === "kenang")).toBe(false);
+  });
+
+  it("add-ons: an admin can give Asas the gifts list and DuitNow, one by one, without touching anything else", async () => {
+    const h = harness();
+    const customer = await signedIn(h), staff = await admin(h);
+    const { card } = await newCard(h, customer.cookie);
+    const gifts = { features: { gifts: true } };
+    expect((await patch(h, customer.cookie, card.id, 1, gifts)).status).toBe(403);            // Asas does not have it
+    const refused = await h.json(await patch(h, customer.cookie, card.id, 1, gifts));
+    expect(refused.error).toBe("not_in_tier");
+
+    const set = await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { addons: ["gifts"] }, staff.cookie));
+    expect(set.card).toMatchObject({ tier: "basic", addons: ["gifts"] });
+    expect((await patch(h, customer.cookie, card.id, 1, gifts)).status).toBe(200);            // now it is theirs
+    expect((await patch(h, customer.cookie, card.id, 2, { features: { duitnow: true } })).status).toBe(403);   // DuitNow was not bought
+    expect((await patch(h, customer.cookie, card.id, 2, { features: { ayat: true } })).status).toBe(403);      // and an add-on never opens a Penuh feature
+
+    // a tier-only change keeps the add-ons; sending the list replaces it; an unknown add-on is refused
+    const tierOnly = await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "basic", paid: true }, staff.cookie));
+    expect(tierOnly.card.addons).toEqual(["gifts"]);
+    expect((await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { addons: ["gifts", "duitnow", "gifts"] }, staff.cookie))).card.addons).toEqual(["gifts", "duitnow"]);
+    expect((await h.call("PATCH", `/api/admin/cards/${card.id}`, { addons: ["ayat"] }, staff.cookie)).status).toBe(400);
+    expect((await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { addons: [] }, staff.cookie))).card.addons).toEqual([]);
+    const listed = await h.json(await h.call("GET", "/api/admin/cards", undefined, staff.cookie));
+    expect(listed.addons.map((a: { key: string }) => a.key)).toEqual(["gifts", "duitnow"]);
+    // a customer can never give themselves one
+    expect((await h.call("PATCH", `/api/admin/cards/${card.id}`, { addons: ["gifts"] }, customer.cookie)).status).toBe(403);
   });
 
   it("lets the customer use the add-ons once an admin sets the package", async () => {
@@ -505,6 +534,7 @@ describe("cards: from empty to ready", () => {
     const h = harness();
     const { cookie } = await signedIn(h);
     const { card } = await newCard(h, cookie, { theme: "lover" });
+    await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "full" }, (await admin(h)).cookie);   // portraits and the gallery are in Penuh, not Asas
     const empty = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie));
     expect(empty.status.ready).toBe(false);
 

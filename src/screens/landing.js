@@ -38,6 +38,7 @@ export function landing({ go }) {
     h("p", {}, x.note?.replace(/\s*PROPOSED.*$/, "") || ""),
     h("ul", {}, ...catalogue.features.filter((f) => x.features.includes(f.key)).map((f) => h("li", {}, icon("check"), f.label)))));
   const custom = catalogue.tiers.find((x) => x.id === "custom");
+  const addons = catalogue.addons || [];
 
   return h("div", { class: "lp" },
     h("header", { class: "lp-bar" },
@@ -71,6 +72,7 @@ export function landing({ go }) {
       h("h2", {}, t("Pakej")),
       h("p", { class: "lp-sub" }, t("Pilih pakej yang sesuai. Anda boleh mula membina dan melihat pratonton dahulu, tanpa sebarang bayaran.")),
       h("div", { class: "lp-tiers" }, ...tiers),
+      addons.length ? h("p", { class: "lp-custom" }, h("strong", {}, t("Tambah-an untuk Asas: ")), addons.map((a) => a.label).join(", "), t(". Sudah termasuk dalam Penuh.")) : null,
       custom ? h("p", { class: "lp-custom" }, h("strong", {}, custom.label + ": "), (custom.note || "").replace(/\s*PROPOSED.*$/, "")) : null,
       h("p", { class: "lp-sub" }, h("a", { class: "btn light slim", href: wa("Salam, saya berminat dengan Warkah Kad. Boleh tahu harga pakej?"), target: "_blank", rel: "noopener noreferrer" }, t("Tanya harga di WhatsApp")))),
 

@@ -21,6 +21,7 @@ export async function staffView(ctx) {
   const query = h("input", { class: "stf-in", type: "text", inputmode: "search", enterkeyhint: "search", placeholder: t("cth. aiman@gmail.com, aiman-alyana"), autocomplete: "off", "aria-label": t("Cari") });
   const clear = h("button", { type: "button", class: "stf-clear", "aria-label": t("Kosongkan"), hidden: true, onclick: () => { query.value = ""; clear.hidden = true; search(); query.focus(); } }, icon("close"));
   let tiers = [];
+  let addons = [];   // [{ key, label, priceRM }] the add-ons that exist
   let open = "";
   let seq = 0;
 
@@ -30,7 +31,7 @@ export async function staffView(ctx) {
     let card = c0;
     const draw = () => {
       const isOpen = only || open === card.id;
-      const tierLabel = tiers.find((x) => x.id === card.tier)?.label || card.tier;
+      const tierLabel = (tiers.find((x) => x.id === card.tier)?.label || card.tier) + (card.addons?.length ? ` + ${card.addons.map((k) => addons.find((a) => a.key === k)?.label || k).join(", ")}` : "");
       row.replaceChildren(
         h("button", { type: "button", class: "stf-head", "aria-expanded": String(isOpen), onclick: () => { open = open === card.id ? "" : card.id; redraw(); } },
           h("span", { class: "stf-t" }, h("b", {}, card.names || card.slug), h("small", {}, `${card.ownerEmail} · /${card.slug}`)),
@@ -45,16 +46,23 @@ export async function staffView(ctx) {
         try { const res = await api.adminSetCard(card.id, patch); card = { ...card, ...res.card }; toast(done, "check"); draw(); }
         catch (e) { if (isSignedOut(e)) return signIn(); console.error(e); err.textContent = t("Tidak dapat menyimpan. Cuba lagi."); }
       };
-      const setTier = h("button", { class: "btn light slim", type: "button", onclick: () => save({ tier: select.value }, t("Pakej disimpan")) }, t("Simpan pakej"));
+      // add-ons are bought on top of Asas; Penuh and Reka Khas already include them
+      const boxes = addons.map((a) => ({ key: a.key, box: h("input", { type: "checkbox", checked: (card.addons || []).includes(a.key), "aria-label": a.label }), label: a.label }));
+      const picked = () => (select.value === "basic" ? boxes.filter((b) => b.box.checked).map((b) => b.key) : []);
+      const addonRow = h("div", { class: "stf-f" }, h("span", {}, t("Tambah-an (untuk Asas sahaja)")),
+        ...boxes.map((b) => h("label", { class: "stf-check" }, b.box, b.label)));
+      const sync = () => { for (const b of boxes) b.box.disabled = select.value !== "basic"; addonRow.hidden = select.value !== "basic"; };
+      select.addEventListener("change", sync); sync();
+      const setTier = h("button", { class: "btn light slim", type: "button", onclick: () => save({ tier: select.value, addons: picked() }, t("Pakej disimpan")) }, t("Simpan pakej"));
       const markPaid = card.status === "draft"
         ? h("button", { class: "btn primary slim", type: "button", onclick: async () => {
             const tierLabel = tiers.find((x) => x.id === select.value)?.label || select.value;
             if (!(await confirmDialog({ title: t("Tandakan sudah dibayar?"), text: `${card.ownerEmail}\n/${card.slug}\n${t("Pakej")}: ${tierLabel}`, confirmLabel: t("Tandakan") }))) return;
-            save({ tier: select.value, paid: true }, t("Kad diaktifkan"));
+            save({ tier: select.value, addons: picked(), paid: true }, t("Kad diaktifkan"));
           } }, icon("check"), t("Tandakan sudah dibayar"))
         : h("p", { class: "muted" }, card.status === "live" ? t("Kad ini sudah diterbitkan.") : t("Kad ini sudah dibayar. Pelanggan boleh menerbitkannya."));
       return h("div", { class: "stf-body" },
-        h("div", { class: "stf-offer" }, h("label", { class: "stf-f" }, h("span", {}, t("Pakej")), select), h("div", { class: "cd-pv-acts" }, setTier, markPaid), err));
+        h("div", { class: "stf-offer" }, h("label", { class: "stf-f" }, h("span", {}, t("Pakej")), select), addonRow, h("div", { class: "cd-pv-acts" }, setTier, markPaid), err));
     }
     const redraw = () => { for (const r of results.children) r.draw?.(); };
     row.draw = draw;
@@ -71,6 +79,7 @@ export async function staffView(ctx) {
       const found = await api.adminCards(q);
       if (mine !== seq) return;
       tiers = found.tiers;
+      addons = found.addons || [];
       count.textContent = found.cards.length ? (q ? t("{n} padanan", { n: found.cards.length }) : t("{n} kad terbaru", { n: found.cards.length })) : "";
       results.replaceChildren(...(found.cards.length ? found.cards.map((c) => cardRow(c, found.cards.length === 1)) : [h("div", { class: "stf-none" }, h("span", {}, t("Tiada padanan untuk {q}.", { q: `“${q}”` })), h("small", {}, t("Semak ejaan, atau cari dengan e-mel atau alamat kad.")))]));
     } catch (e) {

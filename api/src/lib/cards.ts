@@ -1,6 +1,6 @@
 // The invitation builder's cards: rows, views, ownership, and the rules for changing a draft.
 // What a valid card is lives in @warkah/card-kit (built from warkah-engine); this file only applies it to the database.
-import { KIT_VERSION, THEME_KEYS, draftStatus, effectiveFeatures, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
+import { ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, effectiveFeatures, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
 import type { SessionUser } from "./session";
 
 export interface CardRow {
@@ -9,6 +9,7 @@ export interface CardRow {
   slug: string;
   lang: Lang;
   tier: TierId;
+  addons: string;                // JSON array of the add-ons bought on top of the tier
   status: "draft" | "paid" | "live" | "archived";
   draft_json: string;
   draft_version: number;
@@ -62,9 +63,19 @@ export function parseDraft(row: Pick<CardRow, "draft_json">): Record<string, any
   }
 }
 
+/** The add-ons this card has bought (keys the kit knows; anything else in the column is ignored). */
+export function addonsOf(card: Pick<CardRow, "addons">): string[] {
+  try {
+    const list = JSON.parse(card.addons || "[]");
+    return Array.isArray(list) ? list.filter((k) => typeof k === "string" && (ADDON_KEYS as string[]).includes(k)) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** The kit's verdict on this card: what is wrong, what is missing, whether it may go on. */
 export function statusOf(card: CardRow, draft: Record<string, any>, assets: AssetRow[]): DraftStatus {
-  return draftStatus(draft, { tier: card.tier, lang: card.lang, slug: card.slug, assets: assets.map((a) => a.path) });
+  return draftStatus(draft, { tier: card.tier, addons: addonsOf(card), lang: card.lang, slug: card.slug, assets: assets.map((a) => a.path) });
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -83,6 +94,7 @@ export function cardView(row: CardRow, draft: Record<string, any>, status: Draft
     slug: row.slug,
     lang: row.lang,
     tier: row.tier,
+    addons: addonsOf(row),
     status: row.status,
     theme: THEME_KEYS.includes(draft.theme) ? draft.theme : null,
     names: namesOf(draft),
@@ -105,7 +117,7 @@ export async function fullView(db: D1Database, row: CardRow) {
     card: cardView(row, draft, status),
     draft,
     status,
-    allowed: { features: effectiveFeatures(draft, row.tier) },
+    allowed: { features: effectiveFeatures(draft, row.tier, addonsOf(row)) },
     assets: assets.map(assetView)
   };
 }

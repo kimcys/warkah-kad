@@ -345,8 +345,15 @@ describe("the feature list", () => {
   });
   it("the basic package locks the extras; the full package locks nothing", () => {
     expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "gifts")!.locked).toBe(true);
-    expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "gallery")!.locked).toBe(false);
+    expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "rsvp")!.locked).toBe(false);
+    expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "gallery")!.locked).toBe(true);
     expect(featureRows(feats, {}, tier("full")).some((r) => r.locked)).toBe(false);
+  });
+  it("a bought add-on unlocks only itself, and a locked add-on is marked as one", () => {
+    const rows = featureRows(feats, {}, tier("basic"), ["gifts"], ["gifts", "duitnow"]);
+    expect(rows.find((r) => r.key === "gifts")!.locked).toBe(false);
+    expect(rows.find((r) => r.key === "duitnow")).toMatchObject({ locked: true, addon: true });
+    expect(rows.find((r) => r.key === "ayat")).toMatchObject({ locked: true, addon: false });
   });
   it("on follows the effective features", () => {
     expect(featureRows(feats, { gifts: true }, tier("full")).find((r) => r.key === "gifts")!.on).toBe(true);

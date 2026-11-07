@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import * as v from "valibot";
-import { TIERS } from "@warkah/card-kit";
+import { ADDONS, ADDON_KEYS, TIERS } from "@warkah/card-kit";
 import { cardView, parseDraft, assetsOf, statusOf, type CardRow } from "../lib/cards";
 import { requireAdmin, requireUser, type AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
@@ -30,12 +30,16 @@ adminRoutes.get("/cards", async (c) => {
       return { ...cardView(row, draft, statusOf(row, draft, await assetsOf(db, row.id))), ownerEmail: row.owner_email };
     })
   );
-  return c.json({ cards, tiers: TIERS.map((t) => ({ id: t.id, label: t.label, priceRM: t.priceRM })) });
+  return c.json({ cards, tiers: TIERS.map((t) => ({ id: t.id, label: t.label, priceRM: t.priceRM })), addons: ADDONS.map((a) => ({ key: a.key, label: a.label, priceRM: a.priceRM })) });
 });
 
 const TierSchema = v.pipe(
-  v.strictObject({ tier: v.optional(v.picklist(TIERS.map((t) => t.id) as [string, ...string[]])), paid: v.optional(v.literal(true)) }),
-  v.check((o) => o.tier !== undefined || o.paid === true)
+  v.strictObject({
+    tier: v.optional(v.picklist(TIERS.map((t) => t.id) as [string, ...string[]])),
+    addons: v.optional(v.pipe(v.array(v.picklist(ADDON_KEYS as [string, ...string[]])), v.maxLength(10))),    // the whole list: [] means none; left out means unchanged
+    paid: v.optional(v.literal(true))
+  }),
+  v.check((o) => o.tier !== undefined || o.paid === true || o.addons !== undefined)
 );
 
 adminRoutes.patch("/cards/:id", async (c) => {
@@ -43,7 +47,10 @@ adminRoutes.patch("/cards/:id", async (c) => {
   const body = await readJson(c, TierSchema);
   if (!body) return c.json({ error: "invalid_input" }, 400);
   // `paid: true` is what a customer's payment will do later: it lets them publish. A card already live or paid is left as it is.
-  const result = await db.prepare("UPDATE cards SET tier = COALESCE(?1, tier), status = CASE WHEN ?2 = 1 AND status = 'draft' THEN 'paid' ELSE status END, updated_at = ?3 WHERE id = ?4 AND status != 'archived'").bind(body.tier ?? null, body.paid ? 1 : 0, c.get("now"), c.req.param("id")).run();
+  const result = await db
+    .prepare("UPDATE cards SET tier = COALESCE(?1, tier), addons = COALESCE(?2, addons), status = CASE WHEN ?3 = 1 AND status = 'draft' THEN 'paid' ELSE status END, updated_at = ?4 WHERE id = ?5 AND status != 'archived'")
+    .bind(body.tier ?? null, body.addons ? JSON.stringify([...new Set(body.addons)]) : null, body.paid ? 1 : 0, c.get("now"), c.req.param("id"))
+    .run();
   if (result.meta.changes === 0) return c.json({ error: "not_found" }, 404);
   const row = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(c.req.param("id")).first<CardRow>())!;
   const draft = parseDraft(row);
