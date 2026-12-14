@@ -6,12 +6,15 @@ import { h, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { listShape } from "./card-form.js";
 import { todayMyt } from "./session.js";
+import { progIcon } from "./programme-icons.js";
+import { selectableThemes } from "./designs.js";
+import { AYAT_DEFAULT, AYAT_OPTIONS, DOODLE_DEFAULTS, DOODLE_FACES, DRESS_PALETTES, dabRow, faceArt, MAX_DRESS_COLOURS, openAyatPicker, openColourPicker, openFacePicker, openPalettePicker, openVenuePicker, venueLabel, venueSrc } from "./pickers.js";
 
-const LIMITS = { "couple.groom.name": 60, "couple.bride.name": 60, "couple.groom.full": 80, "couple.bride.full": 80, "couple.groom.short": 30, "couple.bride.short": 30, "couple.hashtag": 40, "venue.name": 80, "venue.area": 80, "music.title": 80, "music.artist": 80 };
+const LIMITS = { "couple.groom.name": 60, "couple.bride.name": 60, "couple.groom.full": 120, "couple.bride.full": 120, "couple.groom.short": 30, "couple.bride.short": 30, "couple.hashtag": 40, "venue.name": 80, "venue.area": 80, "music.title": 80, "music.artist": 80 };
 const PLACEHOLDERS = {
-  "couple.groom.name": "Muhammad Hafiz", "couple.groom.full": "bin Hj. Rahman", "couple.groom.short": "Hafiz",
-  "couple.bride.name": "Nur Aisyah", "couple.bride.full": "binti Hj. Kamal", "couple.bride.short": "Aisyah",
-  "couple.hashtag": "#AisyahHafiz2027", "venue.name": "Dewan Seri Kenanga", "venue.area": "Shah Alam, Selangor",
+  "couple.groom.full": "Muhammad Aiman Hakim bin Azahari", "couple.groom.short": "Aiman",
+  "couple.bride.full": "Nurul Alyana binti Che Aman", "couple.bride.short": "Alyana",
+  "couple.hashtag": "#AiLoveYa", "venue.name": "Seri Mentari Glasshall",
   "venue.maps": "https://maps.app.goo.gl/…", "venue.waze": "https://waze.com/ul/…",
   "ayat.ref": "Surah Ar-Rum (30:21)", "duitnow.accountName": "Nama seperti dalam akaun bank", "dressCode.note": "Contoh: Sila elakkan warna putih"
 };
@@ -53,6 +56,16 @@ function number(field, { value, onInput }) {
 }
 
 function select(field, { value, onInput }) {
+  if (field.path === "couple.first") {   // the order of the names: two buttons, the card turns at once
+    let cur = value || "groom";
+    const seg = h("div", { class: "seg order-seg", role: "radiogroup", "aria-label": t(field.label) });
+    const paint = () => seg.replaceChildren(...field.options.map((o) => h("button", { type: "button", role: "radio", "aria-checked": String(cur === o.value),
+      onclick: () => { cur = o.value; paint(); onInput(cur); } }, t(o.label))));
+    paint();
+    const err = h("span", { class: "err", role: "alert" });
+    const node = h("div", { class: "field" }, h("span", { class: "lab" }, t(field.label)), seg, field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, err);
+    return { node, setError: (m) => { err.textContent = m || ""; } };
+  }
   const control = h("select", {}, ...(field.options || []).map((o) => h("option", { value: o.value, selected: o.value === (value || field.options[0].value) }, t(o.label))));
   control.addEventListener("change", (e) => onInput(e.target.value));
   return frame(field, control, { hint: field.help });
@@ -81,24 +94,42 @@ function list(field, { value, onInput }) {
   const draw = () => {
     body.replaceChildren(...rows.map((row, i) => {
       const cells = shape.columns.map((col) => {
-        const input = col.kind === "select"
-          ? h("select", { "aria-label": col.label }, ...col.options.map((o) => h("option", { value: o.value, selected: o.value === (row[col.key] || col.options[0].value) }, o.label)))
-          : h("input", { type: col.kind === "tel" ? "tel" : "text", value: row[col.key] ?? "", maxlength: col.max, placeholder: col.placeholder || "", "aria-label": col.label, inputmode: col.kind === "tel" ? "tel" : undefined });
-        input.addEventListener(col.kind === "select" ? "change" : "input", () => { row[col.key] = input.value; changed(); });
-        return h("label", { class: `cell ${col.key}` }, h("span", { class: "muted" }, col.label), input);
+        if (col.key === "icon" && field.path === "aturcara") {   // the programme's icon: pictures to tap, not a dropdown
+          const group = h("div", { class: "icon-pick", role: "radiogroup", "aria-label": col.label });
+          const paint = () => group.replaceChildren(...col.options.map((o) => h("button", { type: "button", role: "radio", "aria-checked": String((row.icon || "jam") === o.value), title: o.label,
+            onclick: () => { row.icon = o.value; paint(); changed(); } }, progIcon(o.value), h("small", {}, o.label))));
+          paint();
+          return h("div", { class: "cell icon" }, h("span", { class: "muted" }, t("1. Pilih ikon")), group);
+        }
+        let input;
+        if (col.kind === "select") {
+          const cur = row[col.key] ?? "";
+          const opts = col.options.some((o) => o.value === cur) || !cur ? col.options : [...col.options, { value: cur, label: cur }];   // a value typed before the list existed stays
+          input = h("select", { "aria-label": col.label }, ...(col.placeholder ? [h("option", { value: "", selected: !cur, disabled: true }, col.placeholder)] : []),
+            ...opts.map((o) => h("option", { value: o.value, selected: o.value === (cur || (col.placeholder ? "" : col.options[0].value)) }, o.label)));
+        } else if (col.kind === "time") {   // the time picker: the card prints it as "11:00 AM"
+          input = h("input", { type: "time", step: 300, value: col.toInput(row[col.key]), "aria-label": col.label });
+        } else input = h("input", { type: col.kind === "tel" ? "tel" : "text", value: row[col.key] ?? "", maxlength: col.max, placeholder: col.placeholder || "", "aria-label": col.label, inputmode: col.kind === "tel" ? "tel" : undefined });
+        input.addEventListener(col.kind === "select" ? "change" : "input", () => { row[col.key] = col.kind === "time" ? col.fromInput(input.value) : input.value; changed(); });
+        const step = field.path === "aturcara" ? { label: t("2. Nama acara"), time: t("3. Masa") }[col.key] : "";
+        return h("label", { class: `cell ${col.key}` }, h("span", { class: "muted" }, step || col.label), input);
       });
-      const move = (to) => { const [r] = rows.splice(i, 1); rows.splice(to, 0, r); draw(); changed(); };
       return h("div", { class: "row-card" }, h("div", { class: "cells" }, ...cells),
         h("div", { class: "row-acts" },
-          h("button", { type: "button", class: "iconbtn cd-small", "aria-label": t("Naik"), disabled: i === 0, onclick: () => move(i - 1) }, "↑"),
-          h("button", { type: "button", class: "iconbtn cd-small", "aria-label": t("Turun"), disabled: i === rows.length - 1, onclick: () => move(i + 1) }, "↓"),
           h("button", { type: "button", class: "linkbtn bad", onclick: () => { rows.splice(i, 1); draw(); changed(); } }, t("Padam"))));
     }));
     add.disabled = rows.length >= shape.max;
   };
   add.addEventListener("click", () => { rows.push({ ...shape.blank }); draw(); changed(); body.lastElementChild?.querySelector("input")?.focus(); });
   draw();
-  const node = h("div", { class: "field list" }, h("span", { class: "lab" }, t(field.label), requiredMark(field)), field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, body, add, err);
+  // the programme: how to fill it in, and a typical programme to start from
+  const guide = field.path === "aturcara" ? h("div", { class: "prog-guide" },
+    h("ol", {},
+      h("li", {}, t("Pilih ikon yang sesuai dengan acara.")),
+      h("li", {}, t("Tulis nama acara, contoh: Ketibaan pengantin.")),
+      h("li", {}, t("Pilih masanya."))),
+    h("p", { class: "muted" }, t("Susun acara mengikut masa. Setiap baris terus dipaparkan dalam pratonton di sebelah."))) : null;
+  const node = h("div", { class: "field list" }, h("span", { class: "lab" }, t(field.label), requiredMark(field)), field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, guide, body, add, err);
   return { node, setError: (m) => { err.textContent = m || ""; node.classList.toggle("bad", !!m); } };
 }
 
@@ -110,7 +141,7 @@ export const culturePill = (culture) => h("span", { class: `cd-pill ${culture}` 
 /** The themes as cards with their photographs. `onPick(themeKey)`. */
 export function themePicker({ themes, value, onPick, lang = "ms" }) {
   const node = h("div", { class: "cd-themes", role: "radiogroup", "aria-label": t("Tema") });
-  const draw = (current) => node.replaceChildren(...themes.map((th) => h("button", { type: "button", class: `cd-theme${th.key === current ? " on" : ""}`, role: "radio", "aria-checked": String(th.key === current), onclick: () => { draw(th.key); onPick(th.key); } },
+  const draw = (current) => node.replaceChildren(...selectableThemes(themes, current).map((th) => h("button", { type: "button", class: `cd-theme${th.key === current ? " on" : ""}`, role: "radio", "aria-checked": String(th.key === current), onclick: () => { draw(th.key); onPick(th.key); } },
     h("span", { class: "shots" },
       th.thumbnails?.classic?.home ? h("img", { src: `/builder/${th.thumbnails.classic.home.replace(/^samples\//, "")}`, alt: "", loading: "lazy", decoding: "async" }) : null,
       th.thumbnails?.opening ? h("img", { src: `/builder/${th.thumbnails.opening.replace(/^samples\//, "")}`, alt: "", loading: "lazy", decoding: "async" }) : null),
@@ -148,6 +179,109 @@ function modelField(field, { value, onInput, models, culture }) {
   draw(value);
   node.append(h("span", { class: "lab" }, t(field.label)), grid);
   return { node, setError() {} };
+}
+
+/**
+ * The couple's doodle faces (couple.face.groom + couple.face.bride) as one card: both faces side by side, and a button that opens the
+ * character-select picker. `faces()` gives { groom, bride } from the draft; onPick({ groom, bride }) saves both. The bride's field draws nothing.
+ */
+function faceField(field, { faces, defaults = DOODLE_DEFAULTS, onPick }) {
+  if (field.path.endsWith("bride")) return { node: h("span", { hidden: true }), setError() {} };
+  const row = h("div", { class: "face-pair" });
+  const open = (start) => openFacePicker({ value: faces(), defaults, start, onKeep: (v) => { onPick(v); draw(); } });
+  const draw = () => {
+    const v = faces();
+    row.replaceChildren(...["groom", "bride"].map((who) => {
+      const id = v[who] || defaults[who];
+      const f = DOODLE_FACES.find((x) => x.id === id);
+      return h("button", { type: "button", class: "face-tile", onclick: () => open(who), "aria-label": t("Tukar wajah {who}", { who: who === "groom" ? t("pengantin lelaki") : t("pengantin perempuan") }) },
+        faceArt(id, "", { greet: true }), h("span", { class: "face-who" }, who === "groom" ? t("Pengantin lelaki") : t("Pengantin perempuan")),
+        h("small", {}, v[who] ? `${id.toUpperCase()} · ${(f?.label || "").replace(/^(Lelaki|Bertudung|Rambut),\s*/i, "")}` : t("Asal rekaan")));
+    }));
+  };
+  draw();
+  const node = h("div", { class: "field" },
+    h("span", { class: "muted cd-hint" }, t("80 wajah lelaki dan 80 wajah perempuan, dilukis dalam warna kad anda.")),
+    row,
+    h("button", { type: "button", class: "btn light slim", onclick: () => open("groom") }, icon("grid"), t("Lihat semua wajah")));
+  return { node, setError() {}, redraw: draw };
+}
+
+/** The venue drawing (venue.art): the current drawing as a picture, and a button that opens the picker with all eight. */
+function venueArtField(field, { value, onInput, guess }) {
+  const pic = h("span", { class: "venue-pic" });
+  const name = h("strong", {});
+  const sub = h("small", { class: "muted" });
+  let current = value || "auto";
+  const draw = () => {
+    const shown = current === "auto" ? guess() : current;
+    pic.replaceChildren(current === "none" ? h("span", { class: "venue-none" }, icon("close")) : h("img", { src: venueSrc(shown), alt: "" }));
+    name.textContent = current === "none" ? t("Tiada lukisan") : venueLabel(shown);
+    sub.textContent = current === "auto" ? t("Dipilih daripada nama tempat") : current === "none" ? t("Halaman Tempat tanpa lukisan") : t("Pilihan anda");
+  };
+  const open = () => openVenuePicker({ value: current, guess: guess(), onKeep: (v) => { current = v; draw(); onInput(v === "auto" ? "" : v); } });
+  draw();
+  const node = h("div", { class: "field" },
+    h("span", { class: "lab" }, t(field.label)),
+    h("button", { type: "button", class: "venue-tile", onclick: open }, pic, h("span", { class: "venue-copy" }, name, sub, h("span", { class: "venue-change" }, t("Tukar lukisan"), icon("arrow")))),
+    field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null);
+  return { node, setError() {}, redraw: draw };
+}
+
+/** The verse (ayat.id): the chosen verse as a card, and a button that opens every verse with its translation. */
+export function ayatField(field, { value, onInput }) {
+  let current = value || AYAT_DEFAULT;
+  const tile = h("button", { type: "button", class: "ayat-tile" });
+  const draw = () => {
+    const a = AYAT_OPTIONS.find((x) => x.id === current) || AYAT_OPTIONS[0];
+    tile.replaceChildren(h("span", { class: "ayat-cell-ar", lang: "ar", dir: "rtl" }, a.arabic), h("strong", {}, `Surah ${a.surah} (${a.ref})`),
+      h("small", {}, a.ms), h("span", { class: "venue-change" }, t("Lihat semua {n} ayat", { n: AYAT_OPTIONS.length }), icon("arrow")));
+  };
+  tile.onclick = () => openAyatPicker({ value: current, onKeep: (id) => { current = id; draw(); onInput(id); } });
+  draw();
+  return { node: h("div", { class: "field" }, h("span", { class: "lab" }, t(field.label)), tile, field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null), setError() {} };
+}
+
+/** Above the dress-code colours: the current colours as a strip, and a button that opens the ready-made palettes. */
+export function paletteButton({ colors, onPick }) {
+  const strip = (colors || []).filter((c) => c.hex);
+  return h("button", { type: "button", class: "palette-tile", onclick: () => openPalettePicker({ onKeep: onPick }) },
+    strip.length ? dabRow(strip.map((c) => [c.label, c.hex])) : null,
+    h("strong", {}, strip.length ? t("Tukar palet warna") : t("Pilih palet warna")),
+    h("small", {}, t("{n} palet sedia ada, atau tambah warna sendiri di bawah.", { n: DRESS_PALETTES.length })));
+}
+
+/** Father and mother as two optional boxes: the hosts (host.parents), or older cards' couple.<who>.parentsHtml. */
+function parentsField(field, { value, onInput }) {
+  const v = { father: value?.father || "", mother: value?.mother || "" };
+  const box = (key, label, placeholder) => {
+    const input = h("input", { type: "text", value: v[key], maxlength: 90, placeholder, autocomplete: "off" });
+    input.addEventListener("input", () => { v[key] = input.value; onInput({ ...v }); });
+    return h("label", { class: "field" }, h("span", { class: "lab" }, t(label)), input);
+  };
+  const node = h("div", { class: "field cd-parents" },
+    h("span", { class: "lab" }, t(field.label)),
+    field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null,
+    h("div", { class: "cd-two" },
+      box("father", "Nama penuh bapa", "Hj. Azahari bin Hj. Jahali"),
+      box("mother", "Nama penuh ibu", "Hjh. Fuziyah binti Hj. Matsih")));
+  return { node, setError() {} };
+}
+
+/** The dress code's colours (dressCode.colors): the chosen ones painted as dabs, and a button that opens the colour picker. */
+function dressColorsField(field, { value, onInput }) {
+  let rows = Array.isArray(value) ? value : [];
+  const body = h("div", { class: "colours-field" });
+  const draw = () => {
+    const picked = rows.filter((c) => c.hex);
+    body.replaceChildren(
+      picked.length ? h("div", { class: "dabs" }, ...picked.map((c) => h("span", { class: "palette-dab" }, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, c.label))))
+        : h("span", { class: "quiet" }, t("Belum ada warna dipilih.")),
+      h("button", { type: "button", class: "btn light slim", onclick: () => openColourPicker({ value: rows, onKeep: (next) => { rows = next; draw(); onInput(next); } }) },
+        icon("plus"), picked.length ? t("Tukar warna ({n}/{max})", { n: picked.length, max: MAX_DRESS_COLOURS }) : t("Pilih warna")));
+  };
+  draw();
+  return { node: h("div", { class: "field" }, h("span", { class: "lab" }, t(field.label)), field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, body), setError() {} };
 }
 
 /** The song: choose a file (MP3 or M4A, up to 6 MB); it is stored with the card. */
@@ -220,7 +354,7 @@ function outfitField(field, { value, onInput, colours, models, figure }) {
   return { node, setError() {}, redraw: () => void show() };
 }
 
-const RENDERERS = { text, url: text, longtext, lines, number, select, datetime, list, palette: paletteField, model: modelField, outfit: outfitField, song: songField };
+const RENDERERS = { text, url: text, longtext, lines, number, select, datetime, list, palette: paletteField, model: modelField, outfit: outfitField, face: faceField, venueArt: venueArtField, parents: parentsField, dressColors: dressColorsField, song: songField };
 
 /** The control for a field, or null for kinds the screen draws itself (theme, toggles, images). */
 export function renderField(field, args) {

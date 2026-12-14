@@ -45,6 +45,7 @@ const fill_ = (label, value) => ev(`(()=>{
   if(!field)return 'no field: '+${JSON.stringify(label)};
   const v=${JSON.stringify(value)};
   const set=(el,val,evt)=>{const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,val);el.dispatchEvent(new Event(evt,{bubbles:true}));};
+  if(field.classList.contains('cd-parents')){const [f,m]=field.querySelectorAll('input');set(f,v.father,'input');set(m,v.mother,'input');return true;}
   if(field.classList.contains('cd-dt')){const [d,t]=field.querySelectorAll('input');set(d,v.date,'input');set(t,v.time,'input');return true;}
   const el=field.querySelector('input,textarea,select');set(el,v,el.tagName==='SELECT'?'change':'input');return true;})()`);
 // choose files in a file input, as a person would (DOM.setFileInputFiles fires the change event)
@@ -55,14 +56,14 @@ const setFiles = async (selector, names, index = 0) => {
   await send("DOM.setFileInputFiles", { nodeId: all[index], files: names.map((n) => join(IMAGES, n)) });
 };
 const serverCard = (cardId) => ev(`fetch('/api/cards/${cardId}',{credentials:'same-origin'}).then(r=>r.json())`);
+const serverCards = () => ev(`fetch('/api/cards',{credentials:'same-origin'}).then(r=>r.json()).then(j=>j.cards||[])`);
 const signInCode = () => { const m = [...readFileSync(LOG, "utf8").matchAll(/Kod log masuk Warkah Kad: (\d{6})/g)]; return m.length ? m[m.length - 1][1] : null; };
 
 try {
   // ---------- the public pages
   await nav("/");
-  check("the landing page opens with its promise and a way in", await waitFor(`document.querySelector('.lp-hero h1') && document.querySelector('.lp-hero h1').textContent.includes('Kad kahwin digital')`));
-  check("it shows the four themes, the steps and the questions", (await ev(`document.querySelectorAll('.lp-theme').length`)) === 4 && (await ev(`document.querySelectorAll('.lp-steps li').length`)) === 4 && (await ev(`document.querySelectorAll('.lp-faq details').length`)) >= 4);
-  check("it states no prices (they are not decided)", !(await ev(`/RM\\s?\\d/.test(document.body.innerText)`)));
+  check("the landing page opens with its promise and a way in", await waitFor(`document.querySelector('.hero h1') && document.querySelector('.hero h1').textContent.includes('Kad kahwin')`));
+  check("it shows real invitations, the steps, both packages and the questions", await waitFor(`document.querySelectorAll('.win-item').length >= 4`) && (await ev(`document.querySelectorAll('.how-card').length`)) === 3 && (await ev(`document.querySelectorAll('.plan').length`)) === 2 && (await ev(`document.querySelectorAll('.faq details').length`)) >= 4);
   check("nothing runs off the side of the screen", await ev(`document.documentElement.scrollWidth <= window.innerWidth + 1`));
   await shot("landing");
   await ev(`window.scrollTo(0, document.body.scrollHeight)`); await sleep(300); await shot("landing-foot");
@@ -73,7 +74,9 @@ try {
   check("the privacy notice opens and names who to ask", await waitFor(`document.querySelector('.legal h1') && document.querySelector('.legal h1').textContent==='Notis Privasi' && document.body.innerText.includes('017-265 5375')`));
   await shot("privasi");
   await nav("/");
-  check("the main button leads to sign-in", await ev(`(()=>{const a=document.querySelector('.lp-hero .btn.primary');a.click();return true})()`) && await waitFor(`document.querySelector('#sign-email')`));
+  check("the main button opens the catalogue", await ev(`(()=>{const a=document.querySelector('.hero .btn.primary');a.click();return true})()`) && await waitFor(`document.querySelectorAll('.catalog .tile').length > 3`));
+  check("the catalogue searches by printed code", await setInput("#catalog-q", "O14") && await waitFor(`document.querySelectorAll('.catalog .tile').length === 1 && document.querySelector('.catalog .tile h3').textContent.includes('Surat Gingham')`));
+  await shot("catalogue");
   // ---------- sign in through the real screen
   await nav("/app/cards");
   check("the sign-in screen shows first", await waitFor(`document.querySelector('#sign-email')`));
@@ -86,45 +89,52 @@ try {
   await shot("cards-empty");
 
   // ---------- a new card
-  check("start a new card", await click("Cipta kad baharu") && await waitFor(`document.querySelector('.cd-theme')`));
+  check("start a new card", await click("Pilih rekaan") && await waitFor(`document.querySelectorAll('.catalog.in-app .tile').length > 3`));
   await shot("new-card");
-  check("four themes are offered with their photos", (await ev(`document.querySelectorAll('.cd-theme').length`)) === 4 && (await ev(`[...document.querySelectorAll('.cd-theme img')].every(i=>i.getAttribute('src').startsWith('/builder/thumbnails/'))`)));
-  check("English and Malay can be chosen", await click("English") && await ev(`document.querySelector('.cd-chip.on').textContent.includes('English')`));
+  check("Kasih is not offered for a new card", !(await ev(`[...document.querySelectorAll('.tile h3')].some(h=>h.textContent.trim()==='Kasih')`)));
+  await ev(`[...document.querySelectorAll('.tile')].find(t=>t.querySelector('h3').textContent.includes('Surat Gingham')).querySelector('.screen').click()`);
+  check("a design opens its detail first", await waitFor(`document.querySelector('dialog[open] h2') && document.querySelector('dialog[open] h2').textContent.includes('Surat Gingham')`));
+  check("the design offers the website, the PDF only and printed cards", (await ev(`document.querySelectorAll('dialog[open] .product-opt').length`)) === 3);
+  await ev(`document.querySelector('dialog[open] .product-opt.main').click()`);
+  check("choosing asks to confirm before anything is created", await waitFor(`location.search.includes('theme=modern-gingham-letter') && location.search.includes('product=digital') && document.body.innerText.includes('Cipta draf')`) && (await serverCards()).length === 0);
+  check("English and Malay can be chosen", await click("English") && await ev(`[...document.querySelectorAll('[role=radio][aria-checked=true]')].some(r=>r.textContent.includes('English'))`));
   await click("Bahasa Malaysia");
-  await ev(`[...document.querySelectorAll('.cd-theme')].find(b=>b.textContent.includes('Kasih')).click()`);
-  check("choosing a theme opens step 1", await waitFor(`location.pathname.endsWith('/pasangan') && document.querySelector('.cd-form .field')`));
+  await click("Cipta draf");
+  check("confirming creates one draft and opens step 1", await waitFor(`location.pathname.endsWith('/pasangan') && document.querySelector('.cd-form .field')`) && (await serverCards()).length === 1);
   const cardId = await ev(`location.pathname.split('/')[3]`);
   await sleep(1000);
   await shot("step1-empty");
-  // on a phone the preview opens as a sheet ("Lihat contoh"); on a laptop it sits beside the form
-  if (!DESKTOP) { await click("Lihat contoh"); await waitFor(`document.querySelector('.cd-sheet .cd-frame')`); }
-  const FRAME = DESKTOP ? ".cd-aside .cd-frame" : ".cd-sheet .cd-frame";
-  check("the preview shows the chosen theme", await waitFor(`document.querySelector('${FRAME}') && document.querySelector('${FRAME}').src.includes('/preview/lover-ms/')`));
-  check("the preview really loaded the sample card", await waitFor(`document.querySelector('${FRAME}').contentDocument.querySelector('.model-figure img, #openInvite')`, 8000));
+  // on a phone the sample opens as a sheet ("Contoh"); on a laptop it sits beside the form. A design without an instant sample site shows its artwork.
+  if (!DESKTOP) { await click("Contoh"); await waitFor(`document.querySelector('.cd-sheet .sample')`); }
+  const SAMPLE = DESKTOP ? ".ed-aside .sample" : ".cd-sheet .sample";
+  const FRAME = `${SAMPLE} .cd-frame`;
+  check("the live preview runs the chosen design", await waitFor(`document.querySelector('${SAMPLE}') && document.querySelector('${SAMPLE}').textContent.includes('Surat Gingham')`));
   await shot("preview");
-  if (!DESKTOP) await ev(`document.querySelector('.cd-sheet .close').click()`);
-  check("every step has a tab, and nothing is saved yet", (await ev(`document.querySelectorAll('.cd-tabs .cd-tab').length`)) === 6);
+  if (!DESKTOP) await ev(`document.querySelector('.cd-sheet .sheet-head .iconbtn').click()`);
+  check("every step has a tab, and nothing is saved yet", (await ev(`document.querySelectorAll('.steps-nav .step').length`)) === 6);
 
   // ---------- step 1: the couple
-  const step1 = [["Nama panggilan pengantin lelaki", "Muhammad Farid"], ["Nama penuh pengantin lelaki (bin / binti)", "bin Hj. Anuar"], ["Nama pendek pengantin lelaki", "Farid"],
-    ["Ibu bapa pengantin lelaki", "Hj. Anuar bin Salleh\n& Hjh. Mariam binti Ali"],
-    ["Nama panggilan pengantin perempuan", "Nur Dina"], ["Nama penuh pengantin perempuan (bin / binti)", "binti Hj. Rashid"], ["Nama pendek pengantin perempuan", BRIDE],
-    ["Ibu bapa pengantin perempuan", "Hj. Rashid bin Karim\n& Hjh. Salmah binti Noh"], ["Nama siapa dahulu", "bride"], ["Hashtag (pilihan)", "#DinaFarid2027"], ["Yang menjemput", "Hj. Rashid bin Karim\nHjh. Salmah binti Noh"]];
+  const step1 = [["Nama penuh pengantin lelaki", "Muhammad Farid bin Hj. Anuar"], ["Nama pendek pengantin lelaki", "Farid"],
+    ["Ibu bapa (tuan rumah majlis)", { father: "Hj. Anuar bin Salleh", mother: "Hjh. Mariam binti Ali" }],
+    ["Nama penuh pengantin perempuan", "Nur Dina binti Hj. Rashid"], ["Nama pendek pengantin perempuan", BRIDE], ["Hashtag (pilihan)", "#DinaFarid2027"]];
   for (const [label, value] of step1) { const r = await fill(label, value); if (r !== true) check(`field "${label}"`, false, String(r)); }
+  // the order of the names: the bride first (a two-way switch)
+  await ev(`[...document.querySelectorAll('.order-seg button')].find(b=>b.textContent.includes('Perempuan dahulu')).click()`);
   check("the save indicator moves from unsaved to saved", await waitFor(`document.querySelector('.savepill').textContent.startsWith('Disimpan')`, 6000));
   await shot("step1-filled");
   let server = await serverCard(cardId);
-  check("the server has the names", server.draft.couple.groom.name === "Muhammad Farid" && server.draft.couple.bride.short === BRIDE && server.draft.couple.first === "bride");
-  check("parents were stored as the card's HTML", server.draft.couple.groom.parentsHtml === "Hj. Anuar bin Salleh<br>&amp; Hjh. Mariam binti Ali");
-  check("the host's parents are a list of two", JSON.stringify(server.draft.host.parents) === JSON.stringify(["Hj. Rashid bin Karim", "Hjh. Salmah binti Noh"]));
-  check("the card has a name in the header", (await ev(`document.querySelector('.cd-page .bar h1').textContent`)) === `${BRIDE} & Farid`);
-  check("step 1 no longer has missing items (its tab shows no badge)", !(await ev(`!!document.querySelector('.cd-tabs .cd-tab:nth-child(1) .cd-dot')`)));
+  check("the full name was split into the name and bin/binti", server.draft.couple.groom.name === "Muhammad Farid" && server.draft.couple.groom.full === "bin Hj. Anuar" && server.draft.couple.bride.short === BRIDE && server.draft.couple.first === "bride");
+  check("one father and one mother, stored as the hosts", JSON.stringify(server.draft.host?.parents) === JSON.stringify(["Hj. Anuar bin Salleh", "Hjh. Mariam binti Ali"]), JSON.stringify(server.draft.host));
+  if (DESKTOP) check("the live preview shows the names in the design", await waitFor(`(()=>{const f=document.querySelector('.ed-aside .dl iframe');const t=(f&&f.contentDocument&&f.contentDocument.body&&f.contentDocument.body.textContent)||'';return t.includes(${JSON.stringify(BRIDE)})&&t.includes('Farid')})()`, 8000));
+  check("the card has a name in the header", (await ev(`document.querySelector('.ed-head h1').textContent`)) === `${BRIDE} & Farid`);
+  check("step 1 no longer has missing items (its tab shows no badge)", !(await ev(`!!document.querySelector('.steps-nav .step:nth-child(1) .count')`)));
 
   // ---------- step 2: the day
   await click("Seterusnya");
   check("next goes to step 2", await waitFor(`location.pathname.endsWith('/majlis')`));
   await fill("Mula", { date: "2027-05-15", time: "11:00" });
-  await fill("Nama tempat", "Dewan Anggerik"); await fill("Kawasan", "Kuantan, Pahang"); await fill("Alamat penuh", "Dewan Anggerik, Jalan Contoh, 25000 Kuantan, Pahang");
+  await fill("Nama tempat", "Dewan Anggerik");
+  check("there is no full-address field", !(await ev(`[...document.querySelectorAll('.cd-form .lab')].some(l=>/Alamat penuh/.test(l.textContent))`)));
   await fill("Pautan Google Maps", "https://example.com/not-maps"); await fill("Pautan Waze", "https://waze.com/ul?q=anggerik");
   await sleep(1500);
   server = await serverCard(cardId);
@@ -133,12 +143,12 @@ try {
   await fill("Pautan Google Maps", "https://maps.app.goo.gl/abc123");
   await click("Tambah acara"); await click("Tambah acara");
   await ev(`(()=>{const rows=[...document.querySelectorAll('.row-card')];const set=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};
-    set(rows[0].querySelector('.cell.label input'),'Ketibaan Tetamu');set(rows[0].querySelector('.cell.time input'),'11:00 AM');
-    set(rows[1].querySelector('.cell.label input'),'Jamuan Makan');set(rows[1].querySelector('.cell.time input'),'1:00 PM');
-    rows[1].querySelector('select').value='makan';rows[1].querySelector('select').dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    set(rows[0].querySelector('.cell.label input'),'Ketibaan Tetamu');set(rows[0].querySelector('.cell.time input'),'11:00');
+    set(rows[1].querySelector('.cell.label input'),'Jamuan Makan');set(rows[1].querySelector('.cell.time input'),'13:00');
+    rows[1].querySelector('.icon-pick button[title="Makan"]').click();})()`);
   await sleep(1500);
   server = await serverCard(cardId);
-  check("the programme was saved with its icons", server.draft.aturcara.length === 2 && server.draft.aturcara[1].icon === "makan" && server.draft.aturcara[1].label === "Jamuan Makan");
+  check("the programme was saved with its icons and picked times", server.draft.aturcara.length === 2 && server.draft.aturcara[1].icon === "makan" && server.draft.aturcara[1].label === "Jamuan Makan" && server.draft.aturcara[1].time === "1:00 PM", JSON.stringify(server.draft.aturcara));
   check("the wrong link is no longer reported", !server.status.problems.some((p) => p.path === "venue.maps"));
   await ev(`document.querySelectorAll('.row-card')[0].querySelector('.linkbtn.bad').click()`);
   await sleep(1400);
@@ -153,33 +163,24 @@ try {
   const stray = await ev(`(document.querySelector('.cd-form').innerText.match(/.{0,25}\\bnull\\b.{0,25}/)||[''])[0]`);
   check("no stray 'null' on the page", !stray, JSON.stringify(stray));
   await shot("step3-before");
-  if (!DESKTOP) { await click("Lihat contoh"); await waitFor(`document.querySelector('.cd-sheet .cd-frame')`); await waitFor(`document.querySelector('${FRAME}').contentDocument.querySelector('.model-figure img')`, 8000); }
-  check("the theme picker shows the chosen theme", await ev(`document.querySelector('.cd-theme.on').textContent.includes('Kasih')`));
-  check("the colour options are this theme's", (await ev(`[...document.querySelectorAll('.cd-palettes .cd-chip')].map(c=>c.textContent.trim()).join('|')`)) === "Klasik|Ungu Lembut|Pic Manis|Pudina");
-  await ev(`[...document.querySelectorAll('.cd-palettes .cd-chip')].find(c=>c.textContent.includes('Ungu Lembut')).click()`);
-  await ev(`[...document.querySelectorAll('.cd-models')][0].querySelectorAll('.cd-model')[2].click()`);
-  await ev(`[...document.querySelectorAll('.cd-models')][1].querySelectorAll('.cd-model')[2].click()`);
-  await sleep(1500);
-  server = await serverCard(cardId);
-  check("the palette and both models were saved", server.draft.palette === "lilac" && /^groom-\d$/.test(server.draft.couple.model.groom) && /^bride-\d$/.test(server.draft.couple.model.bride), JSON.stringify([server.draft.palette, server.draft.couple.model]));
-  check("the preview changed colour at once, without a reload", await waitFor(`document.querySelector('${FRAME}').contentDocument.documentElement.dataset.palette==='lilac'`, 4000));
-  const chosen = server.draft.couple.model;
-  check("the preview swapped the figures", await waitFor(`(()=>{const d=document.querySelector('${FRAME}').contentDocument;const g=d.querySelector('.mempelai-groom .model-figure img'),b=d.querySelector('.mempelai-bride .model-figure img');return g&&b&&g.getAttribute('src').endsWith('${chosen.groom}.webp')&&b.getAttribute('src').endsWith('${chosen.bride}.webp')})()`, 4000));
-  await ev(`document.querySelector('.cd-models').scrollIntoView({block:'center'})`); await sleep(500);
-  await shot("step3-chosen");
-  if (!DESKTOP) await ev(`document.querySelector('.cd-sheet .close').click()`);
-  check("going back to 'follow the theme' removes the choice", await ev(`(()=>{[...document.querySelectorAll('.cd-models')][0].querySelector('.cd-model.auto').click();return true})()`) && (await sleep(1500), (await serverCard(cardId)).draft.couple.model.groom === undefined));
-  // the outfit colour of a figure: swatches, a small recoloured picture, saved with the card
-  check("each figure has an outfit colour picker with a small picture", (await ev(`document.querySelectorAll('.cd-outfit-view').length`)) === 2 && (await ev(`document.querySelectorAll('.cd-outfit').length`)) >= 12);
-  await ev(`(()=>{const sw=[...document.querySelectorAll('.cd-outfits')][0];[...sw.querySelectorAll('button.cd-outfit')].find(b=>b.textContent.includes('Hijau zamrud')).click();return true})()`);
-  await sleep(1500);
-  check("choosing a colour is saved on the server and marked", (await serverCard(cardId)).draft?.couple?.outfit?.groom === "#1F6B4F" && await ev(`[...document.querySelectorAll('.cd-outfits')][0].querySelector('.cd-outfit.on').textContent.includes('Hijau zamrud')`));
-  check("the small picture is painted in that colour (green pixels on the figure)", await ev(`(()=>{const c=document.querySelectorAll('.cd-outfit-view')[0];const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let green=0;for(let i=0;i<d.length;i+=4){if(d[i+3]>200&&d[i+1]>d[i]+25&&d[i+1]>d[i+2]+10)green++}return green>400})()`));
-  await shot("step3-outfit");
-  await ev(`[...document.querySelectorAll('.cd-outfits')][0].querySelector('button.cd-outfit').click()`);
-  await sleep(1200);
-  check("'Asal' puts the figure back as it was", (await serverCard(cardId)).draft?.couple?.outfit?.groom == null);
-  check("music: the song field is there on this step", await ev(`document.body.innerText.includes('Belum ada lagu')`));
+  if (!DESKTOP) { await click("Contoh"); await waitFor(`document.querySelector('.cd-sheet .sample')`); }
+  check("step Gaya shows the chosen design", await ev(`document.querySelector('.design-current').textContent.includes('Surat Gingham')`));
+  check("there is no colour choice: every design keeps its own colours", await ev(`!document.querySelector('.cd-palettes')`));
+  if (await ev(`!!document.querySelector('.face-pair')`)) {
+    // the couple's doodle faces: a character-select picker in a dialog, the chosen pair on a stage, saved to couple.face
+    await ev(`document.querySelectorAll('.face-tile')[1].click()`);
+    check("the face picker opens on the bride with all 80 faces", await waitFor(`document.querySelectorAll('dialog .pick-cell').length === 80`));
+    await ev(`document.querySelectorAll('dialog .pick-cell')[4].click()`);
+    check("the chosen face greets on the stage", await ev(`document.querySelector('.pick-stage').getAnimations({subtree:true}).some(a=>a.animationName==='mempelai-greeting')`));
+    await shot("step3-faces");
+    await ev(`[...document.querySelectorAll('.pick-foot button')].at(-1).click()`);
+    await sleep(1500);
+    check("the face is saved on the server", (await serverCard(cardId)).draft?.couple?.face?.bride === "f05");
+  } else {
+    await sleep(1500);
+    console.log("INFO the face picker appears only when Mempelai is on; face checks skipped");
+  }
+  if (await ev(`!!document.querySelector('.cd-music, [data-field*=music]')`) || (await serverCard(cardId)).card?.features?.music) check("music: the song field is there on this step", await ev(`document.body.innerText.includes('Belum ada lagu')`));
 
   // ---------- steps 4 and 5: pictures and extras (the tier is set by an admin for now, so set it the same way)
   if (IMAGES) {
@@ -240,15 +241,15 @@ try {
     await setFiles(".cd-form > .cd-image input[type=file]", ["qr.png"]);
     check("the QR code uploads", await waitFor(`document.querySelector('.cd-form > .cd-image img.cd-thumb')`, 12000));
     await fill("Nama akaun DuitNow", "Muhammad Farid");
-    await ev(`document.querySelector('textarea[dir=rtl]').closest('.field')`);
-    await fill("Rujukan ayat", ""); 
-    await click("Tambah warna");
-    await ev(`(()=>{const rs=document.querySelectorAll('.cd-rows .row-card');const r=rs[rs.length-1];const el=r.querySelector('.cell.label input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Biru Muda');el.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-    await fill("Catatan (pilihan)", "Sila elakkan warna putih");
+    // dress code: colours picked one at a time in the picker, up to five
+    await click("Pilih warna");
+    await waitFor(`document.querySelectorAll('.pick-cell.colour').length > 10`);
+    await ev(`(()=>{const c=[...document.querySelectorAll('.pick-cell.colour')];c[0].click();c[5].click();})()`);
+    await click("Guna warna ini");
     await sleep(1600);
     server = await serverCard(cardId);
     check("the QR, account name and colours were saved", server.draft.duitnow.image === "duitnow/qr.webp" || server.draft.duitnow.image === "duitnow/qr.png");
-    check("the dress code has a colour and a note", server.draft.dressCode?.colors?.[0]?.label === "Biru Muda" && server.draft.dressCode.note === "Sila elakkan warna putih", JSON.stringify(server.draft.dressCode));
+    check("the dress code has the two colours picked, each with its paint", server.draft.dressCode?.colors?.length === 2 && server.draft.dressCode.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c.hex) && c.label), JSON.stringify(server.draft.dressCode));
     await shot("step5-filled");
     await ev(`document.querySelector('.cd-gift').scrollIntoView()`); await shot("step5-gifts");
     await click("Tambah hadiah");
@@ -267,7 +268,7 @@ try {
   }
 
   // ---------- the last step
-  await ev(`document.querySelector('.cd-tabs .cd-tab:last-child').click()`);
+  await ev(`document.querySelector('.steps-nav .step:last-child').click()`);
   check("the summary step opens", await waitFor(`location.pathname.endsWith('/terbit')`));
   await sleep(600);
   if (IMAGES) check("a complete card says so, and lists nothing as missing", await ev(`document.body.innerText.includes('Semua sudah lengkap') && !document.body.innerText.includes('Yang belum lengkap')`));
@@ -363,19 +364,15 @@ try {
     check("the card is back to paid and can still be edited", after.card?.status === "paid", JSON.stringify(after.card?.status));
   }
 
-  // ---------- Reka Khas: the customer asks the team for a designed theme
+  // ---------- Reka Khas: new requests are closed for now; past ones can still be read
   await nav("/app/requests");
-  check("the Reka Khas page asks for a name, a WhatsApp number and a description", await waitFor(`document.querySelector('.cd-req-page textarea')`));
-  await ev(`(()=>{const set=(el,v)=>{const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};const f=document.querySelector('.cd-req-page');set(f.querySelector('input[type=text]'),'Dina Walk');set(f.querySelector('input[type=tel]'),'012-345 6789');set(f.querySelectorAll('textarea')[0],'Tema pantai senja dengan ombak emas.');return true})()`);
-  await click("Hantar permintaan");
-  check("the request is sent and appears in the customer's own list as waiting", await waitFor(`document.querySelector('.cd-req') && document.querySelector('.cd-req').innerText.includes('Dina Walk') && document.querySelector('.cd-req .cd-badge').innerText.includes('Baharu')`, 8000));
+  check("the Reka Khas page says new requests are closed", await waitFor(`document.body.innerText.includes('ditutup')`));
   await shot("reka-khas");
-  check("the server holds it with a clean WhatsApp number", (await ev(`fetch('/api/requests',{credentials:'same-origin'}).then(r=>r.json())`)).requests.length === 1);
 
   // ---------- staff: the admin screen (this customer is made an admin, as `npm run make-admin` would)
-  check("an ordinary customer has no Admin link", !(await ev(`[...document.querySelectorAll('.brandbar button')].some(b=>b.textContent==='Admin')`)));
+  check("an ordinary customer has no Admin link", !(await ev(`[...document.querySelectorAll('.site-bar a, .site-bar button')].some(b=>b.textContent==='Admin')`)));
   execSync(`cd api && npx wrangler d1 execute warkah-kad --local --command "UPDATE users SET role='admin' WHERE email='${email}'"`, { stdio: "ignore" });
-  const made = await ev(`fetch('/api/cards',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme:'lover'})}).then(r=>r.json())`);
+  const made = await ev(`fetch('/api/cards',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme:'modern-lover'})}).then(r=>r.json())`);
   await nav("/app/admin");
   check("the admin screen opens with a search box", await waitFor(`document.querySelector('.stf-in')`));
   await setInput(".stf-in", made.card.slug);
@@ -390,21 +387,19 @@ try {
   check("the server agrees: paid, and the tier chosen", paidCard.card?.status === "paid", JSON.stringify([paidCard.card?.status, paidCard.card?.tier]));
   await ev(`(()=>{const s=document.querySelector('.stf-row select');s.value='full';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   await ev(`[...document.querySelectorAll('.stf-row button')].find(b=>b.textContent.includes('Simpan pakej')).click()`);
-  check("the tier can be changed afterwards", await waitFor(`document.querySelector('.stf-row').innerText.includes('Penuh')`) && (await serverCard(made.card.id)).card?.tier === "full");
-  check("the admin screen lists the Reka Khas request with a WhatsApp link", await waitFor(`document.querySelector('.stf-req') && document.querySelector('.stf-req').innerText.includes('Dina Walk') && document.querySelector('.stf-req a[href^="https://wa.me/60123456789"]')`, 8000));
-  await shot("admin-requests");
-  await ev(`(()=>{const r=document.querySelector('.stf-req');const s=r.querySelector('select');s.value='talking';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-  await ev(`[...document.querySelector('.stf-req').querySelectorAll('button')].find(b=>b.textContent.trim()==='Simpan').click()`);
-  check("the team's follow-up is saved and the customer's list shows it", await waitFor(`document.querySelector('.stf-req select').value==='talking'`, 6000) && (await ev(`fetch('/api/requests',{credentials:'same-origin'}).then(r=>r.json())`)).requests[0].status === "talking");
+  check("the tier can be changed afterwards", await waitFor(`/Premium|Penuh/.test(document.querySelector('.stf-row').innerText)`) && (await serverCard(made.card.id)).card?.tier === "full");
   await setInput(".stf-in", "tiada-siapa-begini");
   check("an empty search says so", await waitFor(`document.querySelector('.stf-none')`));
 
   // ---------- leave and come back
   await nav(`/app/cards/${cardId}`);
-  check("coming back opens where there is still something missing, with everything kept", await waitFor(`document.querySelector('.cd-form .field')`));
+  check("coming back opens the card's overview with its next task", await waitFor(`document.querySelector('.tasks') && document.body.innerText.includes('Edit maklumat')`));
+  await shot("overview");
+  await click("Edit maklumat");
+  check("editing opens where there is still something missing, with everything kept", await waitFor(`document.querySelector('.cd-form .field')`));
   check("the saved names are in the form again", (await ev(`[...document.querySelectorAll('.cd-form .field input')].some(i=>i.value==='Muhammad Farid')`)) || (await ev(`location.pathname`)) !== "");
   await nav("/app/cards");
-  check("the list shows the card with its names and a progress bar", await waitFor(`[...document.querySelectorAll('.cd-mine h2')].some(h=>h.textContent==='${BRIDE} & Farid')`));
+  check("the list shows the card with its names and a progress bar", await waitFor(`[...document.querySelectorAll('.mycard h2')].some(h=>h.textContent==='${BRIDE} & Farid')`));
   await shot("cards-list");
   check("no JavaScript errors anywhere", jsErrors.length === 0, jsErrors.slice(0, 3).join(" | "));
 } catch (e) {

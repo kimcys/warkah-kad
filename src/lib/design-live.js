@@ -1,0 +1,405 @@
+// The live preview in the chosen design: the design's own sample site (/preview/<theme>-<lang>/, built by the engine's `npm run previews`)
+// runs in the phone frame, and the customer's draft is written into it on every change. Nothing of the sample's own couple is kept:
+//   fields     the sample is built with every customer field named in the page (<wk-f data-f="couple.groom.short">, <tspan data-f> in SVG,
+//              see the engine's src/lib/live-marks.ts); each gets the customer's value, or nothing while the box is empty
+//   rows       the programme and the contacts: as many rows as the customer has (rows cloned from the design's own, extra ones hidden)
+//   pictures   doodle faces, the venue drawing and the programme icons are drawn here with the kit's own drawings
+//   colours    the palette (html[data-palette], every palette's CSS is in the page) and the dress-code colours, in the design's own tiles
+//   sections   a part the customer switched off is hidden
+//   dates      the sample's date, in every way the card prints it, swapped for the customer's
+// The frame is zoomed (not transformed) so its text stays sharp, and it follows the field being edited only when that field is out of sight.
+import QRCode from "qrcode";
+import { DAYS, MONTHS, ayatFor, completeDraft, doodleFace, hijriOf, htmlToLines, partsIn, sampleFor, time12, timeWords, timelineIcon, venueArt, venueArtFor, VENUE_ARTS } from "@warkah/card-kit";
+import { h } from "./dom.js";
+import { t } from "./i18n.js";
+
+const TZ = "Asia/Kuala_Lumpur";
+const pad = (n) => String(n).padStart(2, "0");
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const LIVE_ZOOM = 0.7333;
+
+/** Every way a card prints a date and time, keyed by format, for one event. */
+function dateForms(e, lang) {
+  const out = {};
+  try {
+    const tz = e.date?.timeZone || TZ;
+    const s = partsIn(e.date.start, tz), end = e.date.end ? partsIn(e.date.end, tz) : null;
+    const day = DAYS[lang][s.weekday], mon = MONTHS[lang][s.m - 1];
+    Object.assign(out, {
+      long: `${day}, ${s.d} ${mon} ${s.y}`, dmy: `${s.d} ${mon} ${s.y}`, dmyUp: `${s.d} ${mon} ${s.y}`.toUpperCase(), my: `${mon} ${s.y}`,
+      dots: `${pad(s.d)} · ${pad(s.m)} · ${s.y}`, dots2: `${s.d} · ${pad(s.m)} · ${s.y}`, point: `${pad(s.d)}.${pad(s.m)}.${s.y}`, slash: `${pad(s.d)}/${pad(s.m)}/${s.y}`,
+      hijri: hijriOf(e.date.start, tz, lang),
+      words: end ? `${timeWords(s.h, s.min, lang)} – ${timeWords(end.h, end.min, lang)}` : timeWords(s.h, s.min, lang),
+      t12: end ? `${time12(s.h, s.min)} – ${time12(end.h, end.min)}` : time12(s.h, s.min),
+      w1: timeWords(s.h, s.min, lang), a1: time12(s.h, s.min),
+      weekday: day, weekdayUp: day.toUpperCase(), mon, monUp: mon.toUpperCase(), monShort: mon.slice(0, 3),
+      dd: pad(s.d), d: String(s.d), y: String(s.y), yy: String(s.y).slice(-2), mm: pad(s.m)
+    });
+  } catch { /* no date yet */ }
+  return out;
+}
+const WHOLE_ONLY = new Set(["weekday", "weekdayUp", "mon", "monUp", "monShort", "dd", "d", "y", "yy", "mm"]);   // short tokens: only a text that is exactly them
+
+/** The value of every field the sample names, for this draft: "couple.groom.short" -> "Aiman", "first.short!initial" -> "A". */
+function fieldValues(d, lang) {
+  const v = {};
+  const firstWho = d.couple?.first === "bride" ? "bride" : "groom";
+  const people = { groom: d.couple?.groom || {}, bride: d.couple?.bride || {} };
+  people.first = people[firstWho]; people.second = people[firstWho === "groom" ? "bride" : "groom"];
+  for (const [who, p] of Object.entries(people)) {
+    const prefix = who === "first" || who === "second" ? who : `couple.${who}`;
+    for (const k of ["name", "full", "short"]) v[`${prefix}.${k}`] = p[k] || "";
+    v[`${prefix}.short!initial`] = (p.short || p.name || "").trim().charAt(0).toUpperCase();
+    htmlToLines(p.parentsHtml || "").forEach((line, i) => { v[`${prefix}.parentsHtml#${i}`] = line; });
+  }
+  v["couple.hashtag"] = d.couple?.hashtag || "";
+  (d.host?.parents || []).forEach((n, i) => { v[`host.parents.${i}`] = n; });
+  v["host.inviteRelation"] = d.host?.inviteRelation || "";
+  for (const k of ["name", "area", "address"]) v[`venue.${k}`] = d.venue?.[k] || "";
+  (d.aturcara || []).forEach((r, i) => { v[`aturcara.${i}.label`] = r.label || ""; v[`aturcara.${i}.time`] = r.time || ""; });
+  (d.contacts || []).forEach((r, i) => { v[`contacts.${i}.name`] = r.name || ""; v[`contacts.${i}.role`] = r.role || ""; });
+  const a = ayatFor(d.ayat || {}, lang);
+  v["ayat.ref"] = a.ref; v["ayat.arabic"] = a.arabic; v["ayat.malay"] = a.malay;
+  v["dressCode.note"] = d.dressCode?.note || "";
+  v["duitnow.accountName"] = d.duitnow?.accountName || "";
+  return v;
+}
+
+/** A field's value for an element's data-f. A name in capitals ("FIRST.SHORT") is that field written in capitals. */
+function valueFor(values, raw) {
+  const upper = raw !== raw.toLowerCase() && raw === raw.toUpperCase();
+  if (!upper) return values[raw] ?? "";
+  const key = Object.keys(values).find((k) => k.toUpperCase() === raw);
+  return (key ? values[key] : "").toUpperCase();
+}
+
+// The plain card's programme icons (src/components/sections/Programme.astro), for designs that are not of the paper family.
+const PLAIN_ICONS = {
+  makan: '<path d="M6 3v8a2 2 0 0 0 2 2v8M10 3v8a2 2 0 0 1-2 2M18 21V3c-2.2 1.2-3.5 4-3.5 7.5 0 1.6.9 2.5 2 2.5h1.5" />',
+  pengantin: '<circle cx="9" cy="14" r="5" /><circle cx="15" cy="14" r="5" /><path d="m10.5 5.5 1.5-2 1.5 2-1.5 2Z" />',
+  bersurai: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z" /><path d="M16 4.5v2M15 5.5h2M19.5 8.5v1.6M18.7 9.3h1.6" />',
+  akad: '<path d="M7 4h10v16H7z" /><path d="M10 8h4M10 12h4M10 16h2" />',
+  doa: '<path d="M8 20v-6l-3-3 3-7h2l-1 6 3 3v7M16 20v-6l3-3-3-7h-2l1 6-3 3v7" />',
+  jam: '<circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />'
+};
+PLAIN_ICONS.tetamu = '<circle cx="9" cy="8" r="3" /><circle cx="16" cy="9" r="2.5" /><path d="M3.5 19c.6-3.4 2.8-5.5 5.5-5.5s4.9 2.1 5.5 5.5M14.5 13.7c.5-.2 1-.2 1.5-.2 2.3 0 4 1.8 4.5 4.5" />';
+const tlArt = (row) => (row.icon === "jam" && /tetamu|guest|ketibaan/i.test(row.label || "") && !/pengantin|couple/i.test(row.label || "") ? "tetamu" : row.icon || "jam");
+
+// A part the customer can switch off, and how the page marks it.
+const SECTIONS = {
+  mempelai: ".section-card.mempelai", countdown: ".section-card.countdown", programme: ".section-card.programme", doa: ".section-card.doa",
+  rsvp: ".section-card.rsvp-summary", wishes: ".section-card.wishes", ayat: ".section-card.ayat", dressCode: ".section-card.dresscode",
+  venueSign: ".section-card.venue-sign", gifts: ".section-card.gifts", gallery: ".section-card.gallery", portraits: "#couple.section-card"
+};
+
+// Where a field without a place of its own on the card is shown.
+const SECTION_FOR = [
+  [/^date|^venue\.(name|maps|waze)/, "#details, .section-card.details"],
+  [/^venue\.art/, ".section-card.venue, #venue"],
+  [/^aturcara/, "#programme"],
+  [/^ayat/, "#ayat"],
+  [/^dressCode/, "#dressCode"],
+  [/^couple\.face|parentsHtml|^host\.parents/, "#mempelai, .section-card.mempelai"],
+  [/^rsvp/, "#rsvpSummary"],
+  [/^couple|^palette|^theme/, "#home"]
+];
+
+/**
+ * designLive(index) -> { node, has(theme, lang), update({ theme, lang, draft, features, changedPath }) }
+ * index: a Set of "<theme>-<lang>" sample sites. `has` says whether the design has one (the caller falls back to the drawn preview when not).
+ */
+export function designLive(index) {
+  const frame = h("iframe", { class: "cd-frame", title: t("Pratonton langsung dalam rekaan"), tabindex: "-1" });
+  const node = h("div", { class: "dl" }, frame);
+  let src = "", ready = false, last = null, opened = false, followTimer = 0, followed = "";
+  let page = null;   // what was read from the loaded sample: its rows, its texts outside any field, its dress-code tiles
+  const qrSrc = new Map();
+  const siteFor = (theme, lang) => (index.has(`${theme}-${lang}`) ? `${theme}-${lang}` : index.has(`${theme}-ms`) ? `${theme}-ms` : "");
+
+  frame.addEventListener("load", () => {
+    ready = false;
+    const doc = frame.contentDocument;
+    if (!doc?.body) return;
+    doc.documentElement.style.scrollbarWidth = "none";
+    const style = doc.createElement("style");
+    style.textContent = "wk-f{display:inline}.wk-hide{display:none!important}";
+    doc.head.append(style);
+    page = readPage(doc);
+    ready = true; opened = false;
+    apply();
+  });
+
+  /** The sample as loaded: the rows of each list (an element per row), the texts outside any field (for the date), the dress-code tiles. */
+  function readPage(doc) {
+    const rows = {};
+    for (const list of ["aturcara", "contacts"]) {
+      const byIndex = new Map();
+      for (const el of doc.querySelectorAll(`[data-f^="${list}."]`)) {
+        const i = Number(el.dataset.f.split(".")[1]);
+        if (!byIndex.has(i)) byIndex.set(i, []);
+        byIndex.get(i).push(el);
+      }
+      // a row is the biggest element around a row's fields that holds no other row's fields; rows in two places (a page and a panel) stay apart
+      const groups = [];
+      for (const [i, els] of [...byIndex.entries()].sort((a, b) => a[0] - b[0])) {
+        const others = [...byIndex.entries()].filter(([j]) => j !== i).flatMap(([, e]) => e);
+        for (const el of els) {
+          let row = el;
+          while (row.parentElement && row.parentElement !== doc.body && !others.some((o) => row.parentElement.contains(o))) row = row.parentElement;
+          let g = groups.find((x) => x.parent === row.parentElement);
+          if (!g) groups.push(g = { parent: row.parentElement, rows: [] });
+          if (!g.rows.some((r) => r.el === row)) g.rows.push({ i, el: row });
+        }
+      }
+      for (const g of groups) { g.rows.sort((a, b) => a.i - b.i); g.proto = g.rows[g.rows.length - 1]?.el.cloneNode(true); g.made = []; }
+      rows[list] = groups.filter((g) => g.parent && g.rows.length);
+    }
+    const texts = [];
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("script,style,noscript,[data-f]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.trim()) texts.push([n, n.data]);
+    const dress = doc.querySelector("#dressCode .swatches, #dressCode .dresscode-grid");
+    return { rows, texts, dress, dressProto: dress?.firstElementChild?.cloneNode(true) || null, faces: {} };
+  }
+
+  /** Sets a list's rows to the customer's count: rows the design has are shown or hidden, more are cloned from its last row. */
+  function setRows(doc, list, items) {
+    for (const g of page.rows[list] || []) {
+      const have = g.rows.length;
+      g.rows.forEach((r, k) => r.el.classList.toggle("wk-hide", k >= items.length));
+      while (g.made.length < Math.max(0, items.length - have)) {
+        const k = have + g.made.length;
+        const el = g.proto.cloneNode(true);
+        el.querySelectorAll("[data-f]").forEach((f) => { f.dataset.f = f.dataset.f.replace(/^(\w+)\.\d+\./, `$1.${k}.`); });
+        (g.made[g.made.length - 1] || g.rows[have - 1].el).after(el);
+        g.made.push(el);
+      }
+      g.made.forEach((el, k) => el.classList.toggle("wk-hide", have + k >= items.length));
+      if (list !== "aturcara") continue;
+      [...g.rows.map((r) => r.el), ...g.made].forEach((el, k) => {
+        const row = items[k];
+        if (!row) return;
+        const paper = el.querySelector("svg.tl-icon");
+        if (paper) {
+          if (paper.dataset.icon !== tlArt(row)) {
+            const tmp = doc.createElement("div");
+            tmp.innerHTML = timelineIcon(tlArt(row)) || timelineIcon("jam") || "";
+            const next = tmp.firstElementChild;
+            if (next) { next.dataset.icon = tlArt(row); paper.replaceWith(next); }
+          }
+        } else {
+          const plain = el.querySelector(".timeline-icon svg");
+          if (plain && plain.dataset.icon !== row.icon) { plain.innerHTML = PLAIN_ICONS[row.icon] || PLAIN_ICONS.jam; plain.dataset.icon = row.icon; }
+        }
+      });
+    }
+  }
+
+  function qrFor(url) {
+    if (!/^https?:\/\/\S+\.\S+/.test(url || "")) return "";
+    if (qrSrc.has(url)) return qrSrc.get(url);
+    qrSrc.set(url, "");
+    QRCode.toDataURL(url, { margin: 4, width: 384 }).then((d) => { qrSrc.set(url, d); apply(); }).catch(() => {});
+    return "";
+  }
+
+  /** Opens the invitation if its envelope is still closed; returns how long its opening takes (0 when already open). */
+  function open(doc) {
+    if (opened) return 0;
+    opened = true;
+    const gate = doc.getElementById("opening");
+    if (!gate || gate.hidden || getComputedStyle(gate).display === "none") return 0;
+    doc.getElementById("openInvite")?.click();
+    return 1600;
+  }
+
+  function apply() {
+    if (!ready || !last || !page) return;
+    const doc = frame.contentDocument;
+    if (!doc || !doc.documentElement || !doc.body || !doc.getElementById("card")) return;   // the next design is still loading
+    const { theme, lang, draft, features = {}, changedPath } = last;
+    let sample, mine;
+    try {
+      sample = completeDraft(structuredClone(sampleFor(theme, lang)), { slug: "contoh", lang });
+      mine = completeDraft(structuredClone(draft || {}), { slug: "contoh", lang });
+    } catch (e) { console.warn("live preview", e); return; }
+
+    // the lists first (new rows bring new fields), then every field
+    setRows(doc, "aturcara", mine.aturcara || []);
+    setRows(doc, "contacts", mine.contacts || []);
+    const values = fieldValues(mine, lang);
+    for (const el of doc.querySelectorAll("[data-f]")) {
+      const v = valueFor(values, el.dataset.f);
+      if (el.textContent !== v) el.textContent = v;
+    }
+
+    // parents on each person's page (one father and one mother: the parents of the person named first), with their "Putera kepada" line
+    for (const who of ["groom", "bride"]) {
+      const lines = htmlToLines(mine.couple?.[who]?.parentsHtml || "");
+      for (const sec of doc.querySelectorAll(`.mempelai-${who}`)) {
+        const box = sec.querySelector(".mempelai-parents");
+        if (box) { const html = lines.map((l, i) => escHtml(i && !/^&/.test(l) ? `& ${l}` : l)).join("<br>"); if (box.innerHTML !== html) box.innerHTML = html; }
+        sec.querySelector(".mempelai-role")?.toggleAttribute("hidden", !lines.length);
+      }
+    }
+
+    // the date, in each form the card prints it
+    const da = dateForms(sample, lang), db = dateForms(mine, lang);
+    const pairs = new Map(), whole = new Map();
+    for (const k of Object.keys(da)) if (k in db && da[k] !== db[k]) (WHOLE_ONLY.has(k) ? whole : pairs).set(da[k], db[k]);
+    const keys = [...pairs.keys()].sort((x, y) => y.length - x.length);
+    const re = keys.length ? new RegExp(keys.map(esc).join("|"), "g") : null;
+    for (const [n, orig] of page.texts) {
+      const trimmed = orig.trim();
+      const next = whole.has(trimmed) ? orig.replace(trimmed, whole.get(trimmed)) : re ? orig.replace(re, (m) => pairs.get(m)) : orig;
+      if (n.data !== next) n.data = next;
+    }
+
+    // the location QR codes, from the customer's own links (the design's own while a link is not there yet)
+    for (const img of doc.querySelectorAll("img")) {
+      if (!(img.dataset.orig || /\/event\/qr\//.test(img.getAttribute("src") || "") || /QR.*(Google Maps|Waze)|(Google Maps|Waze).*QR/i.test(img.alt))) continue;
+      img.dataset.orig ||= img.getAttribute("src");
+      img.dataset.kind ||= /waze/i.test(img.alt + img.dataset.orig.slice(0, 200)) ? "waze" : "maps";
+      const url = mine.venue?.[img.dataset.kind] || "";
+      const want = (url && url !== sample.venue?.[img.dataset.kind] && qrFor(url)) || img.dataset.orig;
+      if (img.getAttribute("src") !== want) { img.loading = "eager"; img.src = want; }
+    }
+
+    // the palette: every palette's CSS is in the page, keyed by html[data-palette]
+    const palette = draft?.palette || "classic";
+    if (doc.documentElement.dataset.palette !== palette) doc.documentElement.dataset.palette = palette;
+
+    // doodle faces (paper designs): the customer's pick, else the design's own
+    for (const who of ["groom", "bride"]) {
+      const id = draft?.couple?.face?.[who] || "";
+      for (const box of doc.querySelectorAll(`.mempelai-${who} .face-frame`)) {
+        box.dataset.own ??= box.innerHTML;
+        if (box.dataset.face === id) continue;
+        box.innerHTML = id ? doodleFace(id, who === "groom" ? t("Pengantin lelaki") : t("Pengantin perempuan"), true) : box.dataset.own;
+        box.dataset.face = id;
+      }
+    }
+
+    // the venue drawing (paper designs): the customer's pick, or the one its name points to, in the design's colours
+    for (const wrap of doc.querySelectorAll(".venue-art-wrap")) {
+      const kind = venueArtFor(mine.venue || {});
+      if (wrap.dataset.kind === kind) continue;
+      const label = VENUE_ARTS.find((a) => a.id === kind);
+      wrap.innerHTML = kind ? venueArt(kind, lang === "en" ? label?.labelEn : label?.label) : "";
+      wrap.className = `venue-art-wrap venue-${kind}${kind ? "" : " wk-hide"}`;
+      wrap.dataset.kind = kind;
+    }
+
+    // the dress-code colours, in the design's own tiles (paint dabs on paper designs, cards on the others)
+    if (page.dress && page.dressProto) {
+      const colors = (mine.dressCode?.colors || []).filter((c) => c.hex || c.label);
+      const sig = JSON.stringify(colors);
+      if (page.dress.dataset.sig !== sig) {
+        page.dress.dataset.sig = sig;
+        page.dress.replaceChildren(...colors.map((c) => {
+          const tile = page.dressProto.cloneNode(true);
+          const cap = tile.querySelector(".dresscode-title") || tile.querySelector("figcaption");
+          if (cap) cap.textContent = c.label || "";
+          if (c.hex) {
+            tile.querySelector("span[style*='--dab']")?.style.setProperty("--dab", c.hex);
+            tile.style.setProperty("--dress", c.hex);
+            tile.querySelectorAll("svg").forEach((s) => { s.style.color = c.hex; });
+          }
+          return tile;
+        }));
+      }
+    }
+
+    // parts switched off (or with nothing in them yet) are not on the card
+    for (const [key, sel] of Object.entries(SECTIONS)) {
+      let off = features[key] === false;
+      if (key === "gifts") off = features.gifts === false && features.duitnow === false;
+      if (key === "dressCode") off = features.dressCode === false || !(mine.dressCode?.colors || []).length;
+      if (key === "gallery") off = features.gallery === false || !(draft?.gallery || []).length;
+      if (key === "programme") off = features.programme === false;
+      doc.querySelectorAll(sel).forEach((s) => s.classList.toggle("wk-hide", off));
+    }
+    // the Tempat page (with the venue drawing) takes the sign's place when the sign is switched off; the sample carries it hidden
+    const signOn = features.venueSign !== false;
+    doc.querySelectorAll('[data-live-only="venue"]').forEach((s) => { s.style.display = signOn ? "none" : ""; });
+
+    if (changedPath) follow(doc, changedPath, mine);
+  }
+
+  /** Brings the field being edited into view, only when none of its places on the card is in sight; pages land whole, never half. */
+  function follow(doc, path, mine) {
+    const wait = open(doc);   // > 0: the envelope was just opened, the card is not visible until its opening finishes
+    const fresh = path !== followed;
+    followed = path;
+    const firstWho = mine.couple?.first === "bride" ? "bride" : "groom";
+    const alias = path.replace(/^couple\.(groom|bride)\./, (_m, who) => `${who === firstWho ? "first" : "second"}.`);
+    const matches = (f) => { const p = f.toLowerCase(); return [path, alias].some((x) => { const q = x.toLowerCase(); return p === q || p.startsWith(q + ".") || p.startsWith(q + "#") || p.startsWith(q + "!"); }); };
+    const findTargets = () => {
+      const fields = [...doc.querySelectorAll("[data-f]")].filter((el) => matches(el.dataset.f) && seen(el));
+      if (fields.length) return fields;
+      const sel = SECTION_FOR.find(([re]) => re.test(path))?.[1];
+      const sec = sel && [...doc.querySelectorAll(sel)].find(seen);
+      return sec ? [sec] : [];
+    };
+    const go = (instant) => {
+      const targets = findTargets();
+      if (!targets.length) return;
+      const H = frame.contentWindow.innerHeight;
+      const inSight = targets.some((el) => { const r = el.getBoundingClientRect(); return r.bottom > 24 && r.top < H - 24; });
+      if (inSight && !(fresh && instant)) return;
+      scrollToPage(doc, targets[0], instant);
+    };
+    clearTimeout(followTimer);   // one scroll when typing pauses: overlapping smooth scrolls fight the card's page snapping
+    if (!wait) { followTimer = setTimeout(() => go(false), 260); return; }
+    // the card scrolls (and can be measured) only once its opening has finished, which differs by design: wait for it, up to 6 s
+    const started = Date.now();
+    const whenOpen = () => {
+      const opening = doc.getElementById("opening");
+      const locked = doc.getElementById("card")?.classList.contains("is-locked") || (opening && !opening.hidden);
+      if (locked && Date.now() - started < 6000) { followTimer = setTimeout(whenOpen, 150); return; }
+      go(true);
+    };
+    followTimer = setTimeout(whenOpen, 150);
+  }
+
+  /** Scrolls the card's own scrolling area so the page holding `el` starts at the top (or `el` sits in a page taller than the screen). */
+  function scrollToPage(doc, el, instant) {
+    const win = frame.contentWindow;
+    let box = el.parentElement;
+    while (box && box !== doc.body && !(/(auto|scroll)/.test(win.getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight + 4)) box = box.parentElement;
+    const scroller = box && box !== doc.body ? box : doc.scrollingElement;
+    let pageEl = el;
+    while (pageEl.parentElement && pageEl.parentElement !== scroller && pageEl.parentElement !== doc.body) pageEl = pageEl.parentElement;
+    const top0 = scroller === doc.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    const pr = pageEl.getBoundingClientRect(), er = el.getBoundingClientRect();
+    let top = scroller.scrollTop + pr.top - top0;
+    if (pr.height > scroller.clientHeight + 8 && er.bottom - pr.top > scroller.clientHeight - 40) top += Math.min(pr.height - scroller.clientHeight, er.top - pr.top - scroller.clientHeight / 3);
+    scroller.scrollTo({ top: Math.max(0, top), behavior: instant ? "auto" : "smooth" });
+    if (scroller !== doc.scrollingElement) doc.scrollingElement?.scrollTo(0, 0);
+  }
+
+  /** Whether an element is part of the card a guest sees (not the closed envelope, a panel, a hidden part or text for screen readers). */
+  function seen(el) {
+    const doc = el.ownerDocument;
+    const card = doc.querySelector("article.card") || doc.querySelector("main");
+    if (!card?.contains(el) || el.closest("#opening, .visually-hidden, .sr-only, [hidden], dialog, .wk-hide, .bottom-panel")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 4 && r.height > 4;
+  }
+
+  return {
+    node,
+    has: (theme, lang) => !!siteFor(theme, lang),
+    update(state) {
+      last = state;
+      const site = siteFor(state.theme, state.lang);
+      // the bride's and groom's figures on designs that draw them: the page swaps them from its address
+      const models = new URLSearchParams();
+      if (state.draft?.couple?.model?.groom) models.set("groom", state.draft.couple.model.groom);
+      if (state.draft?.couple?.model?.bride) models.set("bride", state.draft.couple.model.bride);
+      const next = site ? `/preview/${site}/${[...models.keys()].length ? `?${models}` : ""}` : "";
+      if (next !== src) { src = next; ready = false; page = null; frame.src = next || "about:blank"; return; }
+      apply();
+    }
+  };
+}

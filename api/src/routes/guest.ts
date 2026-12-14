@@ -3,7 +3,7 @@
 // (with names) in their account (routes/cards.ts, /:id/guests); the counts here are public, like the card's own "guests coming" figure.
 import { Hono } from "hono";
 import * as v from "valibot";
-import { parseDraft, type CardRow } from "../lib/cards";
+import { liveGuestSettings, type CardRow } from "../lib/cards";
 import { allow } from "../lib/ratelimit";
 import type { AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
@@ -18,7 +18,8 @@ const WishSchema = v.strictObject({ name: text(80), message: text(180) });
 const RsvpSchema = v.strictObject({
   name: text(80),
   attendance: v.picklist(["Hadir", "Tidak Hadir"]),
-  guests: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(50))
+  guests: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(50)),
+  side: v.optional(v.picklist(["Lelaki", "Perempuan"]))   // the guest's family; cards published before it existed do not send it
 });
 const GiftSchema = v.strictObject({ giftId: v.pipe(v.string(), v.regex(/^g\d{1,3}$/)), name: text(80) });
 
@@ -58,6 +59,8 @@ guestRoutes.post("/:slug/wishes", async (c) => {
   const db = c.env.DB;
   const card = await liveCard(db, c.req.param("slug"));
   if (!card) return c.json({ error: "not_found" }, 404);
+  const settings = liveGuestSettings(card);
+  if (settings.features?.wishes === false) return c.json({ error: "not_found" }, 404);
   const body = await readJson(c, WishSchema);
   if (!body) return c.json({ error: "invalid_input" }, 400);
   const now = c.get("now");
@@ -70,6 +73,8 @@ guestRoutes.get("/:slug/wishes", async (c) => {
   const db = c.env.DB;
   const card = await liveCard(db, c.req.param("slug"));
   if (!card) return c.json({ error: "not_found" }, 404);
+  const settings = liveGuestSettings(card);
+  if (settings.features?.wishes === false) return c.json({ error: "not_found" }, 404);
   const size = Math.min(Math.max(Number.parseInt(c.req.query("size") ?? "3", 10) || 3, 1), MAX_WISHES_PAGE);
   const total = (await db.prepare("SELECT COUNT(*) AS n FROM wishes WHERE card_id = ?").bind(card.id).first<{ n: number }>())!.n;
   const totalPages = Math.max(1, Math.ceil(total / size));
@@ -82,20 +87,27 @@ guestRoutes.post("/:slug/rsvps", async (c) => {
   const db = c.env.DB;
   const card = await liveCard(db, c.req.param("slug"));
   if (!card) return c.json({ error: "not_found" }, 404);
+  const settings = liveGuestSettings(card);
+  if (settings.features?.rsvp === false) return c.json({ error: "not_found" }, 404);
+  const now = c.get("now");
+  if (typeof settings.rsvpCutoff === "number" && now >= settings.rsvpCutoff) {
+    return c.json({ error: "rsvp_closed" }, 409);
+  }
   const body = await readJson(c, RsvpSchema);
   if (!body) return c.json({ error: "invalid_input" }, 400);
-  const now = c.get("now");
   if (!(await throttle(c, card, "rsvp", 10, 500, now))) return c.json({ error: "rate_limited" }, 429);
   // Not coming = 0 guests; coming = at least 1 and at most what the card allows for one RSVP (the customer's own setting, 2 by default).
-  const max = Math.min(Math.max(Number(parseDraft(card).rsvp?.maxGuests) || 2, 1), 50);
+  const max = Math.min(Math.max(Number(settings.rsvp?.maxGuests) || 2, 1), 50);
   const guests = body.attendance === "Tidak Hadir" ? 0 : Math.min(Math.max(body.guests, 1), max);
-  await db.prepare("INSERT INTO rsvps (id, card_id, name, attendance, guests, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.name, body.attendance, guests, now).run();
+  await db.prepare("INSERT INTO rsvps (id, card_id, name, attendance, guests, side, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.name, body.attendance, guests, body.side ?? null, now).run();
   return c.json({ ok: true }, 201);
 });
 
 guestRoutes.get("/:slug/rsvp-stats", async (c) => {
   const card = await liveCard(c.env.DB, c.req.param("slug"));
   if (!card) return c.json({ error: "not_found" }, 404);
+  const settings = liveGuestSettings(card);
+  if (settings.features?.rsvp === false) return c.json({ error: "not_found" }, 404);
   return c.json(await rsvpStats(c.env.DB, card.id));
 });
 
@@ -115,6 +127,8 @@ guestRoutes.get("/:slug/gifts", async (c) => {
   const db = c.env.DB;
   const card = await liveCard(db, c.req.param("slug"));
   if (!card) return c.json({ error: "not_found" }, 404);
+  const settings = liveGuestSettings(card);
+  if (settings.features?.gifts === false) return c.json({ error: "not_found" }, 404);
   const rows = await db.prepare("SELECT gift_id, name, created_at FROM gift_claims WHERE card_id = ? ORDER BY created_at, rowid").bind(card.id).all<{ gift_id: string; name: string; created_at: number }>();
   const claims: Record<string, { name: string; createdAt: string }[]> = {};
   for (const r of rows.results) (claims[r.gift_id] ||= []).push({ name: r.name, createdAt: new Date(r.created_at).toISOString() });
@@ -125,15 +139,16 @@ guestRoutes.post("/:slug/gifts", async (c) => {
   const db = c.env.DB;
   const card = await liveCard(db, c.req.param("slug"));
   if (!card) return c.json({ error: "not_found" }, 404);
+  const settings = liveGuestSettings(card);
+  if (settings.features?.gifts === false) return c.json({ error: "not_found" }, 404);
   const body = await readJson(c, GiftSchema);
   if (!body) return c.json({ error: "invalid_input" }, 400);
   const now = c.get("now");
   if (!(await throttle(c, card, "gift", 20, 500, now))) return c.json({ error: "rate_limited" }, 429);
   // Whether a gift is shared is decided here from its price, never by the visitor.
-  const draft = parseDraft(card);
-  const gift = (Array.isArray(draft.gifts?.items) ? draft.gifts.items : []).find((g: { id?: string }) => g?.id === body.giftId);
+  const gift = (Array.isArray(settings.gifts?.items) ? settings.gifts.items : []).find((g: { id?: string }) => g?.id === body.giftId);
   if (!gift) return c.json({ error: "not_found" }, 404);
-  const limit = Number(draft.gifts?.groupMinPrice) || GROUP_MIN_PRICE;
+  const limit = Number(settings.gifts?.groupMinPrice) || GROUP_MIN_PRICE;
   const shared = Number.parseFloat(String(gift.price ?? "").replace(/[^\d.]/g, "")) > limit ? 1 : 0;
   try {
     await db.prepare("INSERT INTO gift_claims (id, card_id, gift_id, name, shared, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.giftId, body.name, shared, now).run();

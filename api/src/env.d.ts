@@ -22,6 +22,14 @@ declare namespace Cloudflare {
     EMAIL_MODE?: string;
     /** The builder container (Cloudflare Containers). Absent in local development and tests, where the build server runs on a laptop. */
     BUILDER?: DurableObjectNamespace<import("../src/builder").Builder>;
+    /** CHIP (chip-in.asia) payment gateway: the secret key (test or live: the key decides) and the brand id, both from the CHIP portal. Secrets.
+     *  Without them online payment is off and customers are sent to WhatsApp, unless PAYMENT_MODE is "fake". */
+    CHIP_SECRET_KEY?: string;
+    CHIP_BRAND_ID?: string;
+    /** Optional: another CHIP API base (default https://gate.chip-in.asia/api/v1). */
+    CHIP_API?: string;
+    /** "fake" replaces CHIP with a pretend payment page served by this Worker. Local development only; never set on a deployed Worker. */
+    PAYMENT_MODE?: string;
     TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
   }
 }

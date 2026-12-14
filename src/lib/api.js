@@ -7,6 +7,7 @@
 //   builder   /api/catalogue, /api/cards/...
 //
 // `base` and `fetch` are injectable so the client can be tested against the real API without a browser.
+
 const enc = encodeURIComponent;
 
 /**
@@ -57,7 +58,8 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
 
     /* ----- the builder: the catalogue and the customer's cards ----- */
     /** Themes, palettes, models, features, tiers, form steps, upload rules and samples. The same for everyone, so it is fetched once per page. */
-    loadCatalogue() { return (catalogue ||= api("/api/catalogue").catch((e) => { catalogue = null; throw e; })); },
+    // the kit version in the URL, so a released kit never reads an hour-old cached catalogue
+    loadCatalogue() { return (catalogue ||= api(`/api/catalogue?kit=${typeof __KIT_VERSION__ === "string" ? __KIT_VERSION__ : ""}`).catch((e) => { catalogue = null; throw e; })); },
     listCards: async () => (await api("/api/cards")).cards,
     createCard: (body = {}) => api("/api/cards", { method: "POST", json: body }),
     getCard: (id) => api(`/api/cards/${enc(id)}`, { fresh: true }),
@@ -84,7 +86,6 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     deleteCardAsset: (id, assetId) => api(`/api/cards/${enc(id)}/assets/${enc(assetId)}`, { method: "DELETE" }),
     /* ----- Reka Khas: ask the team to design a theme ----- */
     listRequests: async () => (await api("/api/requests", { fresh: true })).requests,
-    createRequest: (body) => api("/api/requests", { method: "POST", json: body }),
 
     /* ----- staff (admin accounts only) ----- */
     adminRequests: (status = "") => api(`/api/admin/requests?status=${enc(status)}`, { fresh: true }),
@@ -94,6 +95,18 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     adminRefreshLive: () => api("/api/admin/live/refresh", { method: "POST", json: {} }),
     adminSetCard: (id, body) => api(`/api/admin/cards/${enc(id)}`, { method: "PATCH", json: body }),
     /** Where the editor shows one of the customer's own uploads (private to them). */
+    // online payment (CHIP): the card's payments and prices, a checkout (answers with CHIP's payment page), one payment, a delivered PDF
+    cardPayments: (id) => api(`/api/cards/${enc(id)}/payments`, { fresh: true }),
+    checkout: (id, body) => api(`/api/cards/${enc(id)}/checkout`, { method: "POST", json: body }),
+    getPayment: (id, pid) => api(`/api/cards/${enc(id)}/payments/${enc(pid)}`, { fresh: true }),
+    paymentPdfUrl: (id, pid) => `${base}/api/cards/${enc(id)}/payments/${enc(pid)}/pdf`,
+    adminPayments: (query = "") => api(`/api/admin/payments${query}`, { fresh: true }),
+    adminMarkPosted: (pid, tracking) => api(`/api/admin/payments/${enc(pid)}/posted`, { method: "POST", json: { tracking } }),
+    async adminUploadPdf(pid, file) {
+      const res = await send(`${base}/api/admin/payments/${enc(pid)}/pdf`, { method: "PUT", body: file, headers: { "Content-Type": "application/pdf" }, credentials: "same-origin" });
+      if (!res.ok) { const e = new Error(`upload ${res.status}`); e.status = res.status; e.body = await res.json().catch(() => null); throw e; }
+      return res.json();
+    },
     cardFileUrl: (id, path) => `${base}/api/cards/${enc(id)}/files/${path.split("/").map(enc).join("/")}`
   };
 }

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { harness } from "./helpers";
-import { build, finishJob, readyCard, type H } from "./build-helpers";
+import { build, finishJob, readyCard, webp, type H } from "./build-helpers";
 
 const claim = async (h: H) => (await h.json(await build(h, "POST", "/claim"))).job;
 const clearQueue = () => env.DB.prepare("UPDATE card_jobs SET state = 'ready' WHERE state IN ('queued', 'building')").run();
@@ -10,16 +10,22 @@ const clearQueue = () => env.DB.prepare("UPDATE card_jobs SET state = 'ready' WH
 async function liveCard(h: H) {
   await clearQueue();
   const card = await readyCard(h);
-  await env.DB.prepare("UPDATE cards SET status = 'paid' WHERE id = ?").bind(card.id).run();
-  await h.call("POST", `/api/cards/${card.id}/preview`, {}, card.cookie);
-  await finishJob(h, (await claim(h)).id);
-  await h.call("POST", `/api/cards/${card.id}/publish`, {}, card.cookie);
-  await finishJob(h, (await claim(h)).id);
-  const row = (await env.DB.prepare("SELECT slug, draft_json FROM cards WHERE id = ?").bind(card.id).first<{ slug: string; draft_json: string }>())!;
+  const row = (await env.DB.prepare("SELECT draft_json FROM cards WHERE id = ?").bind(card.id).first<{ draft_json: string }>())!;
   const draft = JSON.parse(row.draft_json);
   draft.gifts = { items: [{ id: "g1", name: "Set pinggan", price: "100.00", url: "https://shopee.com.my/a", note: "" }, { id: "g2", name: "Peti sejuk", price: "900.00", url: "https://shopee.com.my/b", note: "" }] };
-  await env.DB.prepare("UPDATE cards SET draft_json = ? WHERE id = ?").bind(JSON.stringify(draft), card.id).run();
-  return { ...card, slug: row.slug };
+  draft.features.gifts = true;
+  await env.DB.prepare("UPDATE cards SET status = 'paid', tier = 'full', draft_json = ? WHERE id = ?").bind(JSON.stringify(draft), card.id).run();
+  for (const slot of ["g1", "g2"]) {
+    const image = await h.upload(`/api/cards/${card.id}/assets`, { kind: "gift", slot }, webp(400, 400), card.cookie);
+    expect(image.ok).toBe(true);
+  }
+  const preview = await h.call("POST", `/api/cards/${card.id}/preview`, {}, card.cookie);
+  expect(preview.status, await preview.text()).toBe(202);
+  await finishJob(h, (await claim(h)).id);
+  expect((await h.call("POST", `/api/cards/${card.id}/publish`, {}, card.cookie)).status).toBe(202);
+  const job = await claim(h);
+  await finishJob(h, job.id);
+  return { ...card, slug: job.slug };
 }
 const guest = (h: H, slug: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
   h.app.request(`https://kad.test/api/g/${slug}${path}`, { method, headers: { "Content-Type": "application/json", "cf-connecting-ip": h.ip, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }, env);
@@ -56,6 +62,43 @@ describe("guests of a published card", () => {
       expect((await guest(h, card.slug, "POST", "/rsvps", bad)).status).toBe(400);
     }
     expect((await guest(h, card.slug, "POST", "/wishes", { name: "A", message: "x".repeat(181) })).status).toBe(400);
+  });
+
+  it("may say which family they are from, and cards that do not send it still work", async () => {
+    const h = harness();
+    const card = await liveCard(h);
+    expect((await guest(h, card.slug, "POST", "/rsvps", { name: "Lelaki", attendance: "Hadir", guests: 2, side: "Lelaki" })).status).toBe(201);
+    expect((await guest(h, card.slug, "POST", "/rsvps", { name: "Perempuan", attendance: "Tidak Hadir", guests: 0, side: "Perempuan" })).status).toBe(201);
+    expect((await guest(h, card.slug, "POST", "/rsvps", { name: "Lama", attendance: "Hadir", guests: 1 })).status).toBe(201);   // a card published before sides existed
+    const rows = (await env.DB.prepare("SELECT name, side FROM rsvps WHERE card_id = ? ORDER BY name").bind(card.id).all<{ name: string; side: string | null }>()).results;
+    expect(rows).toEqual([{ name: "Lama", side: null }, { name: "Lelaki", side: "Lelaki" }, { name: "Perempuan", side: "Perempuan" }]);
+    expect(await h.json(await guest(h, card.slug, "GET", "/rsvp-stats"))).toEqual({ guests: 3, attending: 2, notAttending: 1 });   // sides do not change the counts
+    for (const side of ["lelaki", "Pengantin Lelaki", "", null, 1]) {
+      const res = await guest(h, card.slug, "POST", "/rsvps", { name: "A", attendance: "Hadir", guests: 1, side });
+      expect(res.status).toBe(400);
+      expect(await h.json(res)).toEqual({ error: "invalid_input" });
+    }
+    const mine = await h.json(await h.call("GET", `/api/cards/${card.id}/guests`, undefined, card.cookie));
+    expect(mine.rsvps.map((r: { name: string; side: string | null }) => [r.name, r.side]).sort()).toEqual([["Lama", null], ["Lelaki", "Lelaki"], ["Perempuan", "Perempuan"]]);
+  });
+
+  it("closes RSVP at midnight in the published event's time zone and keeps the totals readable", async () => {
+    const h = harness();
+    const card = await liveCard(h);
+    const payload = { name: "Aisyah", attendance: "Hadir", guests: 2 };
+    const cutoff = Date.parse("2027-05-15T00:00:00+08:00");
+    h.clock.now = cutoff - 1;
+    expect((await guest(h, card.slug, "POST", "/rsvps", payload)).status).toBe(201);
+
+    await env.DB.prepare("UPDATE cards SET draft_json = json_set(draft_json, '$.date.start', ?) WHERE id = ?")
+      .bind("2027-05-30T11:00:00+08:00", card.id).run();
+    for (const now of [cutoff, cutoff + 86400000]) {
+      h.clock.now = now;
+      const closed = await guest(h, card.slug, "POST", "/rsvps", payload);
+      expect(closed.status).toBe(409);
+      expect(await h.json(closed)).toEqual({ error: "rsvp_closed" });
+    }
+    expect(await h.json(await guest(h, card.slug, "GET", "/rsvp-stats"))).toEqual({ guests: 2, attending: 1, notAttending: 0 });
   });
 
   it("claim gifts: a single gift once (even for two guests at the same moment), a shared one by several", async () => {
@@ -135,13 +178,17 @@ describe("the customer's view of their guests", () => {
     const card = await liveCard(h);
     await guest(h, card.slug, "POST", "/rsvps", { name: "=HYPERLINK(\"http://x\")", attendance: "Hadir", guests: 1 });
     await guest(h, card.slug, "POST", "/wishes", { name: "Siti", message: "Ucapan, dengan \"petikan\"" });
+    await guest(h, card.slug, "POST", "/rsvps", { name: "Aisyah", attendance: "Hadir", guests: 2, side: "Perempuan" });
+    await guest(h, card.slug, "POST", "/rsvps", { name: "Hafiz", attendance: "Hadir", guests: 1, side: "Lelaki" });
     const res = await h.call("GET", `/api/cards/${card.id}/guests.csv?kind=rsvps`, undefined, card.cookie);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
     expect(res.headers.get("content-disposition")).toContain(`${card.slug}-rsvps.csv`);
     const text = await res.text();
-    expect(text.startsWith("﻿\"Nama\",\"Kehadiran\"")).toBe(true);
-    expect(text).toContain("\"'=HYPERLINK(\"\"http://x\"\")\"");
+    expect(text.startsWith("﻿\"Nama\",\"Kehadiran\",\"Pihak\",\"Bilangan tetamu\",\"Masa\"")).toBe(true);
+    expect(text).toContain("\"'=HYPERLINK(\"\"http://x\"\")\",\"Hadir\",\"\",\"1\",");   // no side sent: an empty Pihak cell
+    expect(text).toContain("\"Aisyah\",\"Hadir\",\"Pengantin Perempuan\",\"2\",");
+    expect(text).toContain("\"Hafiz\",\"Hadir\",\"Pengantin Lelaki\",\"1\",");
     const wishes = await (await h.call("GET", `/api/cards/${card.id}/guests.csv?kind=wishes`, undefined, card.cookie)).text();
     expect(wishes).toContain("\"Ucapan, dengan \"\"petikan\"\"\"");
     expect((await h.call("GET", `/api/cards/${card.id}/guests.csv?kind=gifts`, undefined, card.cookie)).status).toBe(200);

@@ -1,11 +1,11 @@
 import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
-import { brandLock } from "../lib/brand.js";
 
-// Sign-in page, in Warkah's own look: cream paper, the wordmark, one action: an emailed six-digit code, no password. The code is valid for
-// 10 minutes, can be asked for again after 60 seconds, and is thrown away after five wrong tries.
-export function signInView({ eyebrow, title, emailCode, lead = t("Masukkan e-mel anda. Kami akan menghantar kod 6 digit untuk log masuk, tanpa kata laluan."), onDone, error = "" }) {
-  const notice = h("div", { class: "signnote", role: "alert", hidden: true });
+// Sign-in, in Warkah Kad's own look: one action, an emailed six-digit code, no password. The code is valid for 10 minutes, can be asked
+// for again after 60 seconds, and is thrown away after five wrong tries. `aside` is what the visitor was doing (a chosen design and
+// package), kept beside the form so they can see it survives sign-in; without one the side shows the promise of the product.
+export function signInView({ eyebrow, title, emailCode, lead = t("Masukkan e-mel anda. Kami akan menghantar kod 6 digit untuk log masuk, tanpa kata laluan."), onDone, error = "", aside = null }) {
+  const notice = h("div", { class: "notice error", role: "alert", hidden: true });
   /** A problem in the shape of the design: an icon, what happened in a few words, and what to do. */
   const fail = (heading, body = "") => {
     notice.replaceChildren(icon("alert"), h("span", { class: "msg" }, h("strong", {}, heading), body ? h("span", {}, body) : null));
@@ -14,35 +14,41 @@ export function signInView({ eyebrow, title, emailCode, lead = t("Masukkan e-mel
   const clear = () => { notice.hidden = true; };
   if (error) fail(error);
   const heading = h("h1", {}, title);
-  const leadEl = h("p", { class: "lead" }, lead);
+  const leadEl = h("p", { class: "lede" }, lead);
   // on the code step the page asks for the code, so the title says so and the first lead goes
   const onStep = (n) => { heading.textContent = n === 2 ? t("Masukkan kod") : title; leadEl.hidden = n === 2; };
   const actions = codeForm(emailCode, onDone, fail, clear, onStep);
-  return h("main", { class: "page signin" },
-    h("div", { class: "brandbar" }, h("a", { href: "/", "aria-label": "Warkah Kad" }, brandLock())),
-    h("div", { class: "signbody" },
-      eyebrow ? h("p", { class: "gold-eyebrow" }, eyebrow) : null,
+  return h("div", { class: "auth shell" },
+    h("section", { class: "auth-form" },
+      eyebrow ? h("p", { class: "overline" }, eyebrow) : null,
       heading, leadEl,
       ...actions,
       notice,
-      h("p", { class: "signlegal" }, t("Dengan log masuk, anda bersetuju dengan "), h("a", { href: "/terma", target: "_blank", rel: "noopener" }, t("Terma")), t(" dan "), h("a", { href: "/privasi", target: "_blank", rel: "noopener" }, t("Notis Privasi")), ".")));
+      h("p", { class: "auth-legal" }, t("Dengan log masuk, anda bersetuju dengan "), h("a", { href: "/terma", target: "_blank", rel: "noopener" }, t("Terma")), t(" dan "), h("a", { href: "/privasi", target: "_blank", rel: "noopener" }, t("Notis Privasi")), ".")),
+    h("aside", { class: "auth-aside" }, aside || h("div", { class: "auth-promise" },
+      h("img", { src: "/brand/seal.webp", alt: "", width: 72, height: 72 }),
+      h("p", { class: "romance" }, t("Satu pautan untuk jemputan, RSVP dan ucapan.")),
+      h("ul", { class: "ticks" },
+        h("li", {}, icon("check"), t("Draf disimpan sendiri, sambung bila-bila masa")),
+        h("li", {}, icon("check"), t("Pratonton kad anda sendiri sebelum diterbitkan")),
+        h("li", {}, icon("check"), t("Senarai RSVP hanya untuk anda"))))));
 }
 
 const isOffline = (e) => e instanceof TypeError || e?.name === "TypeError" || e?.name === "AbortError" || e?.name === "TimeoutError";
 const RESEND_SECONDS = 60;
 
 function codeForm({ request, verify }, onDone, fail, clear, onStep) {
-  const emailBox = h("input", { class: "signinput", id: "sign-email", type: "email", inputmode: "email", autocomplete: "email", placeholder: "nama@contoh.com" });
-  const emailErr = h("span", { class: "signfield-err", role: "alert", hidden: true });
-  const code = h("input", { class: "signinput code", id: "sign-code", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "••••••", "aria-label": t("Kod 6 digit") });
+  const emailBox = h("input", { class: "input", id: "sign-email", type: "email", inputmode: "email", autocomplete: "email", placeholder: "nama@contoh.com" });
+  const emailErr = h("span", { class: "field-err", role: "alert", hidden: true });
+  const code = h("input", { class: "input code", id: "sign-code", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "••••••", "aria-label": t("Kod 6 digit") });
   const send = h("button", { class: "btn primary", type: "button" }, t("Hantar kod"));
   const confirm = h("button", { class: "btn primary", type: "button" }, t("Log masuk"));
-  const resend = h("button", { class: "hh-link", type: "button" });
-  const change = h("button", { class: "hh-link", type: "button" }, t("Tukar e-mel"));
-  const sentTo = h("p", { class: "signhint" });
+  const resend = h("button", { class: "linkbtn", type: "button" });
+  const change = h("button", { class: "linkbtn", type: "button" }, t("Tukar e-mel"));
+  const sentTo = h("p", { class: "quiet" });
   const step1 = h("div", { class: "signstep" },
-    h("label", { class: "signlabel", for: "sign-email" }, t("E-mel")), emailBox, emailErr, send);
-  const step2 = h("div", { class: "signstep", hidden: true }, sentTo, code, confirm, h("div", { class: "signalt" }, resend, change));
+    h("label", { class: "lab", for: "sign-email" }, t("E-mel")), emailBox, emailErr, send);
+  const step2 = h("div", { class: "signstep", hidden: true }, sentTo, code, confirm, h("div", { class: "auth-alt" }, resend, change));
 
   let timer = 0;
   let needNew = false; // after five wrong tries the code is gone: the only way on is a new one

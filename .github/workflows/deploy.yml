@@ -4,7 +4,7 @@
 #   secret   CLOUDFLARE_API_TOKEN    a token that can edit Workers, D1, R2 and Containers on the account
 #   secret   CLOUDFLARE_ACCOUNT_ID   the account id
 #   secret   ENGINE_DEPLOY_KEY       the private half of a read-only deploy key of the private warkah-engine repository
-#   variable ENGINE_REF              the engine branch to build from (default main)
+#   variable ENGINE_REF              the full 40-character Engine commit SHA tested in staging
 # The engine sits next to this repo, as it does on a laptop, because the card kit is a `file:../warkah-engine/kit` dependency and the builder
 # container is built from ../warkah-engine/Dockerfile.
 name: Deploy
@@ -26,13 +26,22 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      - name: Validate Engine release
+        env:
+          ENGINE_REF: ${{ vars.ENGINE_REF }}
+        run: |
+          if [[ ! "$ENGINE_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Set ENGINE_REF to the full Engine commit SHA tested in staging."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           path: warkah-kad
       - uses: actions/checkout@v4
         with:
           repository: kimcys/warkah-engine
-          ref: ${{ vars.ENGINE_REF || 'main' }}
+          ref: ${{ vars.ENGINE_REF }}
           ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
           path: warkah-engine
       - uses: actions/setup-node@v4

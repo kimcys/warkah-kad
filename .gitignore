@@ -7,3 +7,5 @@ dist
 # generated from warkah-engine by scripts/sync-builder-assets.mjs
 public/builder/
 public/preview/
+api/.dev.log
+api/.dev.vars.real

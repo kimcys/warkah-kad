@@ -1,3 +1,4 @@
+import catalogue from "@warkah/card-kit/catalogue.json";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { createApi } from "../../src/lib/api.js";
@@ -39,8 +40,8 @@ describe("the card methods of the app's API client", () => {
     const a = await p.store.loadCatalogue();
     const b = await p.store.loadCatalogue();
     expect(a).toBe(b);
-    expect(p.calls.filter((c) => c === "GET /api/catalogue")).toHaveLength(1);
-    expect(a.themes).toHaveLength(4);
+    expect(p.calls.filter((c) => c.startsWith("GET /api/catalogue"))).toHaveLength(1);   // keyed by the kit version (?kit=)
+    expect(a.themes).toEqual(catalogue.themes);
   });
 
   it("creates, lists, reads, saves and checks an address", async () => {
@@ -105,19 +106,19 @@ describe("the form and the autosaver against the real API", () => {
       delay: 5
     });
     let draft: any = {};
-    for (const [path, value] of [["couple.groom.name", "Muhammad Hafiz"], ["couple.groom.parentsHtml", "Hj. Rahman bin Ismail\n& Hjh. Zainab binti Omar"], ["date.start", { date: "2027-03-20", time: "11:00" }]] as const) {
+    for (const [path, value] of [["couple.groom.full", "Muhammad Hafiz bin Hj. Rahman"], ["host.parents", { father: "Hj. Rahman bin Ismail", mother: "Hjh. Zainab binti Omar" }], ["date.start", { date: "2027-03-20", time: "11:00" }]] as const) {
       const patch = writeValue(draft, field(path), value);
       saver.change(patch);
     }
     expect(await saver.flush()).toBe("saved");
     const server = await store.getCard(card.id);
     expect(server.draft.couple.groom.name).toBe("Muhammad Hafiz");
-    expect(server.draft.couple.groom.parentsHtml).toBe("Hj. Rahman bin Ismail<br>&amp; Hjh. Zainab binti Omar");
+    expect(server.draft.host.parents).toEqual(["Hj. Rahman bin Ismail", "Hjh. Zainab binti Omar"]);
     expect(server.draft.date).toEqual({ start: "2027-03-20T11:00:00+08:00", end: "2027-03-20T16:00:00+08:00" });
-    expect(readValue(server.draft, field("couple.groom.parentsHtml"))).toBe("Hj. Rahman bin Ismail\n& Hjh. Zainab binti Omar");
+    expect(readValue(server.draft, field("host.parents"))).toEqual({ father: "Hj. Rahman bin Ismail", mother: "Hjh. Zainab binti Omar" });
     expect(readValue(server.draft, field("date.end"))).toEqual({ date: "2027-03-20", time: "16:00" });
-    expect(status.missing.some((m: any) => m.path === "couple.groom.name")).toBe(false);
-    expect(status.missing.some((m: any) => m.path === "couple.bride.name")).toBe(true);
+    expect(status.missing.some((m: any) => m.path === "couple.groom.full")).toBe(false);
+    expect(status.missing.some((m: any) => m.path === "couple.bride.full")).toBe(true);
   });
 
   it("two tabs of the same card: both edits survive (different fields, the stale one rebases)", async () => {

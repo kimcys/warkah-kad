@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import * as v from "valibot";
-import { THEME_KEYS, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
+import { OFFERED_FEATURES, THEME_KEYS, TIERS, effectiveFeatures, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
 import catalogue from "@warkah/card-kit/catalogue.json";
 import { addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_CARDS_PER_USER, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
 import { UPLOAD_STATUS, inspect, place, ruleFor, unreference } from "../lib/card-assets";
@@ -11,7 +11,6 @@ import { allow } from "../lib/ratelimit";
 import { requireUser, type AppEnv } from "../lib/session";
 import { randomSuffix } from "../lib/text";
 import { readJson } from "../lib/validate";
-import { effectiveFeatures } from "@warkah/card-kit";
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -21,7 +20,7 @@ const MAX_UPLOAD_BODY = 8 * 1024 * 1024 + 64 * 1024;
 export const catalogueRoute = new Hono<AppEnv>();
 catalogueRoute.get("/", (c) => {
   c.header("Cache-Control", "public, max-age=3600, s-maxage=3600");
-  return c.json({ kitVersion: KIT_VERSION, ...(catalogue as object) });
+  return c.json({ ...catalogue, kitVersion: KIT_VERSION, cardDomain: c.env.CARD_HOST || catalogue.cardDomain });
 });
 
 export const cardRoutes = new Hono<AppEnv>();
@@ -34,6 +33,8 @@ function wake(c: { env: Cloudflare.Env; executionCtx: { waitUntil(p: Promise<unk
 
 const CreateSchema = v.strictObject({
   lang: v.optional(v.picklist(["ms", "en"])),
+  tier: v.optional(v.picklist(["basic", "full"])),
+  product: v.optional(v.picklist(["digital", "pdf", "print"])),
   theme: v.optional(v.picklist(THEME_KEYS as unknown as [string, ...string[]]))
 });
 
@@ -68,7 +69,12 @@ cardRoutes.post("/", async (c) => {
   if (!(await allow(db, `card:create:${user.id}`, 10, HOUR, now))) return c.json({ error: "rate_limited" }, 429);
 
   const lang = body.lang ?? "ms";
-  const draft: Record<string, unknown> = { lang };
+  const tier = body.tier ?? "basic";
+  const required = new Set(TIERS.find((plan) => plan.id === tier)?.requiredFeatures);
+  const draft: Record<string, unknown> = {
+    lang,
+    features: Object.fromEntries(OFFERED_FEATURES.map(({ key }) => [key, required.has(key)]))
+  };
   if (body.theme) draft.theme = body.theme;
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -77,10 +83,10 @@ cardRoutes.post("/", async (c) => {
       // The cap is part of the insert, so parallel requests cannot go past it.
       const inserted = await db
         .prepare(
-          "INSERT INTO cards (id, owner_user_id, slug, lang, draft_json, kit_version, created_at, updated_at) " +
-            "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 WHERE (SELECT COUNT(*) FROM cards WHERE owner_user_id = ?2 AND status != 'archived') < ?8"
+          "INSERT INTO cards (id, owner_user_id, slug, lang, draft_json, kit_version, created_at, updated_at, tier, product) " +
+            "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?9, ?10 WHERE (SELECT COUNT(*) FROM cards WHERE owner_user_id = ?2 AND status != 'archived') < ?8"
         )
-        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, MAX_CARDS_PER_USER)
+        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, MAX_CARDS_PER_USER, tier, body.product ?? "digital")
         .run();
       if (inserted.meta.changes === 0) return c.json({ error: "card_limit" }, 403);
       const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(id).first<CardRow>();
@@ -115,7 +121,8 @@ cardRoutes.patch("/:id", async (c) => {
   if (forbidden.length) return c.json({ error: "invalid_input", fields: forbidden }, 400);
   if (body.baseVersion !== row.draft_version) return c.json({ error: "stale", ...(await fullView(db, row)) }, 409);
 
-  const merged = mergePatch(parseDraft(row), body.patch) as Record<string, any>;
+  const previous = parseDraft(row);
+  const merged = mergePatch(previous, body.patch) as Record<string, any>;
   if (merged.theme !== undefined && !THEME_KEYS.includes(merged.theme as never)) return c.json({ error: "invalid_input", fields: ["theme"] }, 400);
   if (merged.lang !== undefined && merged.lang !== "ms" && merged.lang !== "en") return c.json({ error: "invalid_input", fields: ["lang"] }, 400);
   const badRefs = fileRefProblems(merged);
@@ -125,10 +132,10 @@ cardRoutes.patch("/:id", async (c) => {
   const json = JSON.stringify(draft);
   if (json.length > MAX_DRAFT_BYTES) return c.json({ error: "too_large" }, 413);
 
-  // A switch their package does not include is refused, not silently dropped.
+  // Refuse new attempts to enable locked switches. Keep old choices saved for an upgrade.
   const effective = effectiveFeatures(draft, row.tier, addonsOf(row));
-  const explicit = (draft.features && typeof draft.features === "object" ? draft.features : {}) as Record<string, unknown>;
-  const locked = Object.keys(explicit).filter((k) => explicit[k] === true && effective[k] === false);
+  const requested = (body.patch.features && typeof body.patch.features === "object" ? body.patch.features : {}) as Record<string, unknown>;
+  const locked = Object.keys(requested).filter((key) => requested[key] === true && previous.features?.[key] !== true && effective[key] !== true);
   if (locked.length) {
     const offered = new Set((catalogue as { features: { key: string; offered?: boolean }[] }).features.filter((f) => f.offered !== false).map((f) => f.key));
     return c.json({ error: locked.every((k) => offered.has(k)) ? "not_in_tier" : "not_offered", features: locked }, 403);
@@ -363,6 +370,7 @@ cardRoutes.post("/:id/publish", async (c) => {
   const row = await ownedCard(db, c.get("user"), c.req.param("id"));
   if (!row) return c.json({ error: "not_found" }, 404);
   const now = c.get("now");
+  if ((row.product ?? "digital") !== "digital") return c.json({ error: "not_digital" }, 409);   // a PDF or printed cards: nothing to publish
   if (row.status !== "paid" && row.status !== "live") return c.json({ error: "payment_required" }, 402);   // an admin marks a card paid until online payment exists
   const status = statusOf(row, parseDraft(row), await assetsOf(db, row.id));
   if (!status.ready) return c.json({ error: "not_ready", status }, 409);

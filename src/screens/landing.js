@@ -1,93 +1,530 @@
 import "../landing.css";
-import catalogue from "@warkah/card-kit/catalogue.json";
+import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
-import { brandLock } from "../lib/brand.js";
+import { siteFooter, siteHeader, navLink, wa } from "../lib/chrome.js";
+import { getApi } from "../lib/api.js";
+import { FAMILIES, artImage, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, toneOf } from "../lib/catalog.js";
+import { PRINT_CARDS, PRINT_PDF, PRINT_SIZES } from "../lib/print-prices.js";
 
-// The public front page of Warkah Kad. Everything on it is a plain fact about the product; no prices are shown while they are still being decided
-// (the tiers come from the card kit, but only their names and what they include are used here).
-const WHATSAPP = "60172655375";   // the same number the API reports as CONTACT_WHATSAPP; shown here so the page needs no request
-const wa = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
-
-const STEPS = [
-  ["edit", t("Isi butiran"), t("Nama pengantin, tarikh, tempat dan atur cara. Anda hanya taip sekali, dan semuanya disimpan sendiri.")],
-  ["heart", t("Pilih rupa kad"), t("Pilih tema, warna dan model pengantin. Setiap perubahan boleh dilihat serta-merta.")],
-  ["eye", t("Lihat pratonton penuh"), t("Lihat kad anda sendiri, lengkap dengan nama dan gambar anda, sebelum membuat sebarang keputusan.")],
-  ["send", t("Terbit dan kongsi"), t("Kad anda mendapat satu pautan yang cantik. Hantar melalui WhatsApp kepada tetamu.")]
+/** What a design can be bought as: the website (a package), the PDF only, or printed cards. */
+export const PRODUCT_CHOICES = () => [
+  { id: "digital", title: t("Kad digital (laman web)"), sub: t("Satu pautan dengan RSVP, ucapan, lokasi dan atur cara. Pakej Asas atau Premium."), price: t("RM{a} · RM{b}", { a: kit.tiers.find((x) => x.id === "basic")?.priceRM ?? 39, b: kit.tiers.find((x) => x.id === "full")?.priceRM ?? 59 }) },
+  { id: "pdf", title: t("PDF sahaja"), sub: t("Fail sedia cetak A5 atau A6 dengan nama dan butiran anda. Cetak sendiri di mana-mana kedai."), price: `RM${PRINT_PDF.priceRM}` },
+  { id: "print", title: t("Kad fizikal (A5/A6)"), sub: t("Kami cetak dan poskan kepada anda, dari {n} keping.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) }
 ];
+import { COLOUR_FAMILIES, DRESS_COLOURS } from "../lib/dress-palettes.js";
+const MAX_COLOURS = 5;
+// the card address shown in the examples on this page
+const SHOWN_DOMAIN = "kad.warkah.com.my";
+
+// The public site at /: the landing page, and the catalogue at /#koleksi (handoff: keep the catalogue on the root path for now,
+// because every other one-segment path is a couple's card address). Choosing a design carries its theme key, and the package
+// picked on this page, into /app/cards/new, through the email sign-in.
+const TIER_KEY = "wk-tier";
+const STATE_KEY = "wk-catalog";
+export const chosenTier = () => { try { return sessionStorage.getItem(TIER_KEY) || ""; } catch { return ""; } };
+const rememberTier = (id) => { try { sessionStorage.setItem(TIER_KEY, id); } catch { /* private mode */ } };
+const readState = () => { try { return JSON.parse(sessionStorage.getItem(STATE_KEY)) || {}; } catch { return {}; } };
+const saveState = (s) => { try { sessionStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch { /* private mode */ } };
+
+const tierLabel = (id) => kit.tiers.find((x) => x.id === id)?.label || "";
+const offered = kit.features.filter((f) => f.offered !== false);
+
+const AYAT_LIST = kit.steps.flatMap((s) => s.fields).find((f) => f.path === "ayat.id")?.options || [];
 
 const FAQ = [
-  [t("Adakah saya perlu pandai teknologi?"), t("Tidak. Anda hanya mengisi borang langkah demi langkah dan memilih rupa. Kad dibina untuk anda.")],
-  [t("Bagaimana tetamu melihat kad?"), t("Melalui satu pautan. Tiada aplikasi untuk dimuat turun. Ia dibuka terus di telefon mereka.")],
-  [t("Bolehkah saya ubah kad selepas diterbitkan?"), t("Boleh. Ubah butiran, lihat pratonton baharu, kemudian terbitkan semula. Pautan kad anda kekal sama.")],
+  [t("Perlukah tetamu memuat turun aplikasi?"), t("Tidak. Tetamu hanya membuka pautan di pelayar telefon. RSVP dan ucapan dihantar terus dari kad.")],
+  [t("Bolehkah saya ubah kad selepas diterbitkan?"), t("Boleh. Ubah butiran, bina pratonton baharu, kemudian terbitkan semula. Pautan kad anda kekal sama.")],
   [t("Siapa boleh melihat pratonton saya?"), t("Hanya orang yang anda beri pautan pratonton. Ia tidak muncul di Google dan tamat selepas tujuh hari.")],
-  [t("Bagaimana pembayaran dibuat?"), t("Buat masa ini kami mengaktifkan kad anda selepas anda menghubungi kami melalui WhatsApp. Pembayaran dalam talian akan menyusul.")]
+  [t("Bagaimana kad diaktifkan?"), t("Bina dan lihat pratonton kad anda dahulu, percuma. Apabila sedia, pilih pakej dan bayar dalam talian melalui CHIP (FPX, kad, DuitNow QR atau e-dompet). Pakej aktif serta-merta dan anda boleh terus menerbitkan.")],
+  [t("Siapa boleh melihat senarai RSVP?"), t("Hanya anda, selepas log masuk. Tetamu nampak jumlah kehadiran dan ucapan yang dipaparkan pada kad, bukan senarai nama penuh.")],
+  [t("Bolehkah saya tukar rekaan kemudian?"), t("Boleh, sebelum diterbitkan. Nama dan butiran majlis yang telah diisi tidak hilang.")],
+  [t("Bolehkah saya pilih wajah pengantin dan lukisan tempat?"), t("Boleh, dalam pakej Premium. Pilih daripada 80 wajah lelaki dan 80 wajah perempuan, dan lapan lukisan tempat seperti masjid, dewan atau rumah kampung. Semuanya dilukis dalam warna rekaan anda.")],
+  [t("Bolehkah saya lihat rupa kad semasa mengisi butiran?"), t("Boleh. Pratonton langsung di sebelah borang menunjukkan rekaan pilihan anda, dan setiap perubahan (nama, tarikh, tempat, atur cara, warna pakaian, kod QR lokasi) dipaparkan serta-merta. Gambar dan wajah pilihan dipaparkan dalam pratonton peribadi sebelum diterbitkan.")],
+  [t("Bolehkah saya pilih ayat Al-Quran dan tema warna pakaian?"), t("Boleh, dalam pakej Premium. Pilih satu daripada {n} ayat tentang perkahwinan, lengkap dengan terjemahan. Untuk tema warna, pilih sehingga lima warna satu demi satu. Warna rekaan kad tidak berubah.", { n: AYAT_LIST.length })],
+  [t("Ada kad bercetak?"), t("Ada. PDF A5 atau A6 (RM15) untuk dicetak sendiri: beli dan muat turun terus dari halaman kad anda. Kad fizikal dari 50 keping ditempah di WhatsApp.")]
 ];
 
+// the landing page's face showcase: a few of each, spread across the styles (hair, songkok, tudung)
+const SHOW_FACES = { groom: ["m01", "m04", "m09", "m12", "m17", "m23", "m31", "m40", "m52", "m64", "m71", "m78"], bride: ["f01", "f04", "f09", "f15", "f22", "f26", "f30", "f38", "f47", "f55", "f66", "f80"] };
+const VENUES = [["masjid", "Masjid"], ["dewan", "Dewan"], ["rumah", "Rumah Kampung"], ["banglo", "Rumah Banglo"], ["taman", "Taman"], ["hotel", "Hotel"], ["pantai", "Pantai / Resort"], ["khemah", "Khemah"]];
+const faceImg = (id) => h("img", { src: `/builder/faces/${id}.svg`, alt: "", loading: "lazy", decoding: "async", width: 200, height: 230 });
+
+/** The detail of one design: the original front/back poster, its name, family and code, and "Guna rekaan ini". Returns focus to the trigger. */
+let sampleList;
+/** The designs with a sample e-card website: "<theme>-<lang>" keys from /preview/index.json. */
+export const sampleSites = () => (sampleList ||= fetch("/preview/index.json").then((r) => (r.ok ? r.json() : [])).then((l) => new Set((Array.isArray(l) ? l : []).map((x) => `${x.theme}-${x.lang}`))).catch(() => new Set()));
+
+/**
+ * The design's detail. onUse(design, product): with `products` (the default when choosing a new design) the customer picks what to buy it as
+ * (website, PDF only, printed cards); with a useLabel (changing a card's design) there is one button.
+ */
+export function openDesign(d, { onUse, useLabel = "", note = "" } = {}) {
+  const products = !useLabel;
+  const trigger = document.activeElement;
+  const title = h("h2", { id: "design-title", tabindex: "-1" }, d.name);
+  const dialog = h("dialog", { class: "dlg design-dlg", "aria-labelledby": "design-title" },
+    h("div", { class: "design-dlg-in" },
+      h("div", { class: "design-dlg-art", style: `--tone:${toneOf(d)}` }, d.poster ? artImage({ ...d, art: d.poster }, { alt: t("Poster depan dan belakang {name}", { name: d.name }), lazy: false }) : artImage(d, { alt: t("Contoh rekaan {name}", { name: d.name }), lazy: false })),
+      h("div", { class: "design-dlg-copy" },
+        h("button", { type: "button", class: "iconbtn close", "aria-label": t("Tutup"), onclick: () => dialog.close() }, icon("close")),
+        h("p", { class: "overline" }, designLine(d)),
+        title,
+        d.description ? h("p", { class: "lede" }, d.description) : null,
+        products ? null : h("ul", { class: "ticks" },
+          h("li", {}, icon("check"), t("Nama, tarikh dan tempat anda menggantikan contoh")),
+          h("li", {}, icon("check"), t("Lihat pratonton kad anda sendiri sebelum dibayar"))),
+        note ? h("p", { class: "quiet" }, note) : null,
+        products ? h("div", { class: "product-pick", role: "group", "aria-label": t("Pilih produk") },
+          h("p", { class: "product-pick-head" }, t("Pilih cara anda mahu rekaan ini")),
+          ...PRODUCT_CHOICES().map((p, i) => h("button", { type: "button", class: `product-opt${i === 0 ? " main" : ""}`, onclick: () => { dialog.close(); onUse?.(d, p.id); } },
+            h("span", { class: "product-opt-text" }, h("strong", {}, p.title), h("small", {}, p.sub)),
+            h("span", { class: "product-opt-price" }, p.price, icon("arrow"))))) : null,
+        h("div", { class: "actions" },
+          products ? null : h("button", { type: "button", class: "btn primary", onclick: () => { dialog.close(); onUse?.(d); } }, useLabel, icon("arrow")),
+          h("a", { class: "btn light", href: `/preview/${d.theme}-ms/`, target: "_blank", rel: "noopener", hidden: true, "data-sample": d.theme }, icon("play"), t("Lihat contoh e-kad")),
+          d.poster ? h("a", { class: "btn light", href: d.poster, target: "_blank", rel: "noopener" }, t("Poster penuh")) : null))));
+  // the design's sample e-card website, when it has been built (engine: npm run previews)
+  sampleSites().then((set) => { const a = dialog.querySelector("[data-sample]"); if (a && set.has(`${d.theme}-ms`)) a.hidden = false; });
+  dialog.addEventListener("close", () => { dialog.remove(); trigger?.focus?.(); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  title.focus();
+  return dialog;
+}
+
 export function landing({ go }) {
-  const start = (e) => { e.preventDefault(); go("/app/cards"); };
-  const cta = (cls = "btn primary") => h("a", { class: cls, href: "/app/cards", onclick: start }, t("Bina kad anda"));
+  const root = h("div", { class: "site" });
+  const main = h("main", { id: "main" });
+  let signedIn = !!getApi().user;
+  const header = () => siteHeader({ go, home: signedIn ? "/app/cards" : "/",
+    links: [["/#rekaan", t("Koleksi"), location.hash === "#koleksi" || location.hash === "#rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#soalan", t("Soalan lazim")]],
+    actions: [navLink(go, "/app/cards", signedIn ? t("Kad saya") : t("Log masuk"), { class: "btn quiet slim" }), navLink(go, "/#koleksi", t("Mula percuma"), { class: "btn primary slim hide-sm" })] });
+  let bar = header();
+  // signed in already (a session cookie): the brand and the header lead to the customer's cards
+  if (!signedIn) getApi().whenAuth().then((u) => { if (u && bar.isConnected) { signedIn = true; const fresh = header(); bar.replaceWith(fresh); bar = fresh; } }).catch(() => {});
+  root.append(bar, main, siteFooter({ go }));
 
-  const themes = catalogue.themes.map((th) => h("figure", { class: "lp-theme" },
-    th.thumbnails?.opening ? h("img", { src: `/builder/${th.thumbnails.opening.replace(/^samples\//, "")}`, alt: "", loading: "lazy", decoding: "async" }) : h("div", { class: "lp-theme-blank" }),
-    h("figcaption", {}, h("strong", {}, th.label?.ms || th.name), h("span", {}, th.description?.ms || ""))));
+  const useDesign = (d, product = "digital") => {
+    const q = new URLSearchParams({ theme: d.theme, product });
+    if (chosenTier() && product === "digital") q.set("tier", chosenTier());
+    go(`/app/cards/new?${q}`);
+  };
+  const detail = (d) => openDesign(d, { onUse: useDesign, note: chosenTier() ? t("Pakej dipilih: {tier}. Anda boleh tukar sebelum draf dicipta.", { tier: tierLabel(chosenTier()) }) : "" });
 
-  const featureNames = catalogue.features.filter((f) => f.key !== "kenang" && f.key !== "guestName" && !f.hidden).map((f) => f.label);
-  const tiers = catalogue.tiers.filter((x) => x.id !== "custom").map((x) => h("article", { class: "lp-tier" },
-    h("h3", {}, x.label),
-    h("p", {}, x.note?.replace(/\s*PROPOSED.*$/, "") || ""),
-    h("ul", {}, ...catalogue.features.filter((f) => x.features.includes(f.key)).map((f) => h("li", {}, icon("check"), f.label)))));
-  const custom = catalogue.tiers.find((x) => x.id === "custom");
-  const addons = catalogue.addons || [];
+  function draw() {
+    if (!root.isConnected && main.childElementCount) return;   // left the page
+    releaseTiles(main);
+    const fresh = header(); bar.replaceWith(fresh); bar = fresh;
+    if (location.hash === "#koleksi") { main.replaceChildren(catalogView({ go, detail })); document.title = t("Koleksi reka bentuk") + " · Warkah Kad"; return; }
+    document.title = "Warkah Kad · " + t("Kad kahwin digital");
+    main.replaceChildren(home({ go, detail }));
+    const target = location.hash && document.getElementById(location.hash.slice(1));
+    if (target) requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+  }
+  const onHash = () => {
+    if (!root.isConnected) return window.removeEventListener("hashchange", onHash);
+    const wasCatalog = main.querySelector(".catalog");
+    // a section of the home page (Koleksi, Ciri, Pakej...) while the home page is showing: just glide to it
+    const target = !wasCatalog && location.hash !== "#koleksi" && location.hash && document.getElementById(location.hash.slice(1));
+    if (target) { target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return; }
+    draw();
+    if (wasCatalog || location.hash === "#koleksi") window.scrollTo(0, location.hash === "#koleksi" ? readState().y || 0 : 0);
+  };
+  window.addEventListener("hashchange", onHash);
+  draw();
+  if (location.hash === "#koleksi") requestAnimationFrame(() => window.scrollTo(0, readState().y || 0));
+  return root;
+}
 
-  return h("div", { class: "lp" },
-    h("header", { class: "lp-bar" },
-      h("a", { href: "/", class: "lp-brand", "aria-label": "Warkah Kad" }, brandLock("maroon", "Warkah Kad")),
-      h("nav", {}, h("a", { href: "/app/cards", onclick: start }, t("Log masuk")))),
+/* ---------- the landing page ---------- */
 
-    h("section", { class: "lp-hero" },
-      h("div", { class: "lp-hero-copy" },
-        h("p", { class: "lp-eyebrow" }, t("Warkah Kad")),
-        h("h1", {}, t("Kad kahwin digital anda, siap dalam beberapa minit.")),
-        h("p", { class: "lp-lead" }, t("Pilih tema, isi butiran dan lihat kad anda sendiri sebelum diterbitkan. Kemudian kongsi dengan satu pautan melalui WhatsApp.")),
-        h("div", { class: "lp-cta" }, cta(), h("a", { class: "btn light", href: "#cara" }, t("Lihat caranya")))),
-      h("div", { class: "lp-hero-art", "aria-hidden": "true" },
-        ...catalogue.themes.slice(0, 3).map((th, i) => th.thumbnails?.opening ? h("img", { class: `lp-card lp-card-${i + 1}`, src: `/builder/${th.thumbnails.opening.replace(/^samples\//, "")}`, alt: "", decoding: "async" }) : null))),
+const pickCodes = ["F11", "O14", "W8", "V13", "B4", "C2"];
+const byCodes = (list, codes) => { const found = codes.map((c) => list.find((d) => d.code === c)).filter(Boolean); return found.length >= 3 ? found : list.slice(0, codes.length); };
+const word = (text, i) => h("span", { class: "hero-word", style: `--d:${i * 70}ms` }, text);
+const inlineTile = (i) => h("span", { class: "hero-tile", "aria-hidden": "true", style: `--d:${120 + i * 90}ms` });
 
-    h("section", { class: "lp-sec", id: "cara" },
-      h("h2", {}, t("Empat langkah mudah")),
-      h("ol", { class: "lp-steps" }, ...STEPS.map(([ic, title, body], i) => h("li", {},
-        h("span", { class: "lp-num" }, String(i + 1)), h("span", { class: "lp-ico" }, icon(ic)), h("h3", {}, title), h("p", {}, body))))),
+/**
+ * The headline's tiles change, one at a time, to other designs from the catalogue (mobbin.com's hero): the next tile in turn every
+ * 1.6 s, the new card popping in over the old. Pauses while the page is hidden or off screen; still for reduced motion.
+ */
+function rotateTiles(tiles, list, shown) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || list.length <= tiles.length) return;
+  const pool = list.filter((d) => !shown.includes(d));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  let turn = 0, next = 0, visible = true;
+  const io = "IntersectionObserver" in window ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; }) : null;
+  io?.observe(tiles[0]);
+  const swap = () => {
+    if (!tiles[0].isConnected) { clearInterval(timer); io?.disconnect(); return; }
+    if (document.hidden || !visible) return;
+    const el = tiles[turn % tiles.length];
+    const d = pool[next % pool.length];
+    pool[next % pool.length] = shown[turn % tiles.length];   // the card going out joins the pool again
+    shown[turn % tiles.length] = d;
+    turn++; next++;
+    const img = artImage(d, { alt: "", lazy: false });
+    img.classList.add("tile-in");
+    const old = el.firstElementChild;
+    const done = () => { old?.remove(); img.classList.remove("tile-in"); };
+    const show = () => { el.append(img); el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); setTimeout(done, 520); };
+    if (img.complete) show(); else { img.addEventListener("load", show, { once: true }); img.addEventListener("error", () => img.remove(), { once: true }); }
+  };
+  const timer = setInterval(swap, 1600);
+}
 
-    h("section", { class: "lp-sec lp-alt" },
-      h("h2", {}, t("Pilih rupa yang sesuai dengan majlis anda")),
-      h("p", { class: "lp-sub" }, t("Setiap tema ada pilihan warna dan model pengantin. Anda boleh bertukar tema pada bila-bila masa sebelum menerbitkan.")),
-      h("div", { class: "lp-themes" }, ...themes)),
+function home({ go, detail }) {
+  const tiles = [inlineTile(1), inlineTile(2), inlineTile(3)];
+  const title = h("h1", { class: "hero-title" },
+    word(t("Kad kahwin"), 0), " ", tiles[0], " ", word(t("yang"), 1), h("br", { class: "hero-br" }), " ",
+    word(t("terasa"), 2), " ", tiles[1], " ", word(t("peribadi"), 3), h("br", { class: "hero-br" }), " ",
+    word(t("untuk"), 4), " ", tiles[2], " ", word(t("anda."), 5));
 
-    h("section", { class: "lp-sec" },
-      h("h2", {}, t("Apa yang ada dalam kad anda")),
-      h("ul", { class: "lp-feats" }, ...featureNames.map((n) => h("li", {}, icon("check"), n)))),
+  // the window: the real catalogue in miniature, a family per tab
+  const winGrid = h("div", { class: "win-grid" });
+  const winTabs = h("div", { class: "win-tabs", role: "group", "aria-label": t("Keluarga reka bentuk") });
+  const winCount = h("span", { class: "win-pill" }, icon("search"), t("Cari nama atau kod"));
+  let all = [];
+  const showFamily = (key) => {
+    for (const b of winTabs.children) b.setAttribute("aria-pressed", String(b.dataset.family === key));
+    const list = (key ? all.filter((d) => d.family === key) : all).slice(0, 8);
+    winGrid.replaceChildren(...list.map((d) => h("button", { type: "button", class: "win-item", onclick: () => detail(d), "aria-label": t("Lihat butiran {name}", { name: d.name }) },
+      h("span", { class: "win-shot" }, artImage(d, { kind: "still", alt: "" })), h("span", { class: "win-name" }, d.name, h("small", {}, designLine(d))))));
+  };
+  winTabs.append(...[["", t("Semua")], ...Object.entries(FAMILIES).slice(0, 5).map(([k, f]) => [k, f.name])].map(([key, name]) =>
+    h("button", { type: "button", "data-family": key, "aria-pressed": "false", onclick: () => showFamily(key) }, name)));
 
-    h("section", { class: "lp-sec lp-alt", id: "pakej" },
-      h("h2", {}, t("Pakej")),
-      h("p", { class: "lp-sub" }, t("Pilih pakej yang sesuai. Anda boleh mula membina dan melihat pratonton dahulu, tanpa sebarang bayaran.")),
-      h("div", { class: "lp-tiers" }, ...tiers),
-      addons.length ? h("p", { class: "lp-custom" }, h("strong", {}, t("Tambah-an untuk Asas: ")), addons.map((a) => a.label).join(", "), t(". Sudah termasuk dalam Penuh.")) : null,
-      custom ? h("p", { class: "lp-custom" }, h("strong", {}, custom.label + ": "), (custom.note || "").replace(/\s*PROPOSED.*$/, "")) : null,
-      h("p", { class: "lp-sub" }, h("a", { class: "btn light slim", href: wa("Salam, saya berminat dengan Warkah Kad. Boleh tahu harga pakej?"), target: "_blank", rel: "noopener noreferrer" }, t("Tanya harga di WhatsApp")))),
+  const stepArt = h("div", { class: "how-art fan" });
+  const shareArt = h("span", { class: "share-thumb" });
+  const families = h("div", { class: "fam-row" });
+  const famLead = h("p", { class: "lede" }, t("Bunga, moden, minimalis, cat air, comel, vintaj dan batik. Cari dengan nama atau kod cetakan seperti O14."));
 
-    h("section", { class: "lp-sec" },
-      h("h2", {}, t("Soalan lazim")),
-      h("div", { class: "lp-faq" }, ...FAQ.map(([q, a]) => h("details", {}, h("summary", {}, q), h("p", {}, a))))),
+  loadDesigns().then((list) => {
+    all = list;
+    const picks = byCodes(list, pickCodes);
+    tiles.forEach((el, i) => el.replaceChildren(artImage(picks[i] || list[i], { alt: "", lazy: false })));
+    rotateTiles(tiles, list, picks.slice(0, tiles.length));
+    showFamily("");
+    winCount.replaceChildren(icon("search"), t("{n} rekaan", { n: list.length }));
+    stepArt.replaceChildren(...[picks[0], picks[3] || picks[1], picks[2]].filter(Boolean).map((d) => h("span", {}, artImage(d, { kind: "still", alt: "" }))));
+    shareArt.replaceChildren(artImage(picks[1] || list[0], { alt: "" }));
+    famLead.textContent = t("{n} rekaan dalam tujuh keluarga. Cari dengan nama atau kod cetakan seperti O14.", { n: list.length });
+    families.replaceChildren(...Object.entries(FAMILIES).map(([key, f]) => {
+      const mine = list.filter((d) => d.family === key);
+      return h("a", { class: "fam", href: "/#koleksi", onclick: openFamily(key) },
+        h("span", { class: "fam-art" }, ...mine.slice(0, 2).map((d) => h("span", {}, artImage(d, { kind: "still", alt: "" })))),
+        h("span", { class: "fam-copy" }, h("strong", {}, f.name), h("small", {}, t("{n} rekaan", { n: mine.length }))));
+    }));
+  });
 
-    h("section", { class: "lp-final" },
-      h("h2", {}, t("Mulakan kad anda hari ini")),
-      h("p", {}, t("Percuma untuk membina dan melihat pratonton.")),
-      cta("btn cream")),
+  const openFamily = (key) => (e) => { e.preventDefault(); saveState({ ...readState(), family: key, y: 0 }); location.hash = "#koleksi"; };
 
-    h("footer", { class: "lp-foot" },
-      brandLock("cream", "Warkah Kad"),
-      h("p", {}, t("Warkah Kad. Kad kahwin digital yang dibina oleh anda.")),
-      h("p", { class: "lp-links" }, h("a", { href: "/terma", onclick: (e) => { e.preventDefault(); go("/terma"); } }, t("Terma")), " · ", h("a", { href: "/privasi", onclick: (e) => { e.preventDefault(); go("/privasi"); } }, t("Privasi"))),
-      h("a", { href: wa("Salam, saya ada pertanyaan tentang Warkah Kad."), target: "_blank", rel: "noopener noreferrer" }, t("Hubungi kami di WhatsApp"))));
+  const plans = kit.tiers.map((plan) => {
+    const included = offered.filter((f) => plan.features === "all" || plan.features.includes(f.key));
+    const featured = plan.id === "full";
+    return h("article", { class: `plan${featured ? " featured" : ""}` },
+      h("div", { class: "plan-top" }, h("h3", {}, plan.label), featured ? h("span", { class: "plan-flag" }, t("Paling lengkap")) : null),
+      h("p", { class: "plan-price" }, h("strong", {}, `RM${plan.priceRM}`), plan.regularPriceRM > plan.priceRM ? h("s", {}, `RM${plan.regularPriceRM}`) : null, h("span", {}, t("sekali bayar"))),
+      h("p", { class: "plan-note" }, plan.note),
+      h("a", { class: `btn ${featured ? "primary" : "light"}`, href: "/#koleksi", onclick: (e) => { e.preventDefault(); rememberTier(plan.id); location.hash = "#koleksi"; } }, t("Pilih {plan}", { plan: plan.label })),
+      h("ul", { class: "ticks" }, ...included.map((f) => h("li", {}, icon("check"), t(f.label)))));
+  });
+
+
+  // ---- the two pickers, shown as the builder shows them: a character-select grid with the chosen pair on a stage ----
+  const pair = { groom: "m01", bride: "f01" };
+  const stage = { groom: h("span", { class: "cs-art" }), bride: h("span", { class: "cs-art" }) };
+  const paintStage = () => { for (const w of ["groom", "bride"]) stage[w].replaceChildren(faceImg(pair[w])); };
+  const csGrid = h("div", { class: "cs-grid", role: "group", "aria-label": t("Contoh wajah pengantin") });
+  const faceCell = (who, id) => h("button", { type: "button", class: "cs-cell", "data-id": id, "aria-pressed": String(pair[who] === id), "aria-label": t("Contoh wajah {id}", { id: id.toUpperCase() }),
+    onclick: () => { pair[who] = id; paintStage(); for (const b of csGrid.children) b.setAttribute("aria-pressed", String(pair[b.dataset.id[0] === "m" ? "groom" : "bride"] === b.dataset.id)); } }, faceImg(id));
+  csGrid.append(...SHOW_FACES.groom.slice(0, 6).map((id) => faceCell("groom", id)), ...SHOW_FACES.bride.slice(0, 6).map((id) => faceCell("bride", id)),
+    ...SHOW_FACES.groom.slice(6).map((id) => faceCell("groom", id)), ...SHOW_FACES.bride.slice(6).map((id) => faceCell("bride", id)));
+  paintStage();
+  const tryFaces = async () => {
+    const { openFacePicker } = await import("../lib/pickers.js");
+    openFacePicker({ value: { ...pair }, onKeep: (v) => { pair.groom = v.groom || "m01"; pair.bride = v.bride || "f01"; paintStage(); for (const b of csGrid.children) b.setAttribute("aria-pressed", String(pair[b.dataset.id[0] === "m" ? "groom" : "bride"] === b.dataset.id)); } });
+  };
+
+  let venue = "masjid";
+  const venueBig = h("img", { class: "vs-big", src: "/builder/venues/masjid.svg", alt: t("Lukisan Masjid") });
+  const venueName = h("strong", {}, "Masjid");
+  const venueRow = h("div", { class: "vs-row", role: "radiogroup", "aria-label": t("Lukisan tempat") });
+  const pickVenue = (id, label) => { venue = id; venueBig.src = `/builder/venues/${id}.svg`; venueBig.alt = t("Lukisan {name}", { name: label }); venueName.textContent = label;
+    for (const b of venueRow.children) b.setAttribute("aria-checked", String(b.dataset.id === venue)); };
+  venueRow.append(...VENUES.map(([id, label]) => h("button", { type: "button", class: "vs-cell", role: "radio", "data-id": id, "aria-checked": String(id === venue), onclick: () => pickVenue(id, label) },
+    h("img", { src: `/builder/venues/${id}.svg`, alt: "", loading: "lazy" }), h("span", {}, label))));
+
+
+  // ---- the verse and the dress-code palette: two smaller cards, each opening the builder's own picker ----
+  const ayatAr = h("p", { class: "mini-ar", lang: "ar", dir: "rtl" }, "وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا لِّتَسْكُنُوا إِلَيْهَا");
+  const ayatRef = h("strong", { class: "mini-ref" }, "Surah Ar-Rum (30:21)");
+  const showAyat = async (id) => {
+    const { AYAT_OPTIONS } = await import("../lib/pickers.js");
+    const a = AYAT_OPTIONS.find((x) => x.id === id) || AYAT_OPTIONS[0];
+    ayatAr.textContent = a.arabic.replace(/…/g, ""); ayatRef.textContent = `Surah ${a.surah} (${a.ref})`;
+  };
+  const ayatChips = h("div", { class: "mini-chips", role: "group", "aria-label": t("Contoh ayat") }, ...AYAT_LIST.slice(0, 5).map((o, i) =>
+    h("button", { type: "button", class: "chip", "aria-pressed": String(i === 0), onclick: (e) => { for (const b of ayatChips.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); void showAyat(o.value); } }, o.label.replace(/ \(.*$/, ""))));
+  const tryAyat = async () => { const { openAyatPicker } = await import("../lib/pickers.js"); openAyatPicker({ onKeep: (id) => void showAyat(id) }); };
+
+  // dress-code colours: up to five, picked one at a time (the builder's own picker)
+  let chosen = ["Sage", "Dusty pink", "Krim"].map((n) => DRESS_COLOURS.find((c) => c.label.toLowerCase() === n.toLowerCase())).filter(Boolean);
+  if (chosen.length < 3) chosen = DRESS_COLOURS.filter((_, i) => i % 11 === 3).slice(0, 3);
+  const palBig = h("div", { class: "mini-dabs" });
+  const palName = h("strong", { class: "mini-ref" });
+  const showColours = (list) => {
+    chosen = list.slice(0, MAX_COLOURS);
+    palBig.replaceChildren(...chosen.map((c) => h("span", {}, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, c.label))));
+    palName.textContent = t("{n} daripada {max} warna dipilih", { n: chosen.length, max: MAX_COLOURS });
+    for (const b of palRow.children) b.setAttribute("aria-pressed", String(chosen.some((c) => c.hex === b.dataset.hex)));
+  };
+  const toggle = (c) => {
+    const on = chosen.some((x) => x.hex === c.hex);
+    if (on) showColours(chosen.filter((x) => x.hex !== c.hex));
+    else if (chosen.length < MAX_COLOURS) showColours([...chosen, c]);
+  };
+  const palRow = h("div", { class: "mini-pals swatches", role: "group", "aria-label": t("Warna pakaian") }, ...COLOUR_FAMILIES.flatMap(([fam]) => DRESS_COLOURS.filter((c) => c.family === fam).slice(0, 2)).map((c) =>
+    h("button", { type: "button", class: "mini-pal one", "data-hex": c.hex, "aria-pressed": "false", "aria-label": c.label, title: c.label, onclick: () => toggle(c) }, h("i", { class: "dab", style: `--dab:${c.hex}` }))));
+  showColours(chosen);
+  const tryPalette = async () => { const { openColourPicker } = await import("../lib/pickers.js"); openColourPicker({ value: chosen, onKeep: (rows) => showColours(rows) }); };
+
+  const extras = h("div", { class: "show-mini" },
+    h("article", { class: "mini-card" },
+      h("div", { class: "show-copy" },
+        h("small", {}, t("Ayat Al-Quran")),
+        h("h3", {}, t("{n} ayat tentang perkahwinan. Pilih yang paling bermakna.", { n: AYAT_LIST.length })),
+        h("p", {}, t("Setiap ayat lengkap dengan teks Arab, rujukan surah dan terjemahan Melayu."))),
+      h("div", { class: "mini-stage" }, ayatAr, ayatRef, ayatChips),
+      h("button", { type: "button", class: "btn light", onclick: tryAyat }, t("Lihat semua ayat"), icon("arrow"))),
+    h("article", { class: "mini-card" },
+      h("div", { class: "show-copy" },
+        h("small", {}, t("Tema warna pakaian")),
+        h("h3", {}, t("Pilih sehingga lima warna, satu demi satu.")),
+        h("p", {}, t("{n} warna dalam tujuh keluarga, dicalit seperti di kad anda. Cuba tekan warna di bawah. Warna rekaan kad kekal seperti asal.", { n: DRESS_COLOURS.length }))),
+      h("div", { class: "mini-stage" }, palBig, palName, palRow),
+      h("button", { type: "button", class: "btn light", onclick: tryPalette }, t("Lihat semua warna"), icon("arrow"))));
+
+  const personal = h("section", { class: "band shell", id: "peribadi" },
+    h("div", { class: "band-head" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Peribadi")), t("Wajah anda, tempat anda.")),
+      h("p", { class: "lede" }, t("Wajah pengantin, lukisan tempat, ayat Al-Quran dan tema warna pakaian. Semuanya pilihan anda, dan rekaan kad kekal seperti asal."))),
+    h("div", { class: "show" },
+      h("article", { class: "show-card faces" },
+        h("div", { class: "show-copy" },
+          h("small", {}, t("Wajah pengantin")),
+          h("h3", {}, t("160 wajah doodle. Pilih yang paling mirip.")),
+          h("p", {}, t("80 wajah lelaki dengan potongan rambut, songkok atau kopiah. 80 wajah perempuan bertudung dalam pelbagai gaya, atau berambut. Pilih seperti memilih watak, kemudian lihat pasangan anda berdiri bersama.")),
+          h("button", { type: "button", class: "btn primary", onclick: tryFaces }, icon("grid"), t("Cuba pilih wajah"))),
+        h("div", { class: "cs", "aria-label": t("Contoh pemilih wajah") },
+          csGrid,
+          h("div", { class: "cs-stage" },
+            h("span", { class: "cs-slot" }, stage.groom, h("i", { class: "cs-plinth" }), h("b", {}, t("Pengantin lelaki"))),
+            h("span", { class: "cs-heart", "aria-hidden": "true" }, "♥"),
+            h("span", { class: "cs-slot" }, stage.bride, h("i", { class: "cs-plinth" }), h("b", {}, t("Pengantin perempuan")))))),
+      h("article", { class: "show-card venues" },
+        h("div", { class: "show-copy" },
+          h("small", {}, t("Lukisan tempat")),
+          h("h3", {}, t("Tetamu kenal tempatnya sebelum tiba.")),
+          h("p", {}, t("Halaman lokasi memaparkan lukisan tempat majlis anda: masjid, dewan, rumah kampung, banglo, taman, hotel, pantai atau khemah. Pilih dengan melihat gambarnya, atau biar kami pilih daripada nama tempat."))),
+        h("div", { class: "vs" },
+          h("div", { class: "vs-stage" }, venueBig, h("i", { class: "cs-plinth wide" }), venueName),
+          venueRow)),
+      extras));
+
+  // ---- what is different: only things the product does today ----
+  const DIFF = [
+    ["play", t("Rekaan bergerak, bukan gambar statik"), t("Setiap rekaan dibuka dengan animasi sendiri, dan ada poster depan dan belakang dengan kod cetakan.")],
+    ["user", t("Wajah, tempat dan ayat pilihan anda"), t("160 wajah doodle pengantin, lapan lukisan tempat, {n} ayat Al-Quran dan sehingga lima warna pakaian.", { n: AYAT_LIST.length })],
+    ["eye", t("Pratonton langsung dalam rekaan pilihan"), t("Setiap nama, tarikh, tempat, atur cara dan warna yang anda taip terus muncul dalam rekaan yang dipilih, termasuk kod QR lokasi. Percuma, bayar hanya apabila sudah yakin.")],
+    ["check", t("Papan RSVP mengikut pihak"), t("Tetamu memilih pihak pengantin lelaki atau perempuan. Kira kehadiran setiap pihak dan muat turun CSV.")],
+    ["gift", t("Senarai hadiah yang boleh dikongsi"), t("Hadiah dari RM500 boleh dikongsi beberapa tetamu, bersama kod QR DuitNow.")],
+    ["link", t("Satu pautan, kekal sama"), t("Ubah butiran bila-bila masa dan terbitkan semula. Tetamu tidak perlu pautan baharu atau aplikasi.")]
+  ];
+  const diff = h("section", { class: "band shell", id: "beza" },
+    h("h2", { class: "two-tone" }, h("span", {}, t("Apa yang berbeza")), t("Dibina untuk majlis Melayu, dengan teliti.")),
+    h("div", { class: "diff" }, ...DIFF.map(([ic, title, body]) => h("article", { class: "diff-item" }, h("span", { class: "diff-ico" }, icon(ic)), h("h3", {}, title), h("p", {}, body)))));
+
+  // ---- the owner's pages: Kad saya, Papan RSVP, the card's own address ----
+  const slugInput = h("input", { type: "text", value: "aiman-alyana", maxlength: 40, spellcheck: "false", autocapitalize: "none", "aria-label": t("Alamat kad anda") });
+  const slugUrl = h("span", { class: "adm-url-slug" }, "aiman-alyana");
+  slugInput.addEventListener("input", () => { const v = slugInput.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 40); if (v !== slugInput.value) slugInput.value = v; slugUrl.textContent = v || "…"; });
+  const stat = (n, label) => h("p", { class: "adm-stat" }, h("strong", {}, n), h("span", {}, label));
+  const guest = (name, n, yes) => h("li", {}, h("span", { class: "adm-av" }, name[0]), h("span", { class: "adm-guest" }, h("b", {}, name), h("small", {}, yes ? t("{n} orang · Hadir", { n }) : t("Tidak dapat hadir"))), h("span", { class: `adm-tag ${yes ? "ok" : ""}` }, yes ? t("Hadir") : t("Tidak")));
+  const admin = h("section", { class: "band shell", id: "urus" },
+    h("div", { class: "band-head" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Halaman pengurusan")), t("Semua jawapan tetamu, di satu tempat.")),
+      h("p", { class: "lede" }, t("Setiap kad ada halaman pengurusan sendiri. Pilih alamat kad anda, lihat siapa yang hadir, baca ucapan, muat turun senarai tetamu dan kemas kini kad bila-bila masa."))),
+    h("div", { class: "adm" },
+      h("div", { class: "adm-win", "aria-hidden": "true" },
+        h("div", { class: "adm-bar" }, h("i"), h("i"), h("i"), h("span", { class: "adm-url" }, `${SHOWN_DOMAIN}/`, slugUrl)),
+        h("div", { class: "adm-body" },
+          h("div", { class: "adm-head" }, h("div", {}, h("small", {}, t("Papan RSVP")), h("strong", {}, "Aiman & Alyana")), h("span", { class: "adm-live" }, t("Diterbitkan"))),
+          h("div", { class: "adm-stats" }, stat("248", t("tetamu hadir")), stat("96", t("jawapan")), stat("41", t("ucapan"))),
+          h("ul", { class: "adm-list" }, guest("Pak Long Hamid", 6, true), guest("Kak Ina & keluarga", 4, true), guest("Farid", 1, false), guest("Cikgu Rosnah", 2, true)),
+          h("div", { class: "adm-acts" }, h("span", {}, icon("download"), t("Muat turun CSV")), h("span", {}, t("Sunting kad")), h("span", {}, t("Kongsi pautan"))))),
+      h("div", { class: "adm-copy" },
+        h("article", { class: "adm-slug" },
+          h("small", {}, t("Alamat kad sendiri")),
+          h("h3", {}, t("Pautan yang mudah diingat.")),
+          h("p", {}, t("Pilih alamat kad anda semasa membina. Cuba taip di bawah:")),
+          h("label", { class: "adm-field" }, h("span", {}, `${SHOWN_DOMAIN}/`), slugInput)),
+        h("ul", { class: "ticks adm-ticks" },
+          h("li", {}, icon("check"), t("Kad saya: semua kad anda, draf dan yang telah diterbitkan")),
+          h("li", {}, icon("check"), t("Papan RSVP: siapa hadir, berapa orang, dan jumlah terkini")),
+          h("li", {}, icon("check"), t("Ucapan tetamu dan senarai hadiah dalam satu halaman")),
+          h("li", {}, icon("check"), t("Muat turun senarai tetamu (CSV) untuk katering dan susunan meja")),
+          h("li", {}, icon("check"), t("Sunting butiran dan terbit semula, pautan kekal sama"))))));
+
+  // ---- printed extras ----
+  const printRows = PRINT_CARDS.map(([n, a6, a5]) => h("tr", {}, h("th", { scope: "row" }, t("{n} keping", { n })), h("td", {}, `RM${a6}`), h("td", {}, `RM${a5}`)));
+  const print = h("section", { class: "band shell", id: "cetak" },
+    h("div", { class: "band-head" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Cetakan")), t("Untuk tetamu yang mahu kad di tangan.")),
+      h("p", { class: "lede" }, t("Rekaan yang sama dengan kad digital anda, siap untuk dicetak. Beli PDF terus dari halaman kad anda, atau tempah kad fizikal di WhatsApp."))),
+    h("div", { class: "print" },
+      h("article", { class: "print-card" },
+        h("small", {}, t("Cetak sendiri")),
+        h("h3", {}, PRINT_PDF.label),
+        h("p", { class: "plan-price" }, h("strong", {}, `RM${PRINT_PDF.priceRM}`), h("span", {}, t("sekali bayar"))),
+        h("ul", { class: "ticks" },
+          h("li", {}, icon("check"), t("Muka depan dan belakang, dengan nama dan butiran anda")),
+          h("li", {}, icon("check"), t("Saiz A6 ({a6}) atau A5 ({a5})", { a6: PRINT_SIZES.A6, a5: PRINT_SIZES.A5 })),
+          h("li", {}, icon("check"), t("Fail sedia cetak untuk kedai cetak pilihan anda")),
+          h("li", {}, icon("check"), t("Bayar dalam talian (FPX, kad, DuitNow, e-dompet), muat turun dari akaun anda"))),
+        h("a", { class: "btn light", href: "/app/cards", onclick: (e) => { e.preventDefault(); go("/app/cards"); } }, t("Beli PDF"))),
+      h("article", { class: "print-card wide" },
+        h("small", {}, t("Kad fizikal")),
+        h("h3", {}, t("Kad Fizikal (A5/A6)")),
+        h("p", { class: "quiet" }, t("Dicetak depan dan belakang. Harga termasuk cetakan untuk kuantiti dipilih.")),
+        h("div", { class: "price-table" },
+          h("table", {},
+            h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Kuantiti")), h("th", { scope: "col" }, "A6"), h("th", { scope: "col" }, "A5"))),
+            h("tbody", {}, ...printRows))),
+        h("a", { class: "btn primary", href: wa("Salam, saya mahu tempah kad fizikal (A5/A6). Kuantiti: "), target: "_blank", rel: "noopener noreferrer" }, t("Tempah kad fizikal"), icon("arrow")))));
+
+  const hero = h("section", { class: "hero" },
+    h("div", { class: "hero-copy" },
+      title,
+      h("p", { class: "hero-lead" }, t("Pilih rekaan, isi butiran majlis, kongsi satu pautan. RSVP dan ucapan tetamu terus masuk ke akaun anda.")),
+      h("div", { class: "hero-cta" },
+        h("a", { class: "btn primary", href: "/#koleksi" }, t("Pilih rekaan")),
+        h("a", { class: "btn light", href: "/#pakej" }, t("Lihat pakej"), icon("arrow"))),
+      h("p", { class: "hero-note" }, t("Percuma untuk bina dan lihat pratonton. Bayar sekali dari RM{p}.", { p: Math.min(...kit.tiers.map((x) => x.priceRM)) }))),
+    h("div", { class: "win-wrap" },
+      h("div", { class: "win" },
+        h("div", { class: "win-bar" }, h("strong", { class: "win-name-top" }, t("Koleksi")), winTabs, winCount),
+        winGrid,
+        h("a", { class: "btn light win-more", href: "/#koleksi" }, t("Lihat semua rekaan"), icon("arrow")))));
+  requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add("in")));
+
+  const statDesigns = h("strong", {}, "116");
+  loadDesigns().then((list) => { statDesigns.textContent = String(list.length); });
+  const stats = h("section", { class: "shell stats", "aria-label": t("Warkah Kad dalam angka") },
+    h("p", {}, statDesigns, h("span", {}, t("rekaan beranimasi"))),
+    h("p", {}, h("strong", {}, "160"), h("span", {}, t("wajah doodle pengantin"))),
+    h("p", {}, h("strong", {}, "8"), h("span", {}, t("lukisan tempat"))),
+    h("p", {}, h("strong", {}, `RM${Math.min(...kit.tiers.map((x) => x.priceRM))}`), h("span", {}, t("sekali bayar, tiada langganan"))));
+
+  return h("div", { class: "home" },
+    hero,
+    stats,
+
+    h("section", { class: "band shell", id: "cara" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Cara ia berfungsi")), t("Tiga langkah, satu pautan.")),
+      h("div", { class: "how" },
+        h("article", { class: "how-card" }, stepArt,
+          h("div", { class: "how-copy" }, h("small", {}, t("Langkah 1")), h("h3", {}, t("Pilih rekaan")), h("p", {}, t("Lihat setiap rekaan bergerak, buka poster penuhnya, kemudian pilih yang paling dekat dengan majlis anda.")))),
+        h("article", { class: "how-card" },
+          h("div", { class: "how-art form", "aria-hidden": "true" },
+            h("span", { class: "mock-field" }, h("small", {}, t("Pengantin")), "Aiman & Alyana"),
+            h("span", { class: "mock-field" }, h("small", {}, t("Tarikh")), t("Sabtu, 14 Jun 2027")),
+            h("span", { class: "mock-field" }, h("small", {}, t("Tempat")), "Dewan Seri Kenanga"),
+            h("span", { class: "mock-saved" }, h("i"), t("Disimpan"))),
+          h("div", { class: "how-copy" }, h("small", {}, t("Langkah 2")), h("h3", {}, t("Isi maklumat")), h("p", {}, t("Nama, masa dan lokasi. Setiap perubahan terus dipaparkan dalam pratonton langsung rekaan anda, dan disimpan sendiri.")))),
+        h("article", { class: "how-card" },
+          h("div", { class: "how-art share", "aria-hidden": "true" },
+            h("span", { class: "mock-share" }, shareArt, h("span", {}, h("b", {}, "kad.warkah.com.my/aiman-alyana"), h("small", {}, t("Jemputan Walimatulurus"))))),
+          h("div", { class: "how-copy" }, h("small", {}, t("Langkah 3")), h("h3", {}, t("Jemput tetamu")), h("p", {}, t("Kongsi pautan di WhatsApp. Jawapan RSVP dan ucapan tetamu terkumpul di Papan RSVP anda.")))))),
+
+    h("section", { class: "band shell", id: "rekaan" },
+      h("div", { class: "band-head" }, h("h2", { class: "two-tone" }, h("span", {}, t("Koleksi")), t("Rekaan sebenar, bukan templat kosong.")), famLead),
+      families,
+      h("a", { class: "btn light", href: "/#koleksi", onclick: openFamily("") }, t("Lihat semua rekaan"), icon("arrow"))),
+
+    personal,
+    diff,
+    admin,
+
+    h("section", { class: "band shell", id: "pakej" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Pakej")), t("Satu bayaran. Tiada langganan.")),
+      h("div", { class: "plans" }, ...plans),
+      h("p", { class: "plans-foot" }, t("Bina draf dan pratonton tanpa bayaran. Apabila sedia, bayar dalam talian dan butang Terbitkan terus dibuka."), " ",
+        h("a", { href: wa("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?"), target: "_blank", rel: "noopener noreferrer" }, t("Tanya di WhatsApp")))),
+
+    print,
+
+    h("section", { class: "band shell faq-band", id: "soalan" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Soalan lazim")), t("Sebelum anda bermula.")),
+      h("div", { class: "faq" }, ...FAQ.map(([q, a]) => h("details", {}, h("summary", {}, q, icon("plus")), h("p", {}, a))))),
+
+    h("section", { class: "band shell final" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Jemputan anda,")), t("siap dalam satu petang.")),
+      h("p", { class: "lede" }, t("Percuma untuk membina dan melihat pratonton.")),
+      h("div", { class: "actions centered" },
+        h("a", { class: "btn primary", href: "/#koleksi" }, t("Pilih rekaan")),
+        navLink(go, "/app/cards", t("Log masuk"), { class: "btn light" }))));
+}
+
+/* ---------- the catalogue: family chips, search by name or code, a count, the grid ---------- */
+
+export function catalogView({ go, detail, inApp = false }) {
+  const state = { q: "", family: "", ...readState() };
+  const input = h("input", { type: "search", id: "catalog-q", value: state.q, placeholder: t("Cari nama atau kod rekaan"), autocomplete: "off", enterkeyhint: "search" });
+  const clear = h("button", { type: "button", class: "search-clear", "aria-label": t("Kosongkan carian"), hidden: !state.q, onclick: () => { input.value = ""; input.dispatchEvent(new Event("input")); input.focus(); } }, icon("close"));
+  const chips = h("div", { class: "chips", role: "group", "aria-label": t("Keluarga reka bentuk") });
+  const count = h("p", { class: "result-count", role: "status", "aria-live": "polite" }, t("Memuatkan rekaan…"));
+  const grid = h("div", { class: "grid" });
+  let designs = [];
+
+  const tier = inApp ? "" : chosenTier();
+  const tierNote = tier ? h("p", { class: "tier-note" }, icon("check"), t("Pakej {tier} dipilih.", { tier: tierLabel(tier) }), " ",
+    h("a", { href: "/#pakej" }, t("Tukar pakej"))) : null;
+
+  const drawChips = () => chips.replaceChildren(...[["", t("Semua rekaan")], ...Object.entries(FAMILIES).map(([k, f]) => [k, f.name])].map(([key, name]) => {
+    const n = key ? designs.filter((d) => d.family === key).length : designs.length;
+    return h("button", { type: "button", class: "chip", "aria-pressed": String(state.family === key), onclick: () => { state.family = key; drawChips(); render(); } }, name, designs.length ? h("small", {}, String(n)) : null);
+  }));
+  function render() {
+    saveState({ ...state, y: window.scrollY });
+    clear.hidden = !input.value;
+    releaseTiles(grid);
+    const results = designs.filter((d) => matches(d, state.q, state.family));
+    count.replaceChildren(results.length ? t("{n} reka bentuk", { n: results.length }) + (state.family ? ` · ${familyName(state.family)}` : "") : t("Tiada rekaan sepadan."));
+    if (!results.length) {
+      grid.replaceChildren(h("div", { class: "empty" }, h("strong", {}, t("Tiada rekaan sepadan dengan carian anda.")), h("p", {}, t("Cuba nama lain, kod seperti O14, atau semua keluarga.")),
+        h("button", { type: "button", class: "btn light slim", onclick: () => { state.q = ""; state.family = ""; input.value = ""; drawChips(); render(); } }, t("Kosongkan carian"))));
+      return;
+    }
+    grid.replaceChildren(...results.map((d, i) => designTile(d, { onOpen: detail, eager: i < 3 })));
+  }
+  input.addEventListener("input", () => { state.q = input.value; render(); });
+  const onScroll = () => { if (!grid.isConnected) return window.removeEventListener("scroll", onScroll); saveState({ ...state, y: window.scrollY }); };
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  loadDesigns().then((list) => {
+    designs = list;
+    drawChips(); render();
+  });
+  drawChips();
+
+  return h("section", { class: "catalog shell", "aria-labelledby": "catalog-title" },
+    h("div", { class: "catalog-head" },
+      h("div", {}, h("h1", { id: "catalog-title", tabindex: "-1" }, t("Koleksi reka bentuk")), tierNote),
+      h("label", { class: "search", for: "catalog-q" }, h("span", { class: "visually-hidden" }, t("Cari nama atau kod rekaan")), icon("search"), input, clear)),
+    chips, count, grid,
+    h("p", { class: "catalog-foot quiet" }, t("Setiap rekaan menunjukkan muka depan dan belakang. Bulatan membuka poster penuh. Nama dan butiran anda menggantikan contoh dalam pratonton peribadi.")),
+    inApp ? null : h("p", { class: "visually-hidden" }, navLink(go, "/", t("Kembali ke laman utama"))));
 }

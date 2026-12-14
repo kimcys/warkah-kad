@@ -5,6 +5,7 @@
 //   PUT  /jobs/:id/out/*      one file of the finished card
 //   POST /jobs/:id/done       { files } the preview is ready (needs index.html)      POST /jobs/:id/fail   { error }
 import { Hono } from "hono";
+import { effectiveFeatures, eventDayStart } from "@warkah/card-kit";
 import { addonsOf, assetsOf, parseDraft, type CardRow } from "../lib/cards";
 import { BUILD_TIMEOUT, MAX_ATTEMPTS, PREVIEW_TTL, deletePrefix, livePrefix, previewPrefix, type JobRow } from "../lib/previews";
 import type { AppEnv } from "../lib/session";
@@ -85,7 +86,7 @@ buildRoutes.post("/claim", async (c) => {
   }
   const assets = await assetsOf(db, card.id);
   return c.json({
-    job: { id: claimed.id, kind: claimed.kind, token: card.preview_token, slug: card.slug, tier: card.tier, addons: addonsOf(card), lang: card.lang, draftVersion: card.draft_version },
+    job: { id: claimed.id, kind: claimed.kind, token: card.preview_token, slug: card.slug, tier: card.tier, addons: addonsOf(card), lang: card.lang, draftVersion: card.draft_version, cardDomain: c.env.CARD_HOST },
     draft: parseDraft(card),
     assets: assets.map((a) => ({ path: a.path, bytes: a.bytes, contentType: a.content_type }))
   });
@@ -119,16 +120,47 @@ buildRoutes.post("/jobs/:id/done", async (c) => {
   const { job, card } = found;
   const now = c.get("now");
   const prefix = outPrefix(job, card);
-  if (!(await c.env.MEDIA.head(prefix + "index.html"))) return c.json({ error: "incomplete" }, 409);
+  const body = (await c.req.json().catch(() => null)) as { files?: unknown; engine?: unknown } | null;
+  if (!Array.isArray(body?.files) || !body.files.includes("index.html") ||
+      body.files.some((path) => typeof path !== "string" || !OUT_PATH.test(path) || path.length > 200)) {
+    return c.json({ error: "incomplete" }, 409);
+  }
+  const missing = new Set<string>(body.files.map((path: string) => prefix + path));
+  let cursor: string | undefined;
+  do {
+    const page = await c.env.MEDIA.list({ prefix, cursor });
+    for (const object of page.objects) missing.delete(object.key);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor && missing.size);
+  if (missing.size) return c.json({ error: "incomplete" }, 409);
   if (job.kind === "publish") {
     const previous = card.live_job;
-    const body = (await c.req.json().catch(() => ({}))) as { engine?: unknown };
     const engine = [body.engine, c.req.header("X-Engine")].find((v) => typeof v === "string" && ENGINE.test(v)) as string | undefined;
     await noteEngine(c.env.DB, engine, now);
-    await c.env.DB.batch([
-      c.env.DB.prepare("UPDATE card_jobs SET state = 'ready', error = NULL, finished_at = ? WHERE id = ?").bind(now, job.id),
-      c.env.DB.prepare("UPDATE cards SET status = 'live', published_at = COALESCE(published_at, ?1), live_job = ?2, live_version = ?3, live_engine = ?5, updated_at = ?1 WHERE id = ?4").bind(now, job.id, job.draft_version, card.id, engine ?? null)
+    const draft = parseDraft(card);
+    const features = effectiveFeatures(draft, card.tier, addonsOf(card));
+    const live = JSON.stringify({
+      features, rsvp: draft.rsvp,
+      rsvpCutoff: eventDayStart(draft.date?.start, draft.date?.timeZone),
+      gifts: features.gifts ? draft.gifts : undefined
+    });
+    const [activated] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE cards SET status = 'live', published_at = COALESCE(published_at, ?1), live_job = ?2, live_version = ?3, live_engine = ?4, live_json = ?5, updated_at = ?1 " +
+        "WHERE id = ?6 AND draft_version = ?3 AND status IN ('paid', 'live') AND EXISTS (SELECT 1 FROM card_jobs WHERE id = ?2 AND state = 'building')"
+      ).bind(now, job.id, job.draft_version, engine ?? null, live, card.id),
+      c.env.DB.prepare(
+        "UPDATE card_jobs SET state = CASE WHEN (SELECT live_job FROM cards WHERE id = ?1) = ?2 THEN 'ready' ELSE 'failed' END, " +
+        "error = CASE WHEN (SELECT live_job FROM cards WHERE id = ?1) = ?2 THEN NULL ELSE 'changed' END, finished_at = ?3 " +
+        "WHERE id = ?2 AND state = 'building'"
+      ).bind(card.id, job.id, now)
     ]);
+    if (!activated.meta.changes) {
+      const existing = await c.env.DB.prepare("SELECT state FROM card_jobs WHERE id = ?").bind(job.id).first<string>("state");
+      if (existing === "ready") return c.json({ ok: true });
+      await deletePrefix(c.env.MEDIA, prefix).catch((e) => console.error("stale publish delete failed", e));
+      return c.json({ error: "changed" }, 409);
+    }
     if (previous && previous !== job.id) await deletePrefix(c.env.MEDIA, livePrefix(card.slug, previous)).catch((e) => console.error("old live delete failed", e));
     return c.json({ ok: true });
   }

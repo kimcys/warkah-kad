@@ -31,7 +31,7 @@ export async function staffView(ctx) {
     let card = c0;
     const draw = () => {
       const isOpen = only || open === card.id;
-      const tierLabel = (tiers.find((x) => x.id === card.tier)?.label || card.tier) + (card.addons?.length ? ` + ${card.addons.map((k) => addons.find((a) => a.key === k)?.label || k).join(", ")}` : "");
+      const tierLabel = (tiers.find((x) => x.id === card.tier)?.label || t("Reka Khas")) + (card.addons?.length ? ` + ${card.addons.map((k) => addons.find((a) => a.key === k)?.label || k).join(", ")}` : "");
       row.replaceChildren(
         h("button", { type: "button", class: "stf-head", "aria-expanded": String(isOpen), onclick: () => { open = open === card.id ? "" : card.id; redraw(); } },
           h("span", { class: "stf-t" }, h("b", {}, card.names || card.slug), h("small", {}, `${card.ownerEmail} · /${card.slug}`)),
@@ -40,7 +40,9 @@ export async function staffView(ctx) {
     };
     function body() {
       const err = h("p", { class: "err", role: "alert" });
-      const select = h("select", { "aria-label": t("Pakej") }, ...tiers.map((x) => h("option", { value: x.id, selected: x.id === card.tier }, x.label)));
+      const select = h("select", { "aria-label": t("Pakej") },
+        card.tier === "custom" ? h("option", { value: "custom", selected: true }, t("Reka Khas")) : null,
+        ...tiers.map((x) => h("option", { value: x.id, selected: x.id === card.tier }, x.label)));
       const save = async (patch, done) => {
         err.textContent = "";
         try { const res = await api.adminSetCard(card.id, patch); card = { ...card, ...res.card }; toast(done, "check"); draw(); }
@@ -53,12 +55,14 @@ export async function staffView(ctx) {
         ...boxes.map((b) => h("label", { class: "stf-check" }, b.box, b.label)));
       const sync = () => { for (const b of boxes) b.box.disabled = select.value !== "basic"; addonRow.hidden = select.value !== "basic"; };
       select.addEventListener("change", sync); sync();
-      const setTier = h("button", { class: "btn light slim", type: "button", onclick: () => save({ tier: select.value, addons: picked() }, t("Pakej disimpan")) }, t("Simpan pakej"));
+      const chosenPlan = () => select.value === "custom" ? {} : { tier: select.value, addons: picked() };
+      const setTier = h("button", { class: "btn light slim", type: "button", disabled: select.value === "custom", onclick: () => save(chosenPlan(), t("Pakej disimpan")) }, t("Simpan pakej"));
+      select.addEventListener("change", () => { setTier.disabled = select.value === "custom"; });
       const markPaid = card.status === "draft"
         ? h("button", { class: "btn primary slim", type: "button", onclick: async () => {
             const tierLabel = tiers.find((x) => x.id === select.value)?.label || select.value;
             if (!(await confirmDialog({ title: t("Tandakan sudah dibayar?"), text: `${card.ownerEmail}\n/${card.slug}\n${t("Pakej")}: ${tierLabel}`, confirmLabel: t("Tandakan") }))) return;
-            save({ tier: select.value, addons: picked(), paid: true }, t("Kad diaktifkan"));
+            save({ ...chosenPlan(), paid: true }, t("Kad diaktifkan"));
           } }, icon("check"), t("Tandakan sudah dibayar"))
         : h("p", { class: "muted" }, card.status === "live" ? t("Kad ini sudah diterbitkan.") : t("Kad ini sudah dibayar. Pelanggan boleh menerbitkannya."));
       return h("div", { class: "stf-body" },
@@ -133,13 +137,65 @@ export async function staffView(ctx) {
           h("div", { class: "cd-pv-acts" }, h("a", { class: "btn light slim", href: x.whatsapp, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("WhatsApp {n}", { n: x.phone })), select, note, save));
       }) : [h("p", { class: "muted" }, t("Belum ada permintaan."))]));
   }
+  // Paid printed orders (CHIP). PDF: staff make the print-ready file and upload it; the customer downloads it from their card's page.
+  // Printed cards: staff print and post them to the address given, then record the tracking number (the customer sees it).
+  const pdfBox = h("section", { class: "stf-reqs" });
+  const printBox = h("section", { class: "stf-reqs" });
+  async function drawPrints() {
+    let list = [];
+    try { list = (await api.adminPayments("?kind=print")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); printBox.replaceChildren(); return; }
+    const open = list.filter((x) => !x.delivered);
+    printBox.replaceChildren(h("h3", {}, t("Tempahan kad fizikal"), " ", h("span", { class: "badge" }, String(open.length))),
+      ...(list.length ? list.slice(0, 30).map((x) => {
+        const d = x.delivery || {};
+        const track = h("input", { type: "text", value: x.tracking || "", placeholder: t("No. penjejakan (pilihan)"), maxlength: 60, "aria-label": t("No. penjejakan") });
+        const err = h("span", { class: "err", role: "alert" });
+        const posted = async () => {
+          err.textContent = "";
+          try { await api.adminMarkPosted(x.id, track.value.trim()); toast(t("Ditanda sudah dipos"), "check"); drawPrints(); }
+          catch (e) { if (isSignedOut(e)) return signIn(); err.textContent = t("Tidak dapat menyimpan. Cuba lagi."); }
+        };
+        return h("div", { class: "stf-req" },
+          h("p", {}, h("b", {}, x.names || x.slug), ` · ${x.quantity} × ${x.size} · RM${x.amountRM}${x.provider === "fake" ? " · " + t("ujian") : ""}`),
+          h("p", {}, `${d.name || ""} · ${d.phone || ""}`),
+          h("p", { class: "muted" }, [d.address, `${d.postcode || ""} ${d.city || ""}`.trim(), d.state].filter(Boolean).join(", ")),
+          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}`),
+          h("div", { class: "cd-pv-acts" },
+            x.delivered ? h("span", { class: "badge live" }, t("Sudah dipos")) : null,
+            track, h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: posted }, x.delivered ? t("Kemas kini") : t("Tanda sudah dipos")), err));
+      }) : [h("p", { class: "muted" }, t("Belum ada tempahan kad fizikal."))]));
+  }
+  async function drawPdfs() {
+    let list = [];
+    try { list = (await api.adminPayments("?kind=pdf")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); pdfBox.replaceChildren(); return; }
+    const open = list.filter((x) => !x.delivered);
+    pdfBox.replaceChildren(h("h3", {}, t("Tempahan PDF"), " ", h("span", { class: "badge" }, String(open.length))),
+      ...(list.length ? list.slice(0, 30).map((x) => {
+        const file = h("input", { type: "file", accept: "application/pdf", hidden: true });
+        const err = h("span", { class: "err", role: "alert" });
+        file.addEventListener("change", async () => {
+          const f = file.files?.[0]; if (!f) return;
+          err.textContent = "";
+          try { await api.adminUploadPdf(x.id, f); toast(t("PDF dihantar kepada pelanggan"), "check"); drawPdfs(); }
+          catch (e) { err.textContent = e?.body?.error === "not_pdf" ? t("Fail ini bukan PDF.") : e?.body?.error === "too_large" ? t("Fail terlalu besar (had 30 MB).") : t("Tidak dapat memuat naik. Cuba lagi."); }
+        });
+        return h("div", { class: "stf-req" },
+          h("p", {}, h("b", {}, x.names || x.slug), ` · PDF ${x.size} · RM${x.amountRM} · /${x.slug}`),
+          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.provider === "fake" ? " · " + t("ujian") : ""}`),
+          h("div", { class: "cd-pv-acts" },
+            x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null,
+            h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.delivered ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
+      }) : [h("p", { class: "muted" }, t("Belum ada tempahan PDF."))]));
+  }
   show(wide(page(header(t("Aktifkan kad"), back),
     h("div", { class: "stf" },
-      liveBox, reqBox,
-      h("p", { class: "stf-lead" }, t("Cari pelanggan yang menghubungi anda di WhatsApp, kemudian tandakan kadnya sudah dibayar selepas anda menerima bayaran.")),
+      liveBox, printBox, pdfBox, reqBox,
+      h("p", { class: "stf-lead" }, t("Kad yang dibayar melalui CHIP aktif dengan sendirinya. Untuk bayaran di luar talian, cari pelanggan di sini dan tandakan kadnya sudah dibayar.")),
       h("div", { class: "stf-search" }, icon("search"), query, clear), count, results))));
   search();
   drawLive();
   drawRequests();
+  drawPdfs();
+  drawPrints();
   requestAnimationFrame(() => query.focus());
 }

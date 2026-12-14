@@ -1,38 +1,69 @@
+import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
 import { getApi } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
-import { brandLock } from "../lib/brand.js";
+import { siteHeader, navLink } from "../lib/chrome.js";
+import { artImage, designFor, designLine, loadDesigns, toneOf } from "../lib/catalog.js";
 import { signInView } from "./signin.js";
 import { staffView } from "./staff.js";
 
-// The customer's side, at /app: sign in with an emailed code, then the builder (/app/cards ...).
-// Every page carries Warkah Kad's own bar (the wordmark and the way out), then its own title row.
+// The owner's side, at /app: sign in with an emailed code, then Kad saya (/app/cards ...).
+// Every page carries Warkah Kad's own header (brand, Koleksi, Kad saya, the way out), then its own title row.
 export function account({ go, path = [] }) {
   const api = getApi();
   const view = h("div", { class: "acct" });
   let currentUser = null;
   const show = (...nodes) => { view.replaceChildren(...nodes); window.scrollTo(0, 0); };
-  const signOut = h("button", { class: "linkbtn", onclick: async () => { await api.signOut(); signIn(); } }, t("Log keluar"));
-  const page = (...nodes) => h("main", { class: "page" },
-    h("div", { class: "brandbar" }, h("a", { href: "/", "aria-label": "Warkah Kad" }, brandLock()), h("span", { class: "brandright" }, currentUser?.role === "admin" ? h("button", { class: "linkbtn", onclick: () => go("/app/admin") }, "Admin") : null, currentUser ? signOut : null)),
-    ...nodes);
-  // On a laptop the pages use the whole window: "wide" pages fill it, the rest (forms) stay a readable width.
+  const signOut = h("button", { type: "button", class: "btn quiet slim", onclick: async () => { await api.signOut(); signIn(); } }, t("Log keluar"));
+  const bar = () => siteHeader({ go, home: currentUser ? "/app/cards" : "/",
+    links: currentUser ? [["/app/cards", t("Kad saya"), location.pathname.startsWith("/app/cards")], ["/app/koleksi", t("Koleksi"), location.pathname.startsWith("/app/koleksi")]] : [["/#koleksi", t("Koleksi")], ["/#pakej", t("Pakej")]],
+    actions: [currentUser?.role === "admin" ? navLink(go, "/app/admin", "Admin", { class: "btn quiet slim" }) : null, currentUser ? signOut : null].filter(Boolean) });
+  const page = (...nodes) => h("div", { class: "page" }, bar(), h("main", { class: "ws", id: "main" }, ...nodes));
+  // Kept for the screens that ask for it: every owner page now uses the workspace width (1120 px), forms stay a reading column inside it.
   const wide = (el) => (el.classList.add("wide"), el);
-  const header = (title, back, right) => h("header", { class: "bar" },
-    back ? h("button", { class: "iconbtn", "aria-label": t("Kembali"), onclick: back }, icon("back")) : null,
-    h("h1", {}, title), right || null);
-  const waiting = (title) => page(header(title), h("p", { class: "muted center pad2" }, t("Memuatkan…")));
+  /** The title row: an optional way back, an overline, the page title and actions on the right. */
+  const header = (title, back, right, overline = "") => h("div", { class: "title-row" },
+    h("div", { class: "title-copy" },
+      back ? h("button", { type: "button", class: "back", onclick: back }, icon("back"), typeof back.label === "string" ? back.label : t("Kembali")) : null,
+      overline ? h("p", { class: "overline" }, overline) : null,
+      h("h1", { tabindex: "-1" }, title)),
+    right ? h("div", { class: "actions" }, right) : null);
+  const waiting = (title) => page(header(title), h("div", { class: "loading", role: "status" }, h("span", { class: "spinner", "aria-hidden": "true" }), t("Memuatkan…")));
+
+  /** What the visitor chose before signing in, shown beside the form: the design and the package. */
+  function chosenAside() {
+    const q = new URLSearchParams(location.search);
+    const theme = q.get("theme");
+    if (path[0] !== "cards" || path[1] !== "new" || !theme) return null;
+    const tier = kit.tiers.find((x) => x.id === q.get("tier"));
+    const box = h("div", { class: "auth-choice" });
+    loadDesigns().then((list) => {
+      const d = designFor(list, theme);
+      if (!d) return;
+      box.replaceChildren(
+        h("div", { class: "auth-art", style: `--tone:${toneOf(d)}` }, artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false })),
+        h("p", { class: "overline" }, t("Pilihan anda")),
+        h("h2", {}, d.name), h("p", { class: "quiet" }, [designLine(d), tier ? t("Pakej {tier}", { tier: tier.label }) : ""].filter(Boolean).join(" · ")),
+        h("p", { class: "quiet" }, t("Pilihan ini disimpan semasa anda log masuk. Draf hanya dicipta selepas anda mengesahkannya.")));
+    });
+    return box;
+  }
 
   function signIn() {
     currentUser = null;
-    show(signInView({ eyebrow: t("Warkah Kad"), title: t("Bina kad kahwin digital anda"), emailCode: api.emailCode, onDone: start }));
+    const creating = path[0] === "cards" && path[1] === "new";
+    show(page(signInView({
+      eyebrow: creating ? t("Langkah seterusnya") : t("Kad saya"),
+      title: creating ? t("Log masuk untuk mula membina") : t("Log masuk ke Kad saya"),
+      emailCode: api.emailCode, onDone: start, aside: chosenAside()
+    })));
   }
 
   async function start() {
     show(waiting(t("Kad saya")));
     try { currentUser = await api.whenAuth(); } catch (e) {
       console.error(e);
-      show(page(header(t("Kad saya")), h("p", { class: "err center pad2" }, t("Tidak dapat menyemak log masuk. Cuba lagi.")), h("div", { class: "page-pad" }, h("button", { class: "btn light", onclick: start }, t("Cuba lagi")))));
+      show(page(header(t("Kad saya")), h("div", { class: "notice error", role: "alert" }, icon("alert"), h("span", { class: "msg" }, h("strong", {}, t("Tidak dapat menyemak log masuk.")), h("span", {}, t("Semak sambungan anda dan cuba lagi.")))), h("button", { class: "btn light", onclick: start }, t("Cuba lagi"))));
       return;
     }
     if (!currentUser) return signIn();
@@ -40,11 +71,16 @@ export function account({ go, path = [] }) {
   }
 
   function route() {
-    const ctx = { api, go, show, page, header, waiting, signIn, view, wide };
+    const ctx = { api, go, show, page, header, waiting, signIn, view, wide, user: currentUser };
     const [section, ...rest] = path;
     if (section === "admin") return staffView(ctx);
     if (section === "requests") return import("./custom.js").then((m) => m.requestsView(ctx, new URLSearchParams(location.search).get("card") || ""));
     if (section === "cards") return import("./cards.js").then((m) => m.cardsView(ctx, rest));
+    if (section === "koleksi") return import("./landing.js").then(({ catalogView, openDesign }) => {   // the catalogue, inside the signed-in pages
+      document.title = t("Koleksi reka bentuk") + " · Warkah Kad";
+      const useDesign = (d, product = "digital") => go(`/app/cards/new?${new URLSearchParams({ theme: d.theme, product })}`);
+      show(page(catalogView({ go, inApp: true, detail: (d) => openDesign(d, { onUse: useDesign }) })));
+    });
     go("/app/cards");   // /app on its own is the list of cards
   }
 

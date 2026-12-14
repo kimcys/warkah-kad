@@ -1,3 +1,4 @@
+import catalogue from "@warkah/card-kit/catalogue.json";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { cleanup } from "../src/lib/cleanup";
@@ -43,9 +44,9 @@ describe("the catalogue", () => {
     expect(res.headers.get("cache-control")).toContain("max-age=3600");
     const body = await h.json(res);
     expect(body.kitVersion).toMatch(/^[0-9a-f]{12}$/);
-    expect(body.themes).toHaveLength(4);
-    expect(body.steps).toHaveLength(6);
-    expect(body.cardDomain).toBe("kad.aimanhakimcy.com");
+    expect(body.themes).toEqual(catalogue.themes);
+    expect(body.steps).toEqual(catalogue.steps);
+    expect(body.cardDomain).toBe(env.CARD_HOST || catalogue.cardDomain);
   });
 });
 
@@ -64,23 +65,22 @@ describe("cards: creating and reading", () => {
     const { card, draft, status, allowed, assets } = await newCard(h, cookie);
     expect(card).toMatchObject({ status: "draft", tier: "basic", lang: "ms", version: 1, ready: false, theme: null });
     expect(card.slug).toMatch(/^kad-[a-z0-9]{6}$/);
-    expect(draft).toEqual({ lang: "ms" });
+    expect(draft).toMatchObject({ lang: "ms", features: { countdown: true, programme: true, rsvp: true, wishes: true, music: false, doa: false, ayat: false } });
     expect(status.ready).toBe(false);
     expect(status.missing.length).toBeGreaterThan(10);
     expect(status.missing[0].step).toBe("pasangan");
     expect(allowed.features.gifts).toBe(false);
-    expect(allowed.features.mempelai).toBe(true);
+    expect(allowed.features.mempelai).toBe(false);
     expect(assets).toEqual([]);
   });
 
-  it("takes a language and a theme at the start, and refuses nonsense", async () => {
+  it("takes a language, theme and active plan at the start without marking it paid", async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
-    const { card, draft } = await newCard(h, cookie, { lang: "en", theme: "lover" });
-    expect(card.lang).toBe("en");
-    expect(card.theme).toBe("lover");
-    expect(draft).toEqual({ lang: "en", theme: "lover" });
-    for (const bad of [{ theme: "disco" }, { lang: "fr" }, { tier: "full" }, { status: "live" }]) {
+    const { card, draft } = await newCard(h, cookie, { lang: "en", theme: "lover", tier: "full" });
+    expect(card).toMatchObject({ status: "draft", tier: "full", lang: "en", theme: "lover" });
+    expect(draft).toMatchObject({ lang: "en", theme: "lover", features: { gallery: false, portraits: false, rsvp: true } });
+    for (const bad of [{ theme: "disco" }, { lang: "fr" }, { tier: "custom" }, { tier: "gold" }, { status: "live" }]) {
       expect((await h.call("POST", "/api/cards", bad, cookie)).status).toBe(400);
     }
   });
@@ -265,11 +265,11 @@ describe("cards: the package (tier)", () => {
     const h = harness();
     const { cookie } = await signedIn(h);
     const { card } = await newCard(h, cookie);
-    const res = await patch(h, cookie, card.id, 1, { features: { gifts: true, ayat: true, rsvp: true } });
+    const res = await patch(h, cookie, card.id, 1, { features: { gifts: true, ayat: true, doa: true, rsvp: true } });
     expect(res.status).toBe(403);
     const body = await h.json(res);
     expect(body.error).toBe("not_in_tier");
-    expect(body.features.sort()).toEqual(["ayat", "gifts"]);
+    expect(body.features.sort()).toEqual(["ayat", "gifts"]);   // ayat is Premium only
     expect((await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie))).card.version).toBe(1);
   });
 
@@ -277,7 +277,7 @@ describe("cards: the package (tier)", () => {
     const h = harness();
     const customer = await signedIn(h), staff = await admin(h);
     const { card } = await newCard(h, customer.cookie);
-    await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "custom" }, staff.cookie);
+    expect((await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "custom" }, staff.cookie)).status).toBe(400);
     await patch(h, customer.cookie, card.id, 1, { features: { kenang: true } });
     const got = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, customer.cookie));
     expect(got.status.locked.some((l: { feature: string }) => l.feature === "kenang")).toBe(false);
@@ -296,9 +296,9 @@ describe("cards: the package (tier)", () => {
 
     const set = await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { addons: ["gifts"] }, staff.cookie));
     expect(set.card).toMatchObject({ tier: "basic", addons: ["gifts"] });
-    expect((await patch(h, customer.cookie, card.id, 1, gifts)).status).toBe(200);            // now it is theirs
-    expect((await patch(h, customer.cookie, card.id, 2, { features: { duitnow: true } })).status).toBe(403);   // DuitNow was not bought
-    expect((await patch(h, customer.cookie, card.id, 2, { features: { ayat: true } })).status).toBe(403);      // and an add-on never opens a Penuh feature
+    expect((await patch(h, customer.cookie, card.id, set.card.version, gifts)).status).toBe(200);
+    expect((await patch(h, customer.cookie, card.id, set.card.version + 1, { features: { duitnow: true } })).status).toBe(403);   // DuitNow was not bought
+    expect((await patch(h, customer.cookie, card.id, set.card.version + 1, { features: { gallery: true } })).status).toBe(403);
 
     // a tier-only change keeps the add-ons; sending the list replaces it; an unknown add-on is refused
     const tierOnly = await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "basic", paid: true }, staff.cookie));
@@ -318,8 +318,9 @@ describe("cards: the package (tier)", () => {
     const { card } = await newCard(h, customer.cookie);
     const set = await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "full" }, staff.cookie);
     expect(set.status).toBe(200);
-    expect((await h.json(set)).card.tier).toBe("full");
-    const res = await patch(h, customer.cookie, card.id, 1, { features: { gifts: true, ayat: true } });
+    const { card: upgraded } = await h.json(set);
+    expect(upgraded).toMatchObject({ tier: "full", version: card.version + 1 });
+    const res = await patch(h, customer.cookie, card.id, upgraded.version, { features: { gifts: true, ayat: true } });
     expect(res.status).toBe(200);
     expect((await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, customer.cookie))).allowed.features.gifts).toBe(true);
   });
@@ -334,6 +335,22 @@ describe("cards: the package (tier)", () => {
     expect((await h.call("GET", "/api/admin/cards", undefined, customer.cookie)).status).toBe(403);
   });
 
+  it("keeps the core enabled and preserves a Premium choice after a downgrade", async () => {
+    const h = harness();
+    const customer = await signedIn(h), staff = await admin(h);
+    const { card } = await newCard(h, customer.cookie, { tier: "full" });
+    const saved = await h.json(await patch(h, customer.cookie, card.id, card.version, {
+      features: { rsvp: false, wishes: false, countdown: false, programme: false, gallery: true }
+    }));
+    expect(saved.status.features).toMatchObject({ rsvp: true, wishes: true, countdown: true, programme: true, gallery: true });
+    const downgrade = await h.json(await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "basic" }, staff.cookie));
+    const edit = await patch(h, customer.cookie, card.id, downgrade.card.version, { couple: { hashtag: "#example" } });
+    expect(edit.status).toBe(200);
+    const latest = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, customer.cookie));
+    expect(latest.draft.features.gallery).toBe(true);
+    expect(latest.allowed.features.gallery).toBe(false);
+  });
+
   it("lets an admin find a card by the owner's email or the address", async () => {
     const h = harness();
     const customer = await signedIn(h, "findme"), staff = await admin(h);
@@ -343,7 +360,7 @@ describe("cards: the package (tier)", () => {
     expect(byEmail.cards[0].ownerEmail).toBe(customer.email);
     const bySlug = await h.json(await h.call("GET", `/api/admin/cards?q=${card.slug}`, undefined, staff.cookie));
     expect(bySlug.cards.map((c: any) => c.id)).toContain(card.id);
-    expect(byEmail.tiers.map((t: any) => t.id)).toEqual(["basic", "full", "custom"]);
+    expect(byEmail.tiers.map((t: any) => t.id)).toEqual(["basic", "full"]);
   });
 });
 
@@ -533,8 +550,7 @@ describe("cards: from empty to ready", () => {
   it("is ready once the required details, the cover, the portraits and a gallery photo are in", async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
-    const { card } = await newCard(h, cookie, { theme: "lover" });
-    await h.call("PATCH", `/api/admin/cards/${card.id}`, { tier: "full" }, (await admin(h)).cookie);   // portraits and the gallery are in Penuh, not Asas
+    const { card } = await newCard(h, cookie, { theme: "lover", tier: "full" });
     const empty = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie));
     expect(empty.status.ready).toBe(false);
 
@@ -544,7 +560,7 @@ describe("cards: from empty to ready", () => {
       date: { start: "2027-05-15T11:00:00+08:00", end: "2027-05-15T16:00:00+08:00" },
       venue: { name: "Dewan Anggerik", area: "Kuantan, Pahang", address: "Jalan Contoh, 25000 Kuantan", maps: "https://maps.app.goo.gl/abc123", waze: "https://waze.com/ul?q=anggerik" },
       aturcara: [{ icon: "jam", label: "Ketibaan Tetamu", time: "11:00 AM" }],
-      features: { music: false, dressCode: false }
+      features: { music: false, dressCode: false, portraits: true, gallery: true }
     });
     const mid = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie));
     expect(mid.status.problems).toEqual([]);

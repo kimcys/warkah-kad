@@ -4,25 +4,44 @@
 //   createAutosaver          collects edits, saves them after a pause, copes with a slow network and with another tab saving first
 //   cardErrorMessage         what to tell the customer when the server says no
 // What a valid card is lives in @warkah/card-kit (built from warkah-engine); this file only turns it into a form.
-import { BUILDER_STEPS, LINES_AS_HTML, LINES_AS_LIST, addHours, cleanLines, fromIso, getPath, htmlToLines, linesToHtml, mergePatch, setPath, toIso } from "@warkah/card-kit";
+import { BUILDER_STEPS, LINES_AS_HTML, LINES_AS_LIST, addHours, cleanLines, fromIso, getPath, htmlToLines, linesToHtml, mergePatch, setPath, splitFullName, time12, toIso } from "@warkah/card-kit";
 import { t } from "./i18n.js";
 
 export const END_AFTER_HOURS = 5;
+// A parents line with only the mother's name is marked so it comes back in the mother's box (an HTML comment: invisible on the card).
+// A single parent's name goes back to its own box: a Malay mother's name carries "binti" (or "bt"), a father's "bin".
+const isMotherName = (name) => /\b(binti|bt\.?|bte)\s/i.test(name) || /^(hjh|puan|pn|datin|cik)\b/i.test(name);
 
 /** The icons an event in the programme can have, in the order the form lists them (values are the card's own names). */
-export const PROGRAMME_ICONS = ["jam", "pengantin", "makan", "akad", "doa", "bersurai"];
-const ICON_LABELS = { jam: "Jam", pengantin: "Pengantin", makan: "Makan", akad: "Akad", doa: "Doa", bersurai: "Bersurai" };
+export const PROGRAMME_ICONS = ["tetamu", "pengantin", "akad", "makan", "doa", "bersurai", "jam"];
+const ICON_LABELS = { jam: "Jam", tetamu: "Tetamu", pengantin: "Pengantin", makan: "Makan", akad: "Akad", doa: "Doa", bersurai: "Bersurai" };
+
+/** Who a contact is to the couple: the list the form offers (a value typed before the list existed is kept). */
+export const RELATIONS = ["Bapa", "Ibu", "Abang", "Kakak", "Adik", "Pak Cik", "Mak Cik", "Datuk", "Nenek", "Sepupu", "Saudara", "Sahabat", "Wakil keluarga", "Pengantin lelaki", "Pengantin perempuan"];
+
+/** A programme time as the card prints it ("11:00 AM") <-> what a time picker holds ("11:00"). Older free text keeps its first time. */
+export function timeToInput(text) {
+  const m = /(\d{1,2})[:.](\d{2})\s*(am|pm|pagi|tengah\s*hari|petang|malam)?/i.exec(String(text ?? ""));
+  if (!m) return "";
+  let hh = Number(m[1]) % 24;
+  const mark = (m[3] || "").toLowerCase();
+  if (/pm|petang|malam/.test(mark) && hh < 12) hh += 12;
+  if (/tengah/.test(mark) && hh < 11) hh += 12;
+  if (/am|pagi/.test(mark) && hh === 12) hh = 0;
+  return `${String(hh).padStart(2, "0")}:${m[2]}`;
+}
+export const timeFromInput = (value) => { const m = /^(\d{2}):(\d{2})/.exec(value || ""); return m ? time12(Number(m[1]), Number(m[2])) : ""; };
 
 /** The rows of a list field: which columns, the most rows, and what a blank row looks like. Built when asked, so the words follow the language. */
 export function listShape(path) {
   if (path === "aturcara") {
     return {
       max: 12, addLabel: t("Tambah acara"), rowLabel: t("Acara"),
-      blank: { icon: "jam", label: "", time: "" },
+      blank: { icon: "tetamu", label: "", time: "" },
       columns: [
         { key: "icon", kind: "select", label: t("Ikon"), options: PROGRAMME_ICONS.map((value) => ({ value, label: t(ICON_LABELS[value]) })) },
-        { key: "label", kind: "text", label: t("Acara"), max: 60, placeholder: t("Ketibaan Tetamu") },
-        { key: "time", kind: "text", label: t("Masa"), max: 40, placeholder: "11:00 AM" }
+        { key: "label", kind: "text", label: t("Acara"), max: 60, placeholder: t("Ketibaan tetamu") },
+        { key: "time", kind: "time", label: t("Masa"), toInput: timeToInput, fromInput: timeFromInput }
       ]
     };
   }
@@ -31,8 +50,8 @@ export function listShape(path) {
       max: 6, addLabel: t("Tambah nama"), rowLabel: t("Untuk dihubungi"),
       blank: { name: "", role: "", phone: "" },
       columns: [
-        { key: "name", kind: "text", label: t("Nama"), max: 60, placeholder: "Hjh. Rohani" },
-        { key: "role", kind: "text", label: t("Hubungan"), max: 30, placeholder: t("Ibu") },
+        { key: "name", kind: "text", label: t("Nama"), max: 60, placeholder: "Hjh. Fuziyah" },
+        { key: "role", kind: "select", label: t("Hubungan"), placeholder: t("Pilih hubungan"), options: RELATIONS.map((r) => ({ value: r, label: t(r) })) },
         { key: "phone", kind: "tel", label: t("Telefon"), max: 20, placeholder: "012-345 6789" }
       ]
     };
@@ -56,7 +75,21 @@ const isBlankRow = (row) => Object.entries(row).every(([key, v]) => key === "ico
 /** What a control shows for a field, taken from the draft. */
 export function readValue(draft, field) {
   const stored = getPath(draft, field.path);
+  // one box for the whole name: the card keeps it as name ("Muhammad Hafiz") + full ("bin Hj. Rahman")
+  const fullName = /^couple\.(groom|bride)\.full$/.exec(field.path);
+  if (fullName) { const p = draft?.couple?.[fullName[1]] || {}; return [p.name, p.full].filter(Boolean).join(" "); }
   switch (field.kind) {
+    case "parents": {   // "Father<br>&amp; Mother" (or the hosts' [father, mother]) -> { father, mother }
+      if (Array.isArray(stored)) {
+        const names = stored.filter((n) => typeof n === "string" && n.trim());
+        if (names.length === 1 && isMotherName(names[0])) return { father: "", mother: names[0] };
+        return { father: names[0] || "", mother: names[1] || "" };
+      }
+      const lines = htmlToLines(stored ?? "").map((l) => l.replace(/^&\s*/, ""));
+      if (lines.length === 1 && isMotherName(lines[0])) return { father: "", mother: lines[0] };
+      return { father: lines[0] || "", mother: lines[1] || "" };
+    }
+    case "dressColors": return Array.isArray(stored) ? stored.map((c) => ({ ...c })) : [];
     case "lines":
       if (LINES_AS_HTML.includes(field.path)) return htmlToLines(stored ?? "").join("\n");
       if (LINES_AS_LIST.includes(field.path)) return (Array.isArray(stored) ? stored : []).join("\n");
@@ -75,7 +108,25 @@ const nested = (path, value) => setPath({}, path, value);
  * An emptied field becomes null, which removes it from the draft, so it counts as "missing" again.
  */
 export function writeValue(draft, field, value) {
+  const fullName = /^couple\.(groom|bride)\.full$/.exec(field.path);
+  if (fullName) {
+    const { name, full } = splitFullName(value);
+    return { couple: { [fullName[1]]: { name: name || null, full: name ? full : null } } };
+  }
   switch (field.kind) {
+    case "parents": {
+      const father = String(value?.father ?? "").trim(), mother = String(value?.mother ?? "").trim();
+      if (field.path === "host.parents") {
+        const names = [father, mother].filter(Boolean);
+        const patch = { host: { parents: names.length ? names : null } };
+        // parents an older form kept per person give way to the hosts (the card then shows them with the person named first)
+        for (const who of ["groom", "bride"]) if (draft?.couple?.[who]?.parentsHtml) setPath(patch, `couple.${who}.parentsHtml`, null);
+        return patch;
+      }
+      const lines = [father, mother && father ? `& ${mother}` : mother].filter(Boolean);
+      return nested(field.path, lines.length ? linesToHtml(lines) : null);
+    }
+    case "dressColors": return nested(field.path, Array.isArray(value) && value.length ? value.slice(0, 5) : null);
     case "lines": {
       const lines = cleanLines(value);
       if (LINES_AS_HTML.includes(field.path)) return nested(field.path, lines.length ? linesToHtml(lines) : null);
@@ -120,6 +171,8 @@ export function stepForPath(path) {
     }
   }
   if (best) return best.id;
+  if (/^couple\.|^host\b/.test(path)) return "pasangan";   // worked out from what is typed there (the name from the full name, the host from the parents)
+  if (/^(venue|date|aturcara|contacts|rsvp)\b/.test(path)) return "majlis";
   if (/^(portrait|gallery|cover)\b|^meta\./.test(path)) return "gambar";
   if (/^(gifts|duitnow|dressCode|ayat|features)\b/.test(path)) return "tambahan";
   if (/^music\b/.test(path)) return "gaya";
@@ -345,8 +398,9 @@ export const versionedUrl = (url, asset) => (asset?.createdAt ? `${url}?v=${asse
  */
 export function featureRows(features, effective, tier, addons = [], addonKeys = []) {
   const allowedKeys = tier?.features === "all" ? null : new Set([...(tier?.features ?? []), ...addons]);
+  const required = new Set(tier?.requiredFeatures ?? []);
   const rows = features.map((f) => ({
-    key: f.key, group: f.group, label: f.label, description: f.description,
+    required: required.has(f.key), key: f.key, group: f.group, label: f.label, description: f.description,
     on: effective?.[f.key] === true,
     locked: allowedKeys !== null && !allowedKeys.has(f.key),
     addon: addonKeys.includes(f.key)          // a locked row that can be bought on its own

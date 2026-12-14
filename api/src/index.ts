@@ -12,6 +12,7 @@ import { cardRoutes, catalogueRoute } from "./routes/cards";
 import { guestRoutes } from "./routes/guest";
 import { previewSite } from "./routes/preview-site";
 import { adminRequestRoutes, requestRoutes } from "./routes/requests";
+import { adminPaymentRoutes, cardPaymentRoutes, paymentRoutes } from "./routes/payments";
 
 export interface Deps {
   /** Injected in tests; production resolves it from the environment (fails closed without credentials). */
@@ -44,9 +45,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.route("/api/auth", authRoutes(deps.email));
   app.route("/api/admin", adminRoutes);
   app.route("/api/admin", adminRequestRoutes);
-  app.route("/api/requests", requestRoutes(deps.email));
+  app.route("/api/requests", requestRoutes());
   app.route("/api/cards", cardRoutes);
   app.route("/api/cards", cardGuestRoutes);
+  app.route("/api/cards", cardPaymentRoutes);
+  app.route("/api/payments", paymentRoutes);
+  app.route("/api/admin", adminPaymentRoutes);
   app.route("/api/catalogue", catalogueRoute);
   app.route("/api/build", buildRoutes);
   app.route("/api/g", guestRoutes);

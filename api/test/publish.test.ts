@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { harness } from "./helpers";
-import { build, buildEnv, bytes, finishJob, html, readyCard, serveAs, state, type H } from "./build-helpers";
+import { build, buildEnv, bytes, finishJob, html, readyCard, serveAs, state, webp, type H } from "./build-helpers";
 
 const CARD_HOST = "cards.test";
 const hostEnv = { ...buildEnv, CARD_HOST };
@@ -152,7 +152,7 @@ describe("publish: the build and what is served", () => {
     expect((await env.DB.prepare("SELECT status FROM cards WHERE id = ?").bind(card.id).first<{ status: string }>())?.status).toBe("paid");
   });
 
-  it("editing a live card shows 'changed'; publishing again replaces the files and keeps the address", async () => {
+  it("keeps the current card at the same address while a republish builds, fails, and is retried", async () => {
     const h = harness();
     await clearQueue();
     const a = await admin(h);
@@ -173,11 +173,67 @@ describe("publish: the build and what is served", () => {
     await finishJob(h, pv.id);
     expect((await h.call("POST", `/api/cards/${card.id}/publish`, {}, card.cookie)).status).toBe(202);
     const second = (await h.json(await build(h, "POST", "/claim"))).job;
-    expect(second.slug).toBe(first.slug);
-    await finishJob(h, second.id, { "index.html": bytes("<p>two") });
+    expect(second).toMatchObject({ slug: first.slug, cardDomain: env.CARD_HOST });
+    expect((await build(h, "PUT", `/jobs/${second.id}/out/index.html`, bytes("<p>incomplete"))).status).toBe(200);
+    const incomplete = await build(h, "POST", `/jobs/${second.id}/done`, { files: ["index.html", "event/cover.jpg"] });
+    expect(incomplete.status).toBe(409);
+    const beforeFailure = await asHost(h, `/${first.slug}/`);
+    expect(beforeFailure.status).toBe(200);
+    expect(await beforeFailure.text()).toContain("one");
+    expect((await build(h, "POST", `/jobs/${second.id}/fail`, { error: "build failed" })).status).toBe(200);
+    const afterFailure = await asHost(h, `/${first.slug}/`);
+    expect(afterFailure.status).toBe(200);
+    expect(await afterFailure.text()).toContain("one");
+
+    expect((await h.call("POST", `/api/cards/${card.id}/publish`, {}, card.cookie)).status).toBe(202);
+    const retry = (await h.json(await build(h, "POST", "/claim"))).job;
+    await finishJob(h, retry.id, { "index.html": bytes("<p>two") });
     expect(await publishState(h, card.id, card.cookie)).toMatchObject({ state: "live", changed: false });
     expect(await (await asHost(h, `/${first.slug}/`)).text()).toContain("two");
     expect(await env.MEDIA.head(`live/${first.slug}/${first.id}/old.txt`)).toBeNull();
+  });
+
+  it("keeps gifts available until the version that turns them off goes live", async () => {
+    const h = harness();
+    await clearQueue();
+    const a = await admin(h);
+    const card = await readyCard(h);
+    const path = `/api/cards/${card.id}`;
+    const version = async () => (await h.json(await h.call("GET", path, undefined, card.cookie))).card.version;
+    const edit = async (patch: object) => {
+      expect((await h.call("PATCH", path, { baseVersion: await version(), patch }, card.cookie)).status).toBe(200);
+    };
+    const claim = async (kind: "preview" | "publish") => {
+      const response = await h.call("POST", `${path}/${kind}`, {}, card.cookie);
+      expect(response.status, await response.text()).toBe(202);
+      const { job } = await h.json(await build(h, "POST", "/claim"));
+      expect(job.kind).toBe(kind);
+      return job;
+    };
+    expect((await grant(h, a, card.id, { tier: "full", paid: true })).status).toBe(200);
+    const upload = await h.upload(`${path}/assets`, { kind: "gift", slot: "g1" }, webp(400, 400), card.cookie);
+    expect(upload.ok).toBe(true);
+    await edit({ features: { gifts: true }, gifts: { items: [{ id: "g1", name: "Pinggan", price: "50.00", note: "", url: "https://shopee.com.my/product/1/2" }] } });
+    expect((await finishJob(h, (await claim("preview")).id)).status).toBe(200);
+    const first = await claim("publish");
+    expect((await finishJob(h, first.id)).status).toBe(200);
+    const giftPath = `/api/g/${first.slug}/gifts`;
+    expect((await h.call("GET", giftPath)).status).toBe(200);
+    expect((await h.call("POST", giftPath, { name: "Aisyah", giftId: "g1" })).status).toBe(201);
+
+    await edit({ features: { gifts: false } });
+    expect((await h.call("GET", giftPath)).status).toBe(200);
+    expect((await finishJob(h, (await claim("preview")).id)).status).toBe(200);
+    const stale = await claim("publish");
+    await edit({ couple: { hashtag: "#versibaru" } });
+    expect((await finishJob(h, stale.id)).status).toBe(409);
+    expect((await h.call("GET", giftPath)).status).toBe(200);
+
+    expect((await finishJob(h, (await claim("preview")).id)).status).toBe(200);
+    expect((await finishJob(h, (await claim("publish")).id)).status).toBe(200);
+    expect((await h.call("GET", giftPath)).status).toBe(404);
+    expect((await h.call("POST", giftPath, { name: "Ali", giftId: "g1" })).status).toBe(404);
+    expect((await h.call("GET", `/api/g/${first.slug}/rsvp-stats`)).status).toBe(200);
   });
 
   it("the build server cannot publish a card that was never paid for", async () => {

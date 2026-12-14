@@ -60,6 +60,8 @@ export const sameOriginOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
   // The guest API (/api/g/...) is called by published cards and uses no cookie, so there is nothing for a forged request to ride on; it has its own CORS rules.
   if (new URL(c.req.url).pathname.startsWith("/api/g/")) return next();
+  // CHIP's payment callback comes from CHIP's servers and carries no cookie; the purchase it names is read back from CHIP before anything changes.
+  if (new URL(c.req.url).pathname === "/api/payments/chip/callback") return next();
   const origin = c.req.header("Origin");
   if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: "forbidden_origin" }, 403);
   await next();

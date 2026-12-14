@@ -24,7 +24,9 @@ PUBLIC_ORIGIN = "https://kad.aimanhakimcy.com"
 # Where published cards are served: https://<CARD_HOST>/<slug>/. May be the same host as the site (cards then sit beside the builder and
 # share its origin) or a separate one. Keep in step with CARD_DOMAIN in the engine (src/lib/system-fields.js).
 CARD_HOST = "kad.aimanhakimcy.com"
-# While online payment is off, customers are sent to this WhatsApp number to activate their card (digits only, with country code).
+# Online payment is CHIP: set CHIP_SECRET_KEY and CHIP_BRAND_ID as secrets (`npx wrangler secret put ...`). In CHIP, no webhook needs registering:
+# each purchase carries its own callback (/api/payments/chip/callback). Without the keys, customers are sent to this WhatsApp number instead
+# (digits only, with country code).
 CONTACT_WHATSAPP = "60172655375"
 
 # The site itself: the Vite build is served from this Worker, so the pages and the API share one origin (the API refuses cross-origin writes and
@@ -42,16 +44,17 @@ enabled = true
 # ---------------------------------------------------------------------------------------------------------------------------------------------
 [env.production]
 name = "warkah-kad-api"
+account_id = "068801e535a78522c685d54c3bfd4514"
 workers_dev = false
 preview_urls = false
 # The address. Cloudflare creates the DNS record and certificate (the zone is on this account). To move to kad.warkah.com.my later, change this,
 # PUBLIC_ORIGIN and CARD_HOST together.
-routes = [{ pattern = "kad.aimanhakimcy.com", custom_domain = true }]
+routes = [{ pattern = "kad.warkah.com.my", custom_domain = true }]
 
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "warkah-kad"
-database_id = "0a027b33-7eed-4749-a83d-c1757179859d"
+database_id = "b74ba702-259c-46b0-b7e6-ae12de080410"
 migrations_dir = "migrations"
 
 [[env.production.r2_buckets]]
@@ -59,13 +62,13 @@ binding = "MEDIA"
 bucket_name = "warkah-kad-media"
 
 [env.production.vars]
-PUBLIC_ORIGIN = "https://kad.aimanhakimcy.com"
-CARD_HOST = "kad.aimanhakimcy.com"
+PUBLIC_ORIGIN = "https://kad.warkah.com.my"
+CARD_HOST = "kad.warkah.com.my"
 CONTACT_WHATSAPP = "60172655375"
 
-# Daily at 20:00 UTC = 04:00 Malaysia time: cleanup. (With the builder container on, add "* * * * *" first: every minute it keeps the builder awake while a build waits.)
+# Run cleanup daily at 04:00 Malaysia time and keep the builder awake while jobs are pending.
 [env.production.triggers]
-crons = ["0 20 * * *"]
+crons = ["* * * * *", "0 20 * * *"]
 
 [env.production.assets]
 directory = "../dist"
@@ -73,26 +76,71 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/*", "!/assets/*", "!/builder/*", "!/preview/*", "!/brand/*"]
 
-# The card builder container is OFF until the account is on the Workers Paid plan (Cloudflare Containers need it). To turn it on:
-#   1. upgrade the plan (dash.cloudflare.com > Workers & Pages > Plans)
-#   2. in [env.production.triggers] use crons = ["* * * * *", "0 20 * * *"]
-#   3. uncomment the three blocks below, then deploy (Docker must be running; the image is built from the engine's Dockerfile).
-# Until then run the build server yourself: KAD_URL=https://kad.aimanhakimcy.com BUILD_SECRET=... npm run build-server (in warkah-engine).
-#
-# [[env.production.containers]]
-# class_name = "Builder"
-# image = "../../warkah-engine/Dockerfile"
-# image_build_context = "../../warkah-engine"
-# instance_type = "standard-2"
-# max_instances = 2
-#
-# [[env.production.durable_objects.bindings]]
-# name = "BUILDER"
-# class_name = "Builder"
-#
-# [[env.production.migrations]]
-# tag = "v1"
-# new_sqlite_classes = ["Builder"]
+[[env.production.containers]]
+class_name = "Builder"
+image = "../../warkah-engine/Dockerfile"
+image_build_context = "../../warkah-engine"
+instance_type = "standard-2"
+max_instances = 1
+
+[[env.production.durable_objects.bindings]]
+name = "BUILDER"
+class_name = "Builder"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Builder"]
 
 [env.production.observability]
+enabled = true
+
+
+# Isolated deployment for synthetic end-to-end tests. Deploy explicitly with --env staging.
+[env.staging]
+name = "warkah-kad-staging"
+account_id = "068801e535a78522c685d54c3bfd4514"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "kad-staging.warkah.com.my", custom_domain = true }]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "warkah-kad-staging"
+database_id = "19318649-7385-4742-bbbf-d61fe2b36b8f"
+migrations_dir = "migrations"
+
+[[env.staging.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "warkah-kad-staging-media"
+
+[env.staging.vars]
+PUBLIC_ORIGIN = "https://kad-staging.warkah.com.my"
+CARD_HOST = "kad-staging.warkah.com.my"
+CONTACT_WHATSAPP = ""
+
+[env.staging.triggers]
+crons = ["* * * * *", "0 20 * * *"]
+
+[env.staging.assets]
+directory = "../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/*", "!/assets/*", "!/builder/*", "!/preview/*", "!/brand/*"]
+
+[[env.staging.containers]]
+class_name = "Builder"
+image = "../../warkah-engine/Dockerfile"
+image_build_context = "../../warkah-engine"
+instance_type = "standard-2"
+max_instances = 1
+
+[[env.staging.durable_objects.bindings]]
+name = "BUILDER"
+class_name = "Builder"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Builder"]
+
+[env.staging.observability]
 enabled = true

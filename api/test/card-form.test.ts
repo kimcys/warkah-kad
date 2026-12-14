@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { BUILDER_STEPS } from "@warkah/card-kit";
-import { cardErrorMessage, createAutosaver, fieldVisible, listShape, progressText, readValue, savedText, stepForPath, stepStats, writeValue } from "../../src/lib/card-form.js";
+import { cardErrorMessage, createAutosaver, fieldVisible, listShape, progressText, readValue, savedText, stepForPath, stepStats, timeFromInput, timeToInput, writeValue } from "../../src/lib/card-form.js";
 
-const field = (path: string) => BUILDER_STEPS.flatMap((s) => s.fields).find((f) => f.path === path)!;
+// the form's fields; parents kept per person (older cards) are read and written with the same "parents" control
+const field = (path: string) => BUILDER_STEPS.flatMap((s) => s.fields).find((f) => f.path === path) ?? (/parentsHtml$/.test(path) ? { path, label: "Ibu bapa", kind: "parents" as const } : undefined)!;
 const draft = { couple: { groom: { name: "Ali", parentsHtml: "Hj. A bin B<br>&amp; Hjh. C binti D" } }, host: { parents: ["Hj. X", "Hjh. Y"] }, date: { start: "2027-03-20T11:00:00+08:00", end: "2027-03-20T16:00:00+08:00" } };
 
 describe("reading a field from the draft", () => {
   it("text is as stored, and empty when missing", () => {
-    expect(readValue(draft, field("couple.groom.name"))).toBe("Ali");
-    expect(readValue(draft, field("couple.bride.name"))).toBe("");
+    expect(readValue({ couple: { groom: { short: "Ali" } } }, field("couple.groom.short"))).toBe("Ali");
+    expect(readValue({}, field("couple.bride.short"))).toBe("");
+    // the full name box shows the name and the "bin/binti" part together
+    expect(readValue({ couple: { groom: { name: "Ali", full: "bin Abu" } } }, field("couple.groom.full"))).toBe("Ali bin Abu");
   });
-  it("parents show as one line each, whether stored as HTML or as a list", () => {
-    expect(readValue(draft, field("couple.groom.parentsHtml"))).toBe("Hj. A bin B\n& Hjh. C binti D");
-    expect(readValue(draft, field("host.parents"))).toBe("Hj. X\nHjh. Y");
-    expect(readValue({}, field("host.parents"))).toBe("");
+  it("parents show as two boxes, father and mother", () => {
+    expect(readValue(draft, field("couple.groom.parentsHtml"))).toEqual({ father: "Hj. A bin B", mother: "Hjh. C binti D" });
+    expect(readValue({}, field("couple.groom.parentsHtml"))).toEqual({ father: "", mother: "" });
   });
   it("a date and time show as two boxes", () => {
     expect(readValue(draft, field("date.start"))).toEqual({ date: "2027-03-20", time: "11:00" });
@@ -36,10 +38,12 @@ describe("what a change sends", () => {
     expect(writeValue({}, field("venue.name"), "Dewan A")).toEqual({ venue: { name: "Dewan A" } });
     expect(writeValue({}, field("venue.name"), "   ")).toEqual({ venue: { name: null } });
   });
-  it("parents: lines become the stored HTML (escaped), or a list for the host", () => {
-    expect(writeValue({}, field("couple.groom.parentsHtml"), "Hj. A bin B\n& Hjh. C <b>\n\n")).toEqual({ couple: { groom: { parentsHtml: "Hj. A bin B<br>&amp; Hjh. C &lt;b&gt;" } } });
-    expect(writeValue({}, field("host.parents"), "Hj. X\nHjh. Y")).toEqual({ host: { parents: ["Hj. X", "Hjh. Y"] } });
-    expect(writeValue({}, field("host.parents"), "")).toEqual({ host: { parents: null } });
+  it("parents: the two boxes become the stored HTML (escaped); both empty clears it", () => {
+    expect(writeValue({}, field("couple.groom.parentsHtml"), { father: "Hj. A bin B", mother: "Hjh. C <b>" })).toEqual({ couple: { groom: { parentsHtml: "Hj. A bin B<br>&amp; Hjh. C &lt;b&gt;" } } });
+    expect(writeValue({}, field("couple.groom.parentsHtml"), { father: "", mother: "" })).toEqual({ couple: { groom: { parentsHtml: null } } });
+  });
+  it("the full name is split into the name and the bin/binti part", () => {
+    expect(writeValue({}, field("couple.groom.full"), "Muhammad Hafiz bin Hj. Rahman")).toEqual({ couple: { groom: { name: "Muhammad Hafiz", full: "bin Hj. Rahman" } } });
   });
   it("a start time waits for both boxes, then sets the end five hours later if there is none", () => {
     expect(writeValue({}, field("date.start"), { date: "2027-03-20", time: "" })).toBeNull();
@@ -66,8 +70,27 @@ describe("what a change sends", () => {
   });
   it("reading what was written gives back what was typed (parents and times)", () => {
     const d1 = { ...draft };
-    const patch = writeValue(d1, field("couple.bride.parentsHtml"), "Hj. K bin Y\n& Hjh. R binti H");
-    expect(readValue(patch as any, field("couple.bride.parentsHtml"))).toBe("Hj. K bin Y\n& Hjh. R binti H");
+    const typed = { father: "Hj. K bin Y", mother: "Hjh. R binti H" };
+    expect(readValue(writeValue(d1, field("couple.bride.parentsHtml"), typed) as any, field("couple.bride.parentsHtml"))).toEqual(typed);
+    const motherOnly = { father: "", mother: "Hjh. R binti H" };
+    expect(readValue(writeValue(d1, field("couple.bride.parentsHtml"), motherOnly) as any, field("couple.bride.parentsHtml"))).toEqual(motherOnly);
+  });
+  it("one father and one mother: the hosts, as a list; older per-person parents give way", () => {
+    expect(field("host.parents").kind).toBe("parents");
+    expect(BUILDER_STEPS.flatMap((s) => s.fields).some((f) => /parentsHtml|venue\.address/.test(f.path))).toBe(false);
+    expect(writeValue({}, field("host.parents"), { father: "Hj. Azahari", mother: "Hjh. Fuziyah" })).toEqual({ host: { parents: ["Hj. Azahari", "Hjh. Fuziyah"] } });
+    expect(writeValue(draft, field("host.parents"), { father: "", mother: "" })).toEqual({ host: { parents: null }, couple: { groom: { parentsHtml: null } } });
+    expect(readValue({ host: { parents: ["Hjh. Fuziyah binti Hj. Matsih"] } }, field("host.parents"))).toEqual({ father: "", mother: "Hjh. Fuziyah binti Hj. Matsih" });
+    expect(readValue({ host: { parents: ["Hj. A", "Hjh. B"] } }, field("host.parents"))).toEqual({ father: "Hj. A", mother: "Hjh. B" });
+  });
+  it("programme times: a time picker's value <-> the card's 11:00 AM; older free text keeps its first time", () => {
+    expect(timeFromInput("13:30")).toBe("1:30 PM");
+    expect(timeFromInput("")).toBe("");
+    expect(timeToInput("1:30 PM")).toBe("13:30");
+    expect(timeToInput("11:00 pagi – 4:00 petang")).toBe("11:00");
+    expect(timeToInput("12:30 tengah hari")).toBe("12:30");
+    expect(timeToInput("8.00 malam")).toBe("20:00");
+    expect(timeToInput("")).toBe("");
   });
 });
 
@@ -81,7 +104,11 @@ describe("which fields show, and the list shapes", () => {
   it("the programme and contacts have their columns and limits", () => {
     expect(listShape("aturcara")!.max).toBe(12);
     expect(listShape("aturcara")!.columns.map((c: any) => c.key)).toEqual(["icon", "label", "time"]);
-    expect((listShape("aturcara")!.columns[0] as any).options.map((o: any) => o.value)).toEqual(["jam", "pengantin", "makan", "akad", "doa", "bersurai"]);
+    expect((listShape("aturcara")!.columns[0] as any).options.map((o: any) => o.value)).toEqual(["tetamu", "pengantin", "akad", "makan", "doa", "bersurai", "jam"]);
+    expect(listShape("aturcara")!.columns[2].kind).toBe("time");
+    const role = listShape("contacts")!.columns.find((c: any) => c.key === "role") as any;
+    expect(role.kind).toBe("select");
+    expect(role.options.map((o: any) => o.value)).toContain("Ibu");
     expect(listShape("contacts")!.columns.map((c: any) => c.key)).toEqual(["name", "role", "phone"]);
     expect(listShape("venue.name")).toBeNull();
   });
@@ -89,9 +116,11 @@ describe("which fields show, and the list shapes", () => {
 
 describe("steps", () => {
   it("finds the step a path belongs to", () => {
-    expect(stepForPath("couple.groom.name")).toBe("pasangan");
+    expect(stepForPath("couple.groom.full")).toBe("pasangan");
+    expect(stepForPath("couple.groom.name")).toBe("pasangan");   // worked out from the full name
+    expect(stepForPath("host.parents")).toBe("pasangan");
     expect(stepForPath("aturcara.1.label")).toBe("majlis");
-    expect(stepForPath("couple.model.bride")).toBe("gaya");
+    expect(stepForPath("couple.face.bride")).toBe("gaya");
     expect(stepForPath("gallery.2.src")).toBe("gambar");
     expect(stepForPath("gifts.items")).toBe("tambahan");
     expect(stepForPath("slug")).toBe("terbit");
@@ -345,7 +374,7 @@ describe("the feature list", () => {
   });
   it("the basic package locks the extras; the full package locks nothing", () => {
     expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "gifts")!.locked).toBe(true);
-    expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "rsvp")!.locked).toBe(false);
+    expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "rsvp")).toMatchObject({ locked: false, required: true });
     expect(featureRows(feats, {}, tier("basic")).find((r) => r.key === "gallery")!.locked).toBe(true);
     expect(featureRows(feats, {}, tier("full")).some((r) => r.locked)).toBe(false);
   });
@@ -353,7 +382,8 @@ describe("the feature list", () => {
     const rows = featureRows(feats, {}, tier("basic"), ["gifts"], ["gifts", "duitnow"]);
     expect(rows.find((r) => r.key === "gifts")!.locked).toBe(false);
     expect(rows.find((r) => r.key === "duitnow")).toMatchObject({ locked: true, addon: true });
-    expect(rows.find((r) => r.key === "ayat")).toMatchObject({ locked: true, addon: false });
+    expect(rows.find((r) => r.key === "doa")).toMatchObject({ locked: false, required: false });
+    expect(rows.find((r) => r.key === "ayat")).toMatchObject({ locked: true });   // ayat is Premium only
   });
   it("on follows the effective features", () => {
     expect(featureRows(feats, { gifts: true }, tier("full")).find((r) => r.key === "gifts")!.on).toBe(true);
@@ -362,10 +392,13 @@ describe("the feature list", () => {
 });
 
 describe("dress code colours", () => {
-  it("is a list of colours, and a row where only the pickers moved is still blank", () => {
-    expect(listShape("dressCode.colors")!.blank).toEqual({ label: "", tone: "blue", icon: "shirt" });
+  it("are picked one at a time, up to five; none clears the list", () => {
     const f = BUILDER_STEPS.flatMap((s: any) => s.fields).find((x: any) => x.path === "dressCode.colors")!;
-    expect(writeValue({}, f, [{ label: "", tone: "pink", icon: "dress" }, { label: "Biru", tone: "blue", icon: "shirt" }])).toEqual({ dressCode: { colors: [{ label: "Biru", tone: "blue", icon: "shirt" }] } });
+    expect(f.kind).toBe("dressColors");
+    const c = (i: number) => ({ label: `W${i}`, hex: "#aabbcc", tone: "blue", icon: "shirt" });
+    expect((writeValue({}, f, [1, 2, 3, 4, 5, 6].map(c)) as any).dressCode.colors).toHaveLength(5);
+    expect(writeValue({}, f, [])).toEqual({ dressCode: { colors: null } });
+    expect(readValue({ dressCode: { colors: [c(1)] } }, f)).toEqual([c(1)]);
   });
 });
 

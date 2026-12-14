@@ -8,18 +8,27 @@ const app = document.getElementById("app");
 let renderToken = 0;
 
 export function go(path) {
+  const before = location.pathname;
   history.pushState({}, "", path);
+  if (new URL(path, location.href).pathname === before && path.includes("#") && before === "/") { window.dispatchEvent(new HashChangeEvent("hashchange")); return; }
+  window.scrollTo(0, 0);
   return render();
 }
-window.addEventListener("popstate", render);
+// a change of the #section alone is the page's own business (the landing page glides to the section): only a new path renders again
+let renderedPath = location.pathname + location.search;
+window.addEventListener("popstate", () => {
+  const now = location.pathname + location.search;
+  if (now === renderedPath && location.hash) return;
+  render();
+});
 
 async function render() {
   const token = ++renderToken;
+  renderedPath = location.pathname + location.search;
   const path = location.pathname;
   const [slug = ""] = path.split("/").filter(Boolean);
   app.replaceChildren();
   document.title = "Warkah Kad";
-  document.body.classList.toggle("site", slug === "" || slug === "privasi" || slug === "terma");
   if (slug === "") {
     const { landing } = await import("./screens/landing.js");
     if (token !== renderToken) return;
@@ -40,7 +49,7 @@ async function render() {
     app.append(account({ go, path: path.split("/").filter(Boolean).slice(1) }));
     return;
   }
-  app.append(h("main", { class: "page center pad2" }, h("h1", {}, t("Halaman tidak dijumpai")), h("p", { class: "muted" }, t("Alamat ini tiada kad yang diterbitkan.")), h("a", { class: "btn light", href: "/" }, t("Ke laman utama"))));
+  app.append(h("main", { class: "not-found" }, h("img", { src: "/brand/seal.webp", alt: "", width: 72, height: 72 }), h("h1", {}, t("Halaman tidak dijumpai")), h("p", { class: "quiet" }, t("Alamat ini tiada kad yang diterbitkan.")), h("a", { class: "btn light", href: "/" }, t("Ke laman utama"))));
 }
 
 render();

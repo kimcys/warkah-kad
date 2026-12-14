@@ -10,3 +10,12 @@ BUILD_SECRET=dev-build-secret
 # Published cards are served at http://localhost:8787/<slug>/ in development. `npm run dev` passes --local-upstream, because wrangler otherwise rewrites the
 # request's host to the production route's host and the Worker cannot tell the card host from the site.
 CARD_HOST=localhost
+
+# Online payment through CHIP (chip-in.asia). Put your TEST keys here (CHIP portal > Developers > Keys, and the Brand ID).
+# The key decides test or live: test purchases are marked is_test and take the test cards (4444 3333 2222 1111, CVC 123).
+# On the deployed Worker set them as secrets: `npx wrangler secret put CHIP_SECRET_KEY` and `npx wrangler secret put CHIP_BRAND_ID`.
+# CHIP_SECRET_KEY=
+# CHIP_BRAND_ID=
+# Without CHIP keys, "fake" gives a pretend payment page on this Worker (pay / fail / cancel) so the whole flow can be tried locally.
+# Remove it once the CHIP keys are in. Never set PAYMENT_MODE on a deployed Worker.
+PAYMENT_MODE=fake

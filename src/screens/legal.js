@@ -1,7 +1,7 @@
 import "../landing.css";
 import { h } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
-import { brandLock } from "../lib/brand.js";
+import { siteFooter, siteHeader, navLink } from "../lib/chrome.js";
 import { LEGAL, LEGAL_UPDATED_LABEL } from "../lib/legal-content.js";
 
 // /privasi (privacy notice) and /terma (terms of service). The text lives in src/lib/legal-content.js.
@@ -11,10 +11,8 @@ function legalPage({ go }, kind) {
   document.title = `${doc.title} · Warkah Kad`;
   const numbered = doc.sections.filter((s) => s.h);
   const link = (path) => (e) => { e.preventDefault(); go(path); };
-  return h("div", { class: "lp" },
-    h("header", { class: "lp-bar" },
-      h("a", { href: "/", class: "lp-brand", "aria-label": "Warkah Kad", onclick: link("/") }, brandLock("maroon", "Warkah Kad")),
-      h("nav", {}, h("a", { href: "/app/cards", onclick: link("/app/cards") }, t("Log masuk")))),
+  return h("div", { class: "site" },
+    siteHeader({ go, links: [["/#koleksi", t("Koleksi")], ["/#pakej", t("Pakej")]], actions: [navLink(go, "/app/cards", t("Log masuk"), { class: "btn quiet slim" })] }),
     h("main", { class: "legal" }, h("div", { class: "legal-wrap" },
       h("article", { class: "legal-paper" },
         h("img", { class: "legal-seal", src: "/brand/seal.webp", alt: "", width: 72, height: 72 }),
@@ -26,7 +24,8 @@ function legalPage({ go }, kind) {
           s.h ? h("h2", {}, s.h) : null,
           ...(s.p || []).map((text) => h("p", {}, text)),
           s.ul ? h("ul", {}, s.ul.map((item) => h("li", {}, item))) : null)),
-        h("p", { class: "legal-other" }, h("a", { href: other, onclick: link(other) }, kind === "privacy" ? t("Baca Terma Perkhidmatan") : t("Baca Notis Privasi")))))));
+        h("p", { class: "legal-other" }, h("a", { href: other, onclick: link(other) }, kind === "privacy" ? t("Baca Terma Perkhidmatan") : t("Baca Notis Privasi")))))),
+    siteFooter({ go }));
 }
 
 export const privacyPage = (ctx) => legalPage(ctx, "privacy");

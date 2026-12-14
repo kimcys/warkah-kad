@@ -13,7 +13,7 @@ adminRoutes.use("*", requireUser, requireAdmin);
 /** A LIKE pattern that matches the text literally, so a search for "100%" or "a_b" means what it says. */
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-// ---------- cards (the invitation builder). Until payment is online, an admin sets the tier a customer paid for (Asas / Penuh / Reka Khas).
+// ---------- cards (the invitation builder). Until payment is online, an admin sets the tier a customer paid for (Asas / Premium).
 
 adminRoutes.get("/cards", async (c) => {
   const db = c.env.DB;
@@ -49,7 +49,9 @@ adminRoutes.patch("/cards/:id", async (c) => {
   if (!body) return c.json({ error: "invalid_input" }, 400);
   // `paid: true` is what a customer's payment will do later: it lets them publish. A card already live or paid is left as it is.
   const result = await db
-    .prepare("UPDATE cards SET tier = COALESCE(?1, tier), addons = COALESCE(?2, addons), status = CASE WHEN ?3 = 1 AND status = 'draft' THEN 'paid' ELSE status END, updated_at = ?4 WHERE id = ?5 AND status != 'archived'")
+    .prepare("UPDATE cards SET tier = COALESCE(?1, tier), addons = COALESCE(?2, addons), " +
+      "draft_version = draft_version + CASE WHEN COALESCE(?1, tier) != tier OR COALESCE(?2, addons) != addons THEN 1 ELSE 0 END, " +
+      "status = CASE WHEN ?3 = 1 AND status = 'draft' THEN 'paid' ELSE status END, updated_at = ?4 WHERE id = ?5 AND status != 'archived'")
     .bind(body.tier ?? null, body.addons ? JSON.stringify([...new Set(body.addons)]) : null, body.paid ? 1 : 0, c.get("now"), c.req.param("id"))
     .run();
   if (result.meta.changes === 0) return c.json({ error: "not_found" }, 404);

@@ -1,7 +1,17 @@
 // The invitation builder's cards: rows, views, ownership, and the rules for changing a draft.
 // What a valid card is lives in @warkah/card-kit (built from warkah-engine); this file only applies it to the database.
-import { ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, effectiveFeatures, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
+import { ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, effectiveFeatures, eventDayStart, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
 import type { SessionUser } from "./session";
+
+export type Product = "digital" | "pdf" | "print";
+export const PRODUCTS: Product[] = ["digital", "pdf", "print"];
+
+/** A PDF or printed cards need only what is printed: the names (Pasangan) and the event (Majlis). No photos, no card address. */
+export const PRINT_STEPS = ["pasangan", "majlis"];
+export function printStatus(status: DraftStatus) {
+  const missing = status.missing.filter((m) => PRINT_STEPS.includes(m.step));
+  return { missing, ready: missing.length === 0 && status.problems.length === 0 };
+}
 
 export interface CardRow {
   id: string;
@@ -9,6 +19,7 @@ export interface CardRow {
   slug: string;
   lang: Lang;
   tier: TierId;
+  product: Product;              // what the card is for: the website, the PDF only, or printed cards (migration 0008)
   addons: string;                // JSON array of the add-ons bought on top of the tier
   status: "draft" | "paid" | "live" | "archived";
   draft_json: string;
@@ -74,6 +85,13 @@ export function addonsOf(card: Pick<CardRow, "addons">): string[] {
   }
 }
 
+/** Guest settings from the version actually published. Cards with older builds still use their original data path. */
+export function liveGuestSettings(card: Pick<CardRow, "live_json" | "draft_json">) {
+  if (card.live_json) return parseDraft({ draft_json: card.live_json });
+  const { gifts, rsvp, date } = parseDraft(card);
+  return { gifts, rsvp, rsvpCutoff: eventDayStart(date?.start, date?.timeZone) };
+}
+
 /** The kit's verdict on this card: what is wrong, what is missing, whether it may go on. */
 export function statusOf(card: CardRow, draft: Record<string, any>, assets: AssetRow[]): DraftStatus {
   return draftStatus(draft, { tier: card.tier, addons: addonsOf(card), lang: card.lang, slug: card.slug, assets: assets.map((a) => a.path) });
@@ -95,6 +113,7 @@ export function cardView(row: CardRow, draft: Record<string, any>, status: Draft
     slug: row.slug,
     lang: row.lang,
     tier: row.tier,
+    product: row.product ?? "digital",
     addons: addonsOf(row),
     status: row.status,
     theme: THEME_KEYS.includes(draft.theme) ? draft.theme : null,
@@ -103,6 +122,7 @@ export function cardView(row: CardRow, draft: Record<string, any>, status: Draft
     kitVersion: row.kit_version,
     completeness: status.completeness,
     ready: status.ready,
+    printReady: printStatus(status).ready,
     previewVersion: row.preview_version,
     publishedAt: row.published_at,
     createdAt: row.created_at,
