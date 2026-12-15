@@ -61,6 +61,7 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     // the kit version in the URL, so a released kit never reads an hour-old cached catalogue
     loadCatalogue() { return (catalogue ||= api(`/api/catalogue?kit=${typeof __KIT_VERSION__ === "string" ? __KIT_VERSION__ : ""}`).catch((e) => { catalogue = null; throw e; })); },
     listCards: async () => (await api("/api/cards")).cards,
+    deleteCard: (id) => api(`/api/cards/${enc(id)}`, { method: "DELETE" }),
     createCard: (body = {}) => api("/api/cards", { method: "POST", json: body }),
     getCard: (id) => api(`/api/cards/${enc(id)}`, { fresh: true }),
     /** Autosave: a merge patch on the draft, checked against the version the browser last saw. A 409 error carries the current card in .body. */

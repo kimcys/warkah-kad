@@ -251,6 +251,8 @@ export function cardErrorMessage(err) {
     image_too_small: t("Gambar terlalu kecil. Pilih gambar yang lebih besar."),
     image_too_large: t("Gambar terlalu besar."),
     too_many: t("Sudah mencapai bilangan maksimum."),
+    card_limit: t("Had 5 kad telah dicapai. Padam satu kad di Kad saya untuk membuat kad baharu."),
+    card_busy: t("Kad sedang diproses atau tempahan belum selesai. Cuba lagi selepas proses selesai."),
     invalid_input: t("Maklumat tidak sah. Sila semak semula."),
     not_ready: t("Lengkapkan semua maklumat wajib dahulu."),
     payment_required: t("Lengkapkan bayaran melalui CHIP di Pautan kad."),

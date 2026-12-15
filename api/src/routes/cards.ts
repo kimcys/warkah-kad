@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { CARD_LIMIT } from "../../../shared/card-limit.js";
 import * as v from "valibot";
 import { OFFERED_FEATURES, THEME_KEYS, TIERS, effectiveFeatures, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
 import catalogue from "@warkah/card-kit/catalogue.json";
@@ -86,13 +87,15 @@ cardRoutes.post("/", async (c) => {
   for (let attempt = 0; attempt < 6; attempt++) {
     const slug = `kad-${randomSuffix(6)}`;                  // a temporary address; the customer picks the real one from their names
     try {
-      await db
+      const inserted = await db
         .prepare(
           "INSERT INTO cards (id, owner_user_id, slug, lang, draft_json, kit_version, created_at, updated_at, tier, product) " +
-            "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9)"
+            "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9 " +
+            "WHERE (SELECT COUNT(*) FROM cards WHERE owner_user_id = ?2 AND status != 'archived') < ?10"
         )
-        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, tier, body.product ?? "digital")
+        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, tier, body.product ?? "digital", CARD_LIMIT)
         .run();
+      if (!inserted.meta.changes) return c.json({ error: "card_limit" }, 409);
       const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(id).first<CardRow>();
       return c.json(await fullView(db, row!), 201);
     } catch (err) {
@@ -101,6 +104,32 @@ cardRoutes.post("/", async (c) => {
     }
   }
   return c.json({ error: "internal" }, 500);
+});
+
+// Keep the address reserved and payment history intact. Revoke both links before removing media.
+cardRoutes.delete("/:id", async (c) => {
+  const db = c.env.DB, user = c.get("user");
+  const row = await ownedCard(db, user, c.req.param("id"));
+  if (!row || row.owner_user_id !== user.id) return c.json({ error: "not_found" }, 404);
+  const [result] = await db.batch([
+    db.prepare(`UPDATE cards SET status='archived', draft_json='{}', draft_version=draft_version+1,
+      live_job=NULL, live_json=NULL, live_version=NULL, published_at=NULL,
+      preview_token=NULL, preview_job=NULL, preview_expires=NULL, preview_version=NULL, updated_at=?1
+      WHERE id=?2 AND owner_user_id=?3 AND draft_version=?4 AND status=?5
+      AND NOT EXISTS (SELECT 1 FROM card_jobs WHERE card_id=?2 AND state='building')
+      AND NOT EXISTS (SELECT 1 FROM payments WHERE card_id=?2 AND
+        ((status='paid' AND kind IN ('pdf','print') AND delivered_at IS NULL)
+          OR (status='pending' AND created_at > ?6)))`)
+      .bind(c.get("now"), row.id, user.id, row.draft_version, row.status, c.get("now") - 24 * HOUR),
+    ...["card_assets", "card_jobs", "rsvps", "wishes", "gift_claims"].map(table =>
+      db.prepare(`DELETE FROM ${table} WHERE card_id=?1 AND EXISTS (SELECT 1 FROM cards WHERE id=?1 AND status='archived')`).bind(row.id))
+  ]);
+  if (!result.meta.changes) return c.json({ error: "card_busy" }, 409);
+  const prefixes = [`cards/${row.id}/`];
+  if (row.preview_token) prefixes.push(`previews/${row.preview_token}/`);
+  if (row.live_job) prefixes.push(livePrefix(row.slug, row.live_job));
+  await Promise.all(prefixes.map(prefix => deletePrefix(c.env.MEDIA, prefix).catch(e => console.error("Card media cleanup failed", e))));
+  return c.json({ ok: true });
 });
 
 cardRoutes.get("/:id", async (c) => {

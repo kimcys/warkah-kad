@@ -8,6 +8,7 @@
 // What is a valid card, what is missing and what each step asks comes from @warkah/card-kit; the rules of the form are in lib/card-form.js.
 import "../landing.css";
 import "../cards.css";
+import { CARD_LIMIT } from "../../shared/card-limit.js";
 import { ASSET_RULES, effectiveFeatures, isNoop, mergePatch, suggestSlug, venueArtFor } from "@warkah/card-kit";
 import { h, icon, toast } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
@@ -78,6 +79,27 @@ async function cardsHome(ctx) {
   show(waiting(t("Kad saya")));
   let cards, designs;
   try { [cards, designs] = await Promise.all([api.listCards(), loadDesigns()]); } catch (e) { return failed(ctx, e, () => cardsHome(ctx)); }
+  const full = cards.length >= CARD_LIMIT;
+  const askDelete = (card) => openSheet((close) => {
+    const err = h("p", { class: "err", role: "alert" });
+    const remove = h("button", { type: "button", class: "btn danger delete-confirm", onclick: async () => {
+      remove.disabled = true;
+      try {
+        await api.deleteCard(card.id);
+        close();
+        toast(t("Kad dipadam"));
+        await cardsHome(ctx);
+      } catch (e) {
+        remove.disabled = false;
+        if (isSignedOut(e)) { close(); return ctx.signIn(); }
+        err.textContent = cardErrorMessage(e);
+      }
+    } }, t("Padam kad"));
+    return h("div", { class: "group" },
+      h("h2", { class: "sec" }, t("Padam {name}?", { name: card.names || card.slug })),
+      h("p", {}, t("Kad, gambar, ucapan dan RSVP akan dipadam. Pautan kad akan berhenti berfungsi. Tindakan ini tidak boleh dibatalkan.")),
+      err, h("div", { class: "actions" }, h("button", { type: "button", class: "btn light", onclick: close }, t("Batal")), remove));
+  });
   const tile = (c) => {
     const d = designFor(designs, c.theme);
     const open = `/app/cards/${c.id}`;
@@ -90,13 +112,15 @@ async function cardsHome(ctx) {
         h("p", { class: "small" }, (c.product && c.product !== "digital" ? c.printReady : c.ready) ? t("Semua maklumat wajib lengkap") : t("{done} daripada {total} siap", c.completeness)),
         h("div", { class: "actions" },
           h("button", { type: "button", class: "btn primary slim", onclick: () => go(open) }, t("Urus kad")),
-          h("button", { type: "button", class: "btn light slim", onclick: () => go(`${open}/pasangan`) }, t("Edit maklumat")))));
+          h("button", { type: "button", class: "btn light slim", onclick: () => go(`${open}/pasangan`) }, t("Edit maklumat")),
+          h("button", { type: "button", class: "linkbtn bad", onclick: () => askDelete(c) }, t("Padam kad")))));
   };
   show(page(
-    header(t("Kad saya"), null, cards.length ? h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, icon("plus"), t("Kad baharu")) : null, t("Akaun anda")),
+    header(t("Kad saya"), null, cards.length && !full ? h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, icon("plus"), t("Kad baharu")) : null, t("{n} daripada {max} kad", { n: cards.length, max: CARD_LIMIT })),
+    full && h("p", { class: "quiet" }, t("Had 5 kad telah dicapai. Padam satu kad untuk membuat kad baharu.")),
     cards.length
       ? h("div", { class: "mycards" }, ...cards.map(tile),
-          h("button", { type: "button", class: "mycard-new", onclick: () => go("/app/cards/new") }, icon("plus"), h("strong", {}, t("Cipta kad baharu"))))
+          !full && h("button", { type: "button", class: "mycard-new", onclick: () => go("/app/cards/new") }, icon("plus"), h("strong", {}, t("Cipta kad baharu"))))
       : h("div", { class: "empty big" },
           h("img", { src: "/brand/seal.webp", alt: "", width: 64, height: 64 }),
           h("h2", {}, t("Cipta kad jemputan pertama anda")),
@@ -110,7 +134,10 @@ async function newCard(ctx) {
   const { api, show, page, header, waiting, go } = ctx;
   show(waiting(t("Kad baharu")));
   let catalogue, designs;
-  try { [catalogue, designs] = await Promise.all([api.loadCatalogue(), loadDesigns()]); } catch (e) { return failed(ctx, e, () => newCard(ctx), t("Kad baharu")); }
+  try {
+    if ((await api.listCards()).length >= CARD_LIMIT) return go("/app/cards");
+    [catalogue, designs] = await Promise.all([api.loadCatalogue(), loadDesigns()]);
+  } catch (e) { return failed(ctx, e, () => newCard(ctx), t("Kad baharu")); }
   const back = backTo(ctx, "/app/cards", t("Kad saya"));
 
   const q = new URLSearchParams(location.search);

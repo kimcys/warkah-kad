@@ -106,6 +106,13 @@
 .plan h3 { font: 650 1.5rem/1.2 var(--wk-sans); letter-spacing: -.02em; }
 .plan-flag { display: inline-flex; padding: 5px 10px; border-radius: var(--wk-r-pill); background: var(--wk-accent); color: #fff; font: 600 12px var(--wk-sans); }
 .plan-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.plan-price strong:has(svg) { position: relative; margin: 4px 10px 4px 8px; }
+.plan-price s { position: relative; text-decoration: none; }
+.plan-price svg { position: absolute; inset: -10px -14px; width: calc(100% + 28px); height: calc(100% + 20px); fill: none; stroke: #B98A3E; stroke-width: 1.4; pointer-events: none; }
+.plan-price s svg { inset: 0 -5px; width: calc(100% + 10px); height: 100%; stroke: #8C2A20; stroke-width: 1.8; }
+.plan-price path { stroke-dasharray: 1; stroke-linecap: round; transition: stroke-dashoffset .8s ease .35s; }
+.plan-price s path { transition: stroke-dashoffset .35s ease; }
+.plan-price.ink-wait path { stroke-dashoffset: 1; }
 .plan-price strong { font: 650 clamp(2.75rem, 4.4vw, 3.5rem)/1 var(--wk-sans); letter-spacing: -.045em; }
 .plan-price s, .plan-price span { font: 500 .9375rem var(--wk-sans); color: var(--wk-muted); }
 .plan-note { color: var(--wk-ink-2); }

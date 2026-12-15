@@ -222,12 +222,33 @@ function home({ go, detail }) {
 
   const openFamily = (key) => (e) => { e.preventDefault(); saveState({ ...readState(), family: key, y: 0 }); location.hash = "#koleksi"; };
 
+  // Kenang's ink treatment for launch prices. Draw once as the prices enter view.
+  const priceLine = (plan) => {
+    const current = h("strong", {}, `RM${plan.priceRM}`);
+    const old = plan.regularPriceRM > plan.priceRM ? h("s", {}, `RM${plan.regularPriceRM}`) : null;
+    const line = h("p", { class: "plan-price" }, current, old, h("span", {}, t("sekali bayar")));
+    if (!old) return line;
+    const mark = (target, path) => target.insertAdjacentHTML("beforeend",
+      `<svg aria-hidden="true" viewBox="0 0 180 80" preserveAspectRatio="none"><path pathLength="1" vector-effect="non-scaling-stroke" d="${path}"/></svg>`);
+    mark(current, "M145 10 C116 -4 8 8 4 41 S103 88 157 62 C200 40 162 3 95 5 C30 6 0 25 6 49 C14 79 139 84 170 51 C184 35 168 15 127 9");
+    mark(old, "M1 52 Q87 38 179 27");
+    if (window.IntersectionObserver && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      line.classList.add("ink-wait");
+      const observer = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        line.classList.remove("ink-wait");
+      });
+      observer.observe(line);
+    }
+    return line;
+  };
   const plans = kit.tiers.map((plan) => {
     const included = offered.filter((f) => plan.features === "all" || plan.features.includes(f.key));
     const featured = plan.id === "full";
     return h("article", { class: `plan${featured ? " featured" : ""}` },
       h("div", { class: "plan-top" }, h("h3", {}, plan.label), featured ? h("span", { class: "plan-flag" }, t("Paling lengkap")) : null),
-      h("p", { class: "plan-price" }, h("strong", {}, `RM${plan.priceRM}`), plan.regularPriceRM > plan.priceRM ? h("s", {}, `RM${plan.regularPriceRM}`) : null, h("span", {}, t("sekali bayar"))),
+      priceLine(plan),
       h("p", { class: "plan-note" }, plan.note),
       h("a", { class: `btn ${featured ? "primary" : "light"}`, href: "/#koleksi", onclick: (e) => { e.preventDefault(); rememberTier(plan.id); location.hash = "#koleksi"; } }, t("Pilih {plan}", { plan: plan.label })),
       h("ul", { class: "ticks" }, ...included.map((f) => h("li", {}, icon("check"), t(f.label)))));

@@ -108,16 +108,28 @@ describe("cards: creating and reading", () => {
     }
   });
 
-  it("allows more than ten cards across products for one account", async () => {
+  it("limits an owner to five cards across products and frees a slot on deletion", async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
     const ids = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 5; i++) {
       const { card } = await newCard(h, cookie, { product: ["digital", "pdf", "print"][i % 3] });
       ids.push(card.id);
     }
-    expect((await h.json(await h.call("GET", "/api/cards", undefined, cookie))).cards).toHaveLength(12);
-    expect((await h.call("GET", `/api/cards/${ids[11]}`, undefined, cookie)).status).toBe(200);
+    expect((await h.json(await h.call("GET", "/api/cards", undefined, cookie))).cards).toHaveLength(5);
+    const blocked = await h.call("POST", "/api/cards", {}, cookie);
+    expect(blocked.status).toBe(409);
+    expect(await h.json(blocked)).toMatchObject({ error: "card_limit" });
+    const other = await signedIn(h);
+    await newCard(h, other.cookie);
+    const path = "/api/cards/" + ids[0];
+    expect((await h.call("DELETE", path, undefined, other.cookie)).status).toBe(404);
+    await up(h, cookie, ids[0], "cover", jpegFile(720, 1280));
+    expect((await h.call("DELETE", path, undefined, cookie)).status).toBe(200);
+    expect((await h.call("GET", path, undefined, cookie)).status).toBe(404);
+    expect(await env.MEDIA.get("cards/" + ids[0] + "/cover/og-preview.jpg")).toBeNull();
+    await newCard(h, cookie);
+    expect((await h.json(await h.call("GET", "/api/cards", undefined, cookie))).cards).toHaveLength(5);
   });
 
   it("lists only the customer's own cards", async () => {
