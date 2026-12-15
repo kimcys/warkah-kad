@@ -1,3 +1,4 @@
+import { VENUE_ARTS } from "@warkah/card-kit";
 import "../landing.css";
 import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
@@ -41,7 +42,7 @@ const FAQ = [
   [t("Bagaimana kad diaktifkan?"), t("Bina dan lihat pratonton kad anda dahulu, percuma. Apabila sedia, pilih pakej dan bayar dalam talian melalui CHIP (FPX, kad, DuitNow QR atau e-dompet). Pakej aktif serta-merta dan anda boleh terus menerbitkan.")],
   [t("Siapa boleh melihat senarai RSVP?"), t("Hanya anda, selepas log masuk. Tetamu nampak jumlah kehadiran dan ucapan yang dipaparkan pada kad, bukan senarai nama penuh.")],
   [t("Bolehkah saya tukar rekaan kemudian?"), t("Boleh, sebelum diterbitkan. Nama dan butiran majlis yang telah diisi tidak hilang.")],
-  [t("Bolehkah saya pilih wajah pengantin dan lukisan tempat?"), t("Boleh, dalam pakej Premium. Pilih daripada 80 wajah lelaki dan 80 wajah perempuan, dan lapan lukisan tempat seperti masjid, dewan atau rumah kampung. Semuanya dilukis dalam warna rekaan anda.")],
+  [t("Bolehkah saya pilih wajah pengantin dan lukisan tempat?"), t("Boleh, dalam pakej Premium. Pilih daripada 80 wajah lelaki dan 80 wajah perempuan, dan {n} lukisan tempat seperti masjid, rumah kaca atau jeti tasik. Semuanya dilukis dalam warna rekaan anda.", { n: VENUE_ARTS.length })],
   [t("Bolehkah saya lihat rupa kad semasa mengisi butiran?"), t("Boleh. Pratonton langsung di sebelah borang menunjukkan rekaan pilihan anda, dan setiap perubahan (nama, tarikh, tempat, atur cara, warna pakaian, kod QR lokasi) dipaparkan serta-merta. Gambar dan wajah pilihan dipaparkan dalam pratonton peribadi sebelum diterbitkan.")],
   [t("Bolehkah saya pilih ayat Al-Quran dan tema warna pakaian?"), t("Boleh, dalam pakej Premium. Pilih satu daripada {n} ayat tentang perkahwinan, lengkap dengan terjemahan. Untuk tema warna, pilih sehingga lima warna satu demi satu. Warna rekaan kad tidak berubah.", { n: AYAT_LIST.length })],
   [t("Ada kad bercetak?"), t("Ada. Tempah kad fizikal untuk dapatkan e-kad PDF percuma atau beli PDF sahaja pada harga RM15. Kami hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Cetakan bermula selepas pengesahan anda.")]
@@ -49,7 +50,6 @@ const FAQ = [
 
 // the landing page's face showcase: a few of each, spread across the styles (hair, songkok, tudung)
 const SHOW_FACES = { groom: ["m01", "m04", "m09", "m12", "m17", "m23", "m31", "m40", "m52", "m64", "m71", "m78"], bride: ["f01", "f04", "f09", "f15", "f22", "f26", "f30", "f38", "f47", "f55", "f66", "f80"] };
-const VENUES = [["masjid", "Masjid"], ["dewan", "Dewan"], ["rumah", "Rumah Kampung"], ["banglo", "Rumah Banglo"], ["taman", "Taman"], ["hotel", "Hotel"], ["pantai", "Pantai / Resort"], ["khemah", "Khemah"]];
 const faceImg = (id) => h("img", { src: `/builder/faces/${id}.svg`, alt: "", loading: "lazy", decoding: "async", width: 200, height: 230 });
 
 /** The detail of one design: the original front/back poster, its name, family and code, and "Guna rekaan ini". Returns focus to the trigger. */
@@ -276,7 +276,7 @@ function home({ go, detail }) {
   const venueRow = h("div", { class: "vs-row", role: "radiogroup", "aria-label": t("Lukisan tempat") });
   const pickVenue = (id, label) => { venue = id; venueBig.src = `/builder/venues/${id}.svg`; venueBig.alt = t("Lukisan {name}", { name: label }); venueName.textContent = label;
     for (const b of venueRow.children) b.setAttribute("aria-checked", String(b.dataset.id === venue)); };
-  venueRow.append(...VENUES.map(([id, label]) => h("button", { type: "button", class: "vs-cell", role: "radio", "data-id": id, "aria-checked": String(id === venue), onclick: () => pickVenue(id, label) },
+  venueRow.append(...VENUE_ARTS.map(({ id, label }) => h("button", { type: "button", class: "vs-cell", role: "radio", "data-id": id, "aria-label": label, "aria-checked": String(id === venue), onclick: () => pickVenue(id, label) },
     h("img", { src: `/builder/venues/${id}.svg`, alt: "", loading: "lazy" }), h("span", {}, label))));
 
 
@@ -350,7 +350,7 @@ function home({ go, detail }) {
         h("div", { class: "show-copy" },
           h("small", {}, t("Lukisan tempat")),
           h("h3", {}, t("Tetamu kenal tempatnya sebelum tiba.")),
-          h("p", {}, t("Halaman lokasi memaparkan lukisan tempat majlis anda: masjid, dewan, rumah kampung, banglo, taman, hotel, pantai atau khemah. Pilih dengan melihat gambarnya, atau biar kami pilih daripada nama tempat."))),
+          h("p", {}, t("Pilih daripada {n} lukisan untuk halaman lokasi, daripada rumah kampung hingga teres bumbung. Kami juga boleh pilihkan lukisan berdasarkan nama tempat majlis anda.", { n: VENUE_ARTS.length }))),
         h("div", { class: "vs" },
           h("div", { class: "vs-stage" }, venueBig, h("i", { class: "cs-plinth wide" }), venueName),
           venueRow)),
@@ -359,7 +359,7 @@ function home({ go, detail }) {
   // ---- what is different: only things the product does today ----
   const DIFF = [
     ["play", t("Rekaan bergerak, bukan gambar statik"), t("Setiap rekaan dibuka dengan animasi sendiri, dan ada poster depan dan belakang dengan kod cetakan.")],
-    ["user", t("Wajah, tempat dan ayat pilihan anda"), t("160 wajah doodle pengantin, lapan lukisan tempat, {n} ayat Al-Quran dan sehingga lima warna pakaian.", { n: AYAT_LIST.length })],
+    ["user", t("Wajah, tempat dan ayat pilihan anda"), t("160 wajah doodle pengantin, {venues} lukisan tempat, {n} ayat Al-Quran dan sehingga lima warna pakaian.", { venues: VENUE_ARTS.length, n: AYAT_LIST.length })],
     ["eye", t("Pratonton langsung dalam rekaan pilihan"), t("Setiap nama, tarikh, tempat, atur cara dan warna yang anda taip terus muncul dalam rekaan yang dipilih, termasuk kod QR lokasi. Percuma, bayar hanya apabila sudah yakin.")],
     ["check", t("Papan RSVP mengikut pihak"), t("Tetamu memilih pihak pengantin lelaki atau perempuan. Kira kehadiran setiap pihak dan muat turun CSV.")],
     ["gift", t("Senarai hadiah yang boleh dikongsi"), t("Hadiah dari RM500 boleh dikongsi beberapa tetamu, bersama kod QR DuitNow.")],
@@ -449,7 +449,7 @@ function home({ go, detail }) {
 
   const figures = [
     [kit.themes.length, "rekaan beranimasi"], [160, "wajah doodle pengantin"],
-    [8, "lukisan tempat"], [Math.min(...kit.tiers.map((x) => x.priceRM)), "sekali bayar, tiada langganan", "RM"]
+    [VENUE_ARTS.length, "lukisan tempat"], [Math.min(...kit.tiers.map((x) => x.priceRM)), "sekali bayar, tiada langganan", "RM"]
   ];
   const stats = h("section", { class: "shell stats", "aria-label": t("Warkah Kad dalam angka") },
     ...figures.map(([n, label, prefix = ""]) => h("p", {}, h("strong", {}, prefix + n), h("span", {}, t(label)))));

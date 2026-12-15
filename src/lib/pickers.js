@@ -1,6 +1,6 @@
 // Picture pickers for the editor, laid out like a character-select screen: every choice as a portrait in a grid at the top, the chosen
 // one(s) standing on a stage below, and one button to keep the choice. Used for the couple's doodle faces (couple.face, 80 + 80 faces
-// from the kit) and the venue drawing on the Tempat page (venue.art, 8 drawings rendered by scripts/sync-builder-assets.mjs).
+// from the kit) and the venue drawing on the Tempat page (venue.art, drawings rendered by scripts/sync-builder-assets.mjs).
 import "../pickers.css";
 import { AYAT_DEFAULT, AYAT_OPTIONS, DOODLE_DEFAULTS, DOODLE_FACES, VENUE_ARTS, doodleFace } from "@warkah/card-kit";
 import { COLOUR_FAMILIES, DRESS_COLOURS, DRESS_PALETTES, PALETTE_GROUPS, colourRow } from "./dress-palettes.js";

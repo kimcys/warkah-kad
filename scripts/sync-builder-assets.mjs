@@ -60,7 +60,7 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
 }
 
 // ---------- the venue drawings (engine src/themes/_paper/venues): one coloured SVG each, for the builder's "Lukisan tempat" picker ----------
-// The card draws them in each theme's own colours; the picker shows one warm watercolour palette so the eight kinds are easy to tell apart.
+// The card draws them in each theme's own colours; the picker shows one warm watercolour palette so the different kinds are easy to tell apart.
 {
   const dir = join(engine, "src", "themes", "_paper", "venues");
   if (!existsSync(dir)) console.warn("! venue drawings skipped: engine venues not found");

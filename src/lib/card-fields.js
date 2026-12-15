@@ -227,7 +227,7 @@ function faceField(field, { faces, defaults = DOODLE_DEFAULTS, onPick }) {
   return { node, setError() {}, redraw: draw };
 }
 
-/** The venue drawing (venue.art): the current drawing as a picture, and a button that opens the picker with all eight. */
+/** The venue drawing (venue.art): the current drawing as a picture, and a button that opens the picker with all drawings. */
 function venueArtField(field, { value, onInput, guess }) {
   const pic = h("span", { class: "venue-pic" });
   const name = h("strong", {});

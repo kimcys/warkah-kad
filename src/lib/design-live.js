@@ -391,14 +391,16 @@ export function designLive(index) {
       }
     }
 
-    // The scene templates only use the illustration in the public sample.
     for (const wrap of doc.querySelectorAll(".venue-art-wrap")) {
-      if (wrap.classList.contains("scene-art")) { wrap.remove(); continue; }
       const kind = venueArtFor(mine.venue || {});
       if (wrap.dataset.kind === kind) continue;
       const label = VENUE_ARTS.find((a) => a.id === kind);
       wrap.innerHTML = kind ? venueArt(kind, lang === "en" ? label?.labelEn : label?.label) : "";
-      wrap.className = `venue-art-wrap venue-${kind}${kind ? "" : " wk-hide"}`;
+      for (const cls of [...wrap.classList]) {
+        if (cls.startsWith("venue-") && cls !== "venue-art-wrap") wrap.classList.remove(cls);
+      }
+      if (kind) wrap.classList.add(`venue-${kind}`);
+      wrap.classList.toggle("wk-hide", !kind);
       wrap.dataset.kind = kind;
     }
 

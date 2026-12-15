@@ -252,7 +252,7 @@ img.missing { visibility: hidden; }
 .vs-stage { display: grid; justify-items: center; padding: 4px 0 6px; }
 .vs-big { display: block; width: min(100%, 460px); height: auto; aspect-ratio: 320 / 196; position: relative; z-index: 1; }
 .vs-stage strong { margin-top: 8px; font: 600 .9375rem/1.2 var(--wk-sans); }
-.vs-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.vs-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .vs-cell { display: grid; gap: 4px; padding: 6px 6px 8px; border: 0; border-radius: 12px; background: var(--wk-soft); color: var(--wk-ink); cursor: pointer; font: 600 .75rem/1.2 var(--wk-sans); transition: background .18s, box-shadow .18s; }
 .vs-cell img { display: block; width: 100%; aspect-ratio: 320 / 196; object-fit: contain; border-radius: 8px; background: #fff; }
 .vs-cell:hover { background: var(--wk-soft-2); }
