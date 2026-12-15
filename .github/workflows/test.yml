@@ -1,0 +1,56 @@
+# Tests Warkah Kad on every push and pull request: the Worker's tests and types, then the site build.
+#
+# Kad is deployed from the engine repository, not from here (warkah-engine docs/KAD-DEPLOYMENT.md): a push to Engine main tests the
+# Kad source pinned there, deploys it to staging, verifies it and promotes the same release to production.
+#
+# Needs, as a repository secret (Settings > Secrets and variables > Actions):
+#   ENGINE_DEPLOY_KEY   the private half of a read-only deploy key of the private warkah-engine repository
+# The engine sits next to this repo, as it does on a laptop, because the card kit is a `file:../warkah-engine/kit` dependency.
+name: Test
+
+permissions:
+  contents: read
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: warkah-kad
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: kimcys/warkah-engine
+          ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+          path: warkah-engine
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            warkah-engine/package-lock.json
+            warkah-kad/package-lock.json
+            warkah-kad/api/package-lock.json
+
+      - name: Engine - install (for the card kit)
+        working-directory: warkah-engine
+        run: npm ci
+      - name: Worker - install, test and typecheck
+        working-directory: warkah-kad/api
+        run: |
+          npm ci
+          npm test
+          npm run typecheck
+      - name: Site - install and build
+        working-directory: warkah-kad
+        run: |
+          npm ci
+          npm run build
