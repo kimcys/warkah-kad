@@ -34,6 +34,26 @@ const offered = kit.features.filter((f) => f.offered !== false);
 
 const AYAT_LIST = kit.steps.flatMap((s) => s.fields).find((f) => f.path === "ayat.id")?.options || [];
 
+function privacySection() {
+  const safeguards = [
+    ["frame", "Pengasingan data", "Senarai RSVP setiap kad diasingkan. Pemilik kad lain tidak boleh melihat nama tetamu anda."],
+    ["lock", "Penyulitan data", "Cloudflare menyulitkan butiran kad dan gambar yang disimpan pada pelayannya."],
+    ["hide", "Paparan terhad", "Sebahagian alamat e-mel anda disembunyikan dalam senarai kad pentadbir."],
+    ["user", "Pengesahan dua langkah", "Pentadbir Warkah perlu memasukkan kod e-mel dan kod aplikasi pengesah untuk log masuk."],
+    ["clock", "Log audit", "Kami merekodkan aktiviti seperti log masuk dan muat turun senarai RSVP untuk menyiasat isu keselamatan."],
+    ["place", "Lokasi data", "Penyedia perkhidmatan kami mungkin menyimpan atau memproses data anda di luar Malaysia."],
+    ["seal", "Hak anda di bawah PDPA", "Anda boleh menghubungi kami untuk meminta akses kepada data peribadi anda atau membetulkannya."]
+  ];
+  return h("section", { class: "band shell", id: "pdpa", "aria-labelledby": "pdpa-title" },
+    h("header", { class: "band-head" },
+      h("h2", { class: "two-tone", id: "pdpa-title" }, h("span", {}, t("Keselamatan data")), t("Cara kami menjaga privasi anda.")),
+      h("p", { class: "lede" }, t("Warkah Kad komited untuk mematuhi Akta Perlindungan Data Peribadi 2010 (PDPA) Malaysia."))),
+    h("div", { class: "privacy-grid" }, ...safeguards.map(([symbol, title, body]) =>
+      h("article", {}, h("span", { class: "privacy-icon", "aria-hidden": "true" }, icon(symbol)),
+        h("h3", {}, t(title)), h("p", {}, t(body))))),
+    h("a", { class: "privacy-notice", href: "/privasi" }, t("Baca Notis Privasi"), icon("arrow")));
+}
+
 const FAQ = [
   [t("Gambar apa yang muncul apabila saya kongsi pautan di WhatsApp?"), t("Setiap rekaan kad digital disertakan dengan gambar paparan pautan yang sepadan. Di bahagian Pautan kad, pilih Tukar gambar untuk memuat naik gambar sendiri. Pilih Kembali ke gambar asal untuk menggunakan semula gambar rekaan.")],
   [t("Perlukah tetamu memuat turun aplikasi?"), t("Tidak. Tetamu hanya membuka pautan di pelayar telefon. RSVP dan ucapan dihantar terus dari kad.")],
@@ -512,6 +532,7 @@ function home({ go, detail }) {
         h("a", { href: wa("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?"), target: "_blank", rel: "noopener noreferrer" }, t("Tanya di WhatsApp")))),
 
     print,
+    privacySection(),
 
     h("section", { class: "band shell faq-band", id: "soalan" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Soalan lazim")), t("Sebelum anda bermula.")),
