@@ -1,12 +1,46 @@
 // Paying online (CHIP: FPX online banking, cards, DuitNow QR and e-wallets) for the website card and for its print-ready PDF.
 //   packagePanel  in the builder's last step: choose Asas or Premium (or move up to Premium) and pay, then publish
-//   orderPanel    the PDF (A5/A6) and printed cards (A5/A6, a quantity, posted): order, pay, follow it, download the PDF when it is ready
+//   orderPanel    A6 PDF and printed cards, with order tracking and WhatsApp proof status
 //   paymentPage   /app/cards/:id/bayaran/:pid, where CHIP sends the customer back: asks the server how the payment stands
-// When online payment is not set up (no CHIP keys), the panels fall back to WhatsApp, as before.
+import { fromIso } from "@warkah/card-kit";
 import { h, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { wa } from "./chrome.js";
-import { BORNEO_STATES, MY_STATES, PRINT_CARDS, PRINT_DELIVERY, printPriceSen } from "./print-prices.js";
+import { MY_STATES, PRINT_CARDS, PRINT_DIMENSIONS, PRINT_PDF, PRINT_SIZE, printQuote } from "./print-prices.js";
+
+export function printSummary(draft, { design, edit } = {}) {
+  const { couple = {}, host, date, venue, contacts } = draft;
+  const first = fromIso(date?.start), end = fromIso(date?.end);
+  const order = couple.first === "bride" ? ["bride", "groom"] : ["groom", "bride"];
+  const day = first && new Intl.DateTimeFormat("ms-MY", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kuala_Lumpur"
+  }).format(new Date(date.start));
+  const row = (label, value, note) => value ? h("div", { class: "brief-row" },
+    h("dt", {}, t(label)), h("dd", {}, value, note ? h("span", {}, note) : null)) : null;
+  const section = (title, step, rows) => h("section", { class: "brief-section" },
+    h("div", { class: "brief-title" }, h("h4", {}, t(title)),
+      edit ? h("button", { type: "button", class: "btn light slim", "aria-label": t("Edit {part}", { part: t(title) }),
+        onclick: () => edit(step) }, icon("edit"), t("Edit")) : null),
+    h("dl", {}, ...rows));
+  return h("section", { class: "print-brief" },
+    h("h3", {}, t("Butiran tempahan")),
+    section("Rekaan & nama", "pasangan", [
+      row("Rekaan", [design?.name || draft.theme, design?.code].filter(Boolean).join(" · ")),
+      ...order.map((who) => {
+        const person = couple[who] || {};
+        return row(who === "bride" ? "Pengantin perempuan" : "Pengantin lelaki",
+          [person.name, person.full].filter(Boolean).join(" ") || person.short,
+          person.short ? t("Nama pendek · {name}", { name: person.short }) : "");
+      }),
+      row("Tuan rumah", host?.parents?.join(" & ")),
+      row("Hashtag / Quotation", couple.hashtag)
+    ]),
+    section("Majlis", "majlis", [
+      row("Tarikh & masa", day, [first?.time, end?.time].filter(Boolean).join(" – ")),
+      row("Tempat", venue?.name, venue?.address),
+      ...(contacts || []).map((r) => row("Untuk dihubungi", [r.name, r.role].filter(Boolean).join(" · ") || r.phone, r.name && r.phone))
+    ]));
+}
 
 const RM = (n) => `RM${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const METHODS = () => h("p", { class: "pay-methods" }, icon("lock"), t("Bayaran selamat melalui CHIP: FPX perbankan dalam talian, kad debit/kredit, DuitNow QR dan e-dompet."));
@@ -37,8 +71,8 @@ export function packagePanel({ api, card, tiers }) {
     const paid = info.card.status === "paid" || info.card.status === "live";
     const kids = [];
     if (!info.online) {
-      kids.push(h("p", { class: "quiet" }, t("Hubungi kami untuk mengaktifkan pakej anda, kemudian anda boleh menerbitkan.")),
-        h("a", { class: "btn light slim", href: wa(t("Salam, saya ingin mengaktifkan kad Warkah Kad saya: {slug}", { slug: card.slug })), target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("Aktifkan melalui WhatsApp")));
+      kids.push(h("p", { class: "quiet" }, t("Bayaran CHIP tidak tersedia buat masa ini.")),
+        h("button", { type: "button", class: "btn light slim", onclick: load }, t("Cuba lagi")));
       box.replaceChildren(...kids); return;
     }
     if (paid) {
@@ -67,78 +101,119 @@ export function packagePanel({ api, card, tiers }) {
   return { node: box, reload: load };
 }
 
+const quantityKey = (id) => `warkah:print:${id}`;
+export function rememberQuantity(id, n) {
+  try { localStorage.setItem(quantityKey(id), String(n)); } catch { /* storage may be disabled */ }
+}
+function orderQuantity(id) {
+  try { return Number(localStorage.getItem(quantityKey(id))); } catch { return 0; }
+}
+
+// A step is one published pack. The list also allows jumping straight to any available quantity.
+export function packPicker(initial, onChange) {
+  const label = t("Bilangan kad fizikal");
+  const select = h("select", { "aria-label": label }, ...PRINT_CARDS.map(([n, rm]) =>
+    h("option", { value: n, selected: n === initial }, `${n} ${t("keping")} · ${RM(rm)}`)));
+  const step = (delta) => {
+    select.selectedIndex += delta;
+    changed();
+  };
+  const prev = h("button", { type: "button", "aria-label": t("Kurangkan kuantiti"), onclick: () => step(-1) }, "−");
+  const next = h("button", { type: "button", "aria-label": t("Tambah kuantiti"), onclick: () => step(1) }, "+");
+  function sync() {
+    prev.disabled = select.selectedIndex <= 0;
+    next.disabled = select.selectedIndex >= PRINT_CARDS.length - 1;
+  }
+  function changed() {
+    sync();
+    onChange(Number(select.value));
+  }
+  select.addEventListener("change", changed);
+  sync();
+  const node = h("fieldset", { class: "pack-picker" }, h("legend", {}, label),
+    h("div", { class: "pack-controls" }, prev, select, next));
+  return { node, get value() { return Number(select.value); } };
+}
+
 /**
- * The printed products of a card, bought online: the PDF (A5/A6, download it once staff have finished it) and printed cards
- * (A5/A6, a quantity from the price list, posted to an address in Malaysia). product: "pdf" | "print".
+ * PDF and print orders share a WhatsApp proof. Print also needs a quantity and shipping address.
  * ready: the names and the event are complete (what is printed); until then the panel says so instead of selling.
  */
 export function orderPanel({ api, card, ready, product = "pdf", compact = false }) {
   const box = h("section", { class: `pay-pdf${compact ? " compact" : ""}`, "aria-labelledby": `order-${card.id}-${product}` });
-  let info = null, size = "A6", quantity = PRINT_CARDS[0][0], busy = false, err = "";
+  const size = PRINT_SIZE;
+  let info = null, busy = false, err = "";
   const delivery = { name: "", phone: "", address: "", postcode: "", city: "", state: "" };
   let filled = false, again = false;   // once an order is paid, ordering more waits behind "Tempah lagi"
   const isPrint = product === "print";
-  const price = () => isPrint ? (printPriceSen(size, quantity, delivery.state || "Selangor") ?? 0) / 100 : (info?.prices?.pdf ?? 1500) / 100;
-  const fromPrice = () => isPrint ? t("dari RM{n}", { n: PRINT_CARDS[0][1] }) : RM((info?.prices?.pdf ?? 1500) / 100);
+  const picker = isPrint ? packPicker(orderQuantity(card.id), (n) => {
+    rememberQuantity(card.id, n);
+    if (info?.online) paintTotal();
+    else paint();
+  }) : null;
+  const pdfSen = () => info?.prices?.pdf ?? PRINT_PDF.priceRM * 100;
   const input = (key, label, attrs = {}) => {
     const el = h(attrs.kind === "select" ? "select" : attrs.kind === "textarea" ? "textarea" : "input", { ...(attrs.kind ? {} : { type: attrs.type || "text" }), value: delivery[key], autocomplete: attrs.autocomplete, inputmode: attrs.inputmode, maxlength: attrs.max, rows: attrs.rows },
       ...(attrs.kind === "select" ? [h("option", { value: "", disabled: true, selected: !delivery[key] }, t("Pilih negeri")), ...MY_STATES.map((st) => h("option", { value: st, selected: st === delivery[key] }, st))] : []));
     if (attrs.kind === "textarea") el.value = delivery[key];
     el.addEventListener(attrs.kind === "select" ? "change" : "input", () => { delivery[key] = el.value; if (key === "state") paintTotal(); });
-    return h("label", { class: `field ${attrs.wide ? "wide" : ""}` }, h("span", { class: "lab" }, label), el);
+    return h("label", { class: `pay-input ${attrs.wide ? "wide" : ""}` }, h("span", { class: "lab" }, label), el);
   };
-  const total = h("div", { class: "pay-total" });
+  const total = h("div", { class: "pay-total", "aria-live": "polite", "aria-atomic": "true" });
   const payBtn = h("button", { type: "button", class: "btn primary pay-go", onclick: () => buy() });
   const paintTotal = () => {
-    payBtn.disabled = busy;
-    payBtn.textContent = busy ? t("Membuka halaman bayaran…") : t("Bayar {rm}", { rm: RM(price()) });
-    if (!isPrint) { total.replaceChildren(h("span", {}, t("Jumlah")), h("strong", {}, RM(price()))); return; }
-    const row = PRINT_CARDS.find(([n]) => n === quantity);
-    const cards = row ? (size === "A6" ? row[1] : row[2]) : 0;
-    const post = BORNEO_STATES.includes(delivery.state) ? PRINT_DELIVERY.borneo : PRINT_DELIVERY.semenanjung;
-    total.replaceChildren(
-      h("span", {}, t("{n} keping {size}", { n: quantity, size })), h("span", {}, RM(cards)),
-      h("span", {}, t("Penghantaran ({where})", { where: t(post.label) })), h("span", {}, RM(post.priceRM)),
-      h("span", { class: "sum" }, t("Jumlah")), h("strong", { class: "sum" }, RM(cards + post.priceRM)));
+    const quote = isPrint ? printQuote(picker.value, delivery.state) : null;
+    const amount = isPrint ? quote?.totalSen : pdfSen();
+    payBtn.disabled = busy || amount == null;
+    payBtn.textContent = busy ? t("Membuka halaman bayaran…")
+      : amount == null ? t("Pilih negeri penghantaran") : t("Bayar {rm}", { rm: RM(amount / 100) });
+    if (picker) picker.node.disabled = busy;
+    const rows = [];
+    const add = (label, value, cls = "") => rows.push(h("span", { class: cls }, label), h("span", { class: cls }, value));
+    if (quote) {
+      add(t("Kad A6 · {n} keping", { n: picker.value }), RM(quote.cardsSen / 100));
+      add(t("E-kad PDF"), t("Percuma"));
+      add(t("Penghantaran"), quote.shipping ? RM(quote.shipping.priceRM) : t("Pilih negeri"));
+    }
+    add(t("Jumlah"), amount == null ? "—" : RM(amount / 100), "sum");
+    total.replaceChildren(...rows);
   };
   const orderRow = (p) => h("div", { class: "pay-order" },
-    h("span", { class: "pay-order-what" }, h("b", {}, p.kind === "print" ? t("{n} keping {size}", { n: p.quantity, size: p.size }) : t("PDF {size}", { size: p.size })),
+    h("span", { class: "pay-order-what" }, h("b", {}, p.kind === "print" ? t("{n} keping {size}", { n: p.quantity, size: p.size }) : t("PDF {size}", { size: p.size }), " · ", RM(p.amountRM)),
       h("small", {}, t("Dibayar {date}", { date: new Date(p.paidAt).toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" }) })),
+      h("small", {}, t("Pindaan {n}/3", { n: p.amendments || 0 })),
       p.kind === "print" && p.tracking ? h("small", {}, t("No. penjejakan: {n}", { n: p.tracking })) : null),
-    p.kind === "pdf" && p.delivered ? h("a", { class: "btn primary slim", href: api.paymentPdfUrl(card.id, p.id) }, icon("download"), t("Muat turun PDF"))
+    p.kind === "pdf" && p.hasPdf ? h("a", { class: "btn primary slim", href: api.paymentPdfUrl(card.id, p.id) }, icon("download"), t("Muat turun PDF"))
       : p.kind === "print" && p.delivered ? h("span", { class: "badge live" }, t("Sudah dipos"))
-      : h("span", { class: "badge" }, p.kind === "print" ? t("Sedang dicetak") : t("Sedang disediakan")));
+      : h("span", { class: "badge" }, p.delivered ? t("PDF disahkan") : p.proofState === "approved" ? t("Disahkan untuk cetakan")
+        : p.proofState === "sent" ? t("Semak WhatsApp") : t("Draf sedang disediakan")));
   const paint = () => {
     const head = h("div", { class: "pay-pdf-head" },
-      h("div", {}, h("h3", { id: `order-${card.id}-${product}` }, isPrint ? t("Kad fizikal") : t("Kad PDF untuk dicetak")),
-        h("p", { class: "quiet" }, isPrint ? t("Dicetak depan dan belakang dengan nama dan butiran anda, kemudian dipos ke alamat anda.") : t("Muka depan dan belakang dengan nama dan butiran anda, sedia untuk kedai cetak."))),
-      h("span", { class: "pay-price big" }, fromPrice()));
+      h("div", {}, h("h3", { id: `order-${card.id}-${product}` }, isPrint ? t("Kad fizikal A6") : t("E-kad PDF A6")),
+        h("p", { class: "quiet" }, PRINT_DIMENSIONS, " · ", isPrint ? t("Termasuk e-kad PDF percuma") : t("Melalui WhatsApp"))),
+      !isPrint ? h("span", { class: "pay-price big" }, RM(pdfSen() / 100)) : null);
     const kids = [head];
     if (!info) kids.push(h("p", { class: "quiet" }, t("Memuatkan…")));
     else {
       for (const p of info.payments.filter((x) => x.kind === product && x.status === "paid")) kids.push(orderRow(p));
+      const reorder = info.payments.some((x) => x.kind === product && x.status === "paid") && !again;
+      if (isPrint && (!reorder || !info.online)) kids.push(picker.node);
       if (!info.online) {
-        kids.push(h("a", { class: "btn light slim", href: wa(isPrint ? t("Salam, saya mahu tempah kad fizikal untuk kad saya: {slug}", { slug: card.slug }) : t("Salam, saya mahu tempah PDF (A5/A6) untuk kad saya: {slug}", { slug: card.slug })), target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("Tempah melalui WhatsApp")));
-      } else if (info.payments.some((x) => x.kind === product && x.status === "paid") && !again) {
-        kids.push(h("button", { type: "button", class: "btn light slim", onclick: () => { again = true; paint(); } }, icon("plus"), isPrint ? t("Tempah lagi") : t("Beli saiz lain")));
+        kids.push(h("a", { class: "btn light slim", href: wa(isPrint ? t("Salam, saya mahu tempah {n} keping kad fizikal A6 untuk {slug}.", { n: picker.value, slug: card.slug }) : t("Salam, saya mahu tempah PDF A6 untuk kad saya: {slug}", { slug: card.slug })), target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("Tempah melalui WhatsApp")));
+      } else if (reorder) {
+        kids.push(h("button", { type: "button", class: "btn light slim", onclick: () => { again = true; paint(); } }, icon("plus"), t("Tempah lagi")));
       } else if (!ready) {
         kids.push(h("p", { class: "quiet" }, t("Lengkapkan nama dan butiran majlis dahulu, kemudian anda boleh membuat tempahan.")));
       } else {
-        const sizes = h("div", { class: "seg", role: "radiogroup", "aria-label": t("Saiz kertas") }, ...["A6", "A5"].map((s) =>
-          h("button", { type: "button", role: "radio", "aria-checked": String(size === s), onclick: () => { size = s; paint(); } }, s === "A5" ? t("A5 (148 × 210 mm)") : t("A6 (105 × 148 mm)"))));
-        kids.push(h("div", { class: "pay-field" }, h("span", { class: "lab" }, t("Saiz")), sizes));
         if (isPrint) {
-          const qty = h("select", { class: "pay-select", "aria-label": t("Bilangan") }, ...PRINT_CARDS.map(([n, a6, a5]) => h("option", { value: n, selected: n === quantity }, `${n} ${t("keping")} · RM${size === "A6" ? a6 : a5}`)));
-          qty.addEventListener("change", () => { quantity = Number(qty.value); paintTotal(); });
-          kids.push(h("label", { class: "pay-field" }, h("span", { class: "lab" }, t("Bilangan")), qty),
-            h("fieldset", { class: "pay-address" }, h("legend", {}, t("Hantar kepada")),
+          kids.push(h("fieldset", { class: "pay-address" }, h("legend", {}, t("Maklumat penghantaran")),
               input("name", t("Nama penerima"), { autocomplete: "name", max: 80 }),
-              input("phone", t("Telefon"), { type: "tel", autocomplete: "tel", inputmode: "tel", max: 20 }),
+              input("phone", t("Nombor WhatsApp"), { type: "tel", autocomplete: "tel", inputmode: "tel", max: 20 }),
               input("address", t("Alamat"), { kind: "textarea", rows: 2, autocomplete: "street-address", max: 200, wide: true }),
               input("postcode", t("Poskod"), { inputmode: "numeric", autocomplete: "postal-code", max: 5 }),
               input("city", t("Bandar"), { autocomplete: "address-level2", max: 60 }),
               input("state", t("Negeri"), { kind: "select", wide: true })));
-        }
+        } else kids.push(h("div", { class: "pay-address" }, input("phone", t("Nombor WhatsApp untuk menerima PDF"), { type: "tel", autocomplete: "tel", inputmode: "tel", max: 20, wide: true })));
         paintTotal();
         kids.push(total, payBtn, METHODS());
         if (info.test) kids.push(h("p", { class: "pay-test" }, t("Mod ujian: tiada wang sebenar dicaj.")));
@@ -149,15 +224,18 @@ export function orderPanel({ api, card, ready, product = "pdf", compact = false 
   };
   const buy = async () => {
     err = "";
+    delivery.phone = delivery.phone.trim();
+    if (!/^\+?[0-9][0-9 -]{7,18}$/.test(delivery.phone) || !/^\d{8,15}$/.test(delivery.phone.replace(/\D/g, ""))) {
+      err = t("Semak nombor WhatsApp."); paint(); return;
+    }
     if (isPrint) {
       const d = Object.fromEntries(Object.entries(delivery).map(([k, v]) => [k, String(v).trim()]));
       if (Object.values(d).some((v) => !v)) { err = t("Isi semua butiran penghantaran."); paint(); return; }
       if (!/^\d{5}$/.test(d.postcode)) { err = t("Poskod mesti 5 angka."); paint(); return; }
-      if (!/^\+?[0-9][0-9 -]{7,18}$/.test(d.phone)) { err = t("Semak nombor telefon."); paint(); return; }
       Object.assign(delivery, d);
     }
     busy = true; paint();
-    const body = isPrint ? { kind: "print", size, quantity, delivery: { ...delivery } } : { kind: "pdf", size };
+    const body = isPrint ? { kind: "print", size, quantity: picker.value, delivery: { ...delivery } } : { kind: "pdf", size, whatsapp: delivery.phone };
     if (!(await go_(api, card.id, body, (m) => { err = m; }))) { busy = false; paint(); }
   };
   paint();
@@ -189,9 +267,9 @@ export function paymentPage(ctx, cardId, pid) {
         h("h2", {}, t("Terima kasih, bayaran diterima")),
         h("p", { class: "quiet" }, `${what} · ${RM(p.amountRM)}`),
         p.kind === "pdf"
-          ? h("p", {}, t("Kami sedang menyediakan PDF anda. Ia akan muncul di halaman kad anda untuk dimuat turun sebaik sahaja siap."))
+          ? h("p", {}, t("Kami akan hantar PDF melalui WhatsApp untuk semakan. Anda boleh minta sehingga 3 pusingan pindaan."))
           : p.kind === "print"
-            ? h("p", {}, t("Kami akan mencetak dan mengeposkan kad anda. Nombor penjejakan dipaparkan di halaman kad anda sebaik sahaja ia dipos."))
+            ? h("p", {}, t("Kami akan hantar e-kad PDF percuma melalui WhatsApp. Semak dan minta sehingga 3 pusingan pindaan. Kami hanya mencetak selepas anda sahkan."))
             : h("p", {}, t("Pakej anda sudah aktif. Lihat pratonton terakhir dan terbitkan kad anda.")),
         h("div", { class: "actions" },
           p.kind !== "card" ? back(`/app/cards/${cardId}`, t("Ke halaman kad"), true) : back(`/app/cards/${cardId}/terbit`, t("Terbitkan kad"), true),

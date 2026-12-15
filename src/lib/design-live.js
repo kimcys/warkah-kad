@@ -90,7 +90,7 @@ const tlArt = (row) => (row.icon === "jam" && /tetamu|guest|ketibaan/i.test(row.
 const SECTIONS = {
   mempelai: ".section-card.mempelai", countdown: ".section-card.countdown", programme: ".section-card.programme", doa: ".section-card.doa",
   rsvp: ".section-card.rsvp-summary", wishes: ".section-card.wishes", ayat: ".section-card.ayat", dressCode: ".section-card.dresscode",
-  venueSign: ".section-card.venue-sign", gifts: ".section-card.gifts", gallery: ".section-card.gallery", portraits: "#couple.section-card"
+  gifts: ".section-card.gifts", gallery: ".section-card.gallery", portraits: "#couple.section-card"
 };
 
 // Where a field without a place of its own on the card is shown.
@@ -100,8 +100,12 @@ const SECTION_FOR = [
   [/^aturcara/, "#programme"],
   [/^ayat/, "#ayat"],
   [/^dressCode/, "#dressCode"],
-  [/^couple\.face|parentsHtml|^host\.parents/, "#mempelai, .section-card.mempelai"],
+  [/^couple\.face|^host\.parents/, "#mempelai, .section-card.mempelai"],
   [/^rsvp/, "#rsvpSummary"],
+  [/^portrait/, "#couple"],
+  [/^gallery/, "#gallery"],
+  [/^couple\.bride\.parentsHtml/, ".mempelai-bride"],
+  [/^couple\.groom\.parentsHtml/, ".mempelai-groom"],
   [/^couple|^palette|^theme/, "#home"]
 ];
 
@@ -125,6 +129,15 @@ export function designLive(index) {
     const style = doc.createElement("style");
     style.textContent = "wk-f{display:inline}.wk-hide{display:none!important}";
     doc.head.append(style);
+    // Only public samples use the demo recording. Editing a field can open this frame automatically.
+    const audio = doc.getElementById("bgAudio");
+    if (audio) {
+      audio.pause();
+      audio.replaceChildren();
+      doc.getElementById("musicNavButton")?.remove();
+      const nav = doc.querySelector(".bottom-nav");
+      nav?.style.setProperty("--nav-count", nav.querySelectorAll("button").length);
+    }
     page = readPage(doc);
     ready = true; opened = false;
     apply();
@@ -213,6 +226,104 @@ export function designLive(index) {
     return 1600;
   }
 
+  // The sample site captures a fixed limit when it starts. Keep its stepper in sync with the draft.
+  function updateGuests(doc, max, lang) {
+    const field = doc.getElementById("guestsField");
+    const input = field?.querySelector('[name="guests"]');
+    if (!input) return;
+    const limit = Math.min(10, Math.max(1, Math.floor(Number(max) || 2)));
+    const label = field.querySelector(".rsvp-stepper-text small");
+    if (label) label.textContent = lang === "en" ? `Max. ${limit}, including you` : `Maksimum ${limit} orang termasuk anda`;
+    if (input.tagName === "SELECT") {
+      const selected = Number(input.value) || 1;
+      input.replaceChildren(...Array.from({ length: limit }, (_, i) => new Option(String(i + 1), String(i + 1))));
+      input.value = String(Math.min(selected, limit));
+      return;
+    }
+    input.max = String(limit);
+    const sync = () => {
+      const n = Math.min(Number(input.max), Math.max(1, Number(input.value) || 1));
+      input.value = String(n);
+      field.querySelectorAll("[data-step]").forEach((b) => {
+        b.disabled = Number(b.dataset.step) < 0 ? n <= 1 : n >= Number(input.max);
+      });
+    };
+    sync();
+    if (page.stepper) return;
+    page.stepper = true;
+    field.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-step]");
+      if (!button) return;
+      event.stopImmediatePropagation();
+      input.value = String(Number(input.value) + Number(button.dataset.step));
+      sync();
+    }, true);
+    input.form?.addEventListener("change", sync);
+    input.form?.addEventListener("reset", () => setTimeout(sync));
+  }
+
+  function updateContacts(doc, rows) {
+    doc.querySelectorAll("#contactPanel .contact-card").forEach((el, i) => {
+      const phone = rows[i]?.phone || "";
+      const number = phone.replace(/\D/g, "").replace(/^0/, "60");
+      const tel = el.querySelector("span");
+      if (tel) tel.textContent = phone;
+      el.querySelectorAll("a").forEach((a) => {
+        if (number) a.href = a.classList.contains("primary-button") ? `https://wa.me/${number}` : `tel:+${number}`;
+        else a.removeAttribute("href");
+      });
+    });
+    const list = doc.querySelector("#contactPanel .contact-list");
+    if (list && !page.emptyContacts) {
+      page.emptyContacts = doc.createElement("p");
+      page.emptyContacts.textContent = t("Tambah nama dan nombor telefon untuk dipaparkan di sini.");
+      list.after(page.emptyContacts);
+    }
+    if (page.emptyContacts) page.emptyContacts.hidden = rows.length > 0;
+  }
+
+  function updatePhotos(doc, portraits, gallery, couple) {
+    for (const who of ["groom", "bride"]) {
+      const img = doc.querySelector(`#couple .portrait-${who} img`);
+      if (!img) continue;
+      img.closest("figure")?.classList.toggle("wk-hide", !portraits[who]);
+      img.alt = couple?.[who]?.short || "";
+      img.loading = "eager";
+      if (!portraits[who]) { img.removeAttribute("src"); img.removeAttribute("data-lightbox"); }
+      else {
+        img.dataset.lightbox = "portrait";
+        if (img.getAttribute("src") !== portraits[who]) img.src = portraits[who];
+      }
+    }
+    // Keep the theme's viewport, controls and lightbox. Only the slides change.
+    const track = doc.querySelector("#gallery [data-carousel-track]");
+    if (!track) return;
+    const key = JSON.stringify(gallery.map((photo) => photo.src));
+    if (key !== page.galleryKey) {
+      page.galleryKey = key;
+      track.replaceChildren(...gallery.map((photo) => {
+        const slide = doc.createElement("figure");
+        slide.className = "carousel-slide";
+        const img = doc.createElement("img");
+        img.dataset.lightbox = "gallery";
+        img.loading = "lazy";
+        img.decoding = "async";
+        if (photo.width && photo.height) {
+          img.width = photo.width;
+          img.height = photo.height;
+        }
+        img.src = photo.src;
+        slide.append(img);
+        return slide;
+      }));
+    }
+    // Caption edits should not restart autoplay or move the current slide.
+    gallery.forEach((photo, i) => {
+      const img = track.children[i].firstElementChild;
+      if (img.alt !== photo.alt) img.alt = photo.alt;
+    });
+  }
+
   function apply() {
     if (!ready || !last || !page) return;
     const doc = frame.contentDocument;
@@ -233,7 +344,7 @@ export function designLive(index) {
       if (el.textContent !== v) el.textContent = v;
     }
 
-    // parents on each person's page (one father and one mother: the parents of the person named first), with their "Putera kepada" line
+    // Each doodle has its own parents and relationship line.
     for (const who of ["groom", "bride"]) {
       const lines = htmlToLines(mine.couple?.[who]?.parentsHtml || "");
       for (const sec of doc.querySelectorAll(`.mempelai-${who}`)) {
@@ -280,8 +391,9 @@ export function designLive(index) {
       }
     }
 
-    // the venue drawing (paper designs): the customer's pick, or the one its name points to, in the design's colours
+    // The scene templates only use the illustration in the public sample.
     for (const wrap of doc.querySelectorAll(".venue-art-wrap")) {
+      if (wrap.classList.contains("scene-art")) { wrap.remove(); continue; }
       const kind = venueArtFor(mine.venue || {});
       if (wrap.dataset.kind === kind) continue;
       const label = VENUE_ARTS.find((a) => a.id === kind);
@@ -315,15 +427,27 @@ export function designLive(index) {
       let off = features[key] === false;
       if (key === "gifts") off = features.gifts === false && features.duitnow === false;
       if (key === "dressCode") off = features.dressCode === false || !(mine.dressCode?.colors || []).length;
-      if (key === "gallery") off = features.gallery === false || !(draft?.gallery || []).length;
+      if (key === "gallery") off ||= !last.gallery?.length;
+      if (key === "portraits") off ||= !(last.portraits?.groom || last.portraits?.bride);
       if (key === "programme") off = features.programme === false;
       doc.querySelectorAll(sel).forEach((s) => s.classList.toggle("wk-hide", off));
     }
-    // the Tempat page (with the venue drawing) takes the sign's place when the sign is switched off; the sample carries it hidden
-    const signOn = features.venueSign !== false;
-    doc.querySelectorAll('[data-live-only="venue"]').forEach((s) => { s.style.display = signOn ? "none" : ""; });
+    // The sample keeps both layouts so switching the sign on and off works without reloading.
+    for (const section of doc.querySelectorAll("#venue, #venueSign")) {
+      section.style.display = (section.id === "venueSign") === !!features.venueSign ? "" : "none";
+    }
 
+    updateContacts(doc, mine.contacts || []);
+    updateGuests(doc, draft?.rsvp?.maxGuests, lang);
+    updatePhotos(doc, last.portraits || {}, last.gallery || [], mine.couple);
     if (changedPath) follow(doc, changedPath, mine);
+    else { clearTimeout(followTimer); closePreviewPanel(doc); }
+  }
+
+  function closePreviewPanel(doc) {
+    if (!page.panel) return;
+    if (!page.panel.hidden) page.panel.querySelector(".panel-close")?.click();
+    page.panel = null;
   }
 
   /** Brings the field being edited into view, only when none of its places on the card is in sight; pages land whole, never half. */
@@ -342,6 +466,20 @@ export function designLive(index) {
       return sec ? [sec] : [];
     };
     const go = (instant) => {
+      if (doc !== frame.contentDocument) return;
+      const panelId = /^contacts/.test(path) ? "contactPanel" : /^rsvp/.test(path) ? "rsvpPanel" : "";
+      if (panelId) {
+        const panel = doc.getElementById(panelId);
+        if (panel?.hidden) {
+          const active = document.activeElement;
+          const trigger = doc.querySelector(`[data-panel="${panelId}"]:not([data-page])`) || doc.querySelector(`[data-panel="${panelId}"]`);
+          trigger?.click();
+          if (active !== frame && document.activeElement === frame) active?.focus({ preventScroll: true });
+        }
+        page.panel = panel;
+        return;
+      }
+      closePreviewPanel(doc);
       const targets = findTargets();
       if (!targets.length) return;
       const H = frame.contentWindow.innerHeight;
@@ -350,12 +488,12 @@ export function designLive(index) {
       scrollToPage(doc, targets[0], instant);
     };
     clearTimeout(followTimer);   // one scroll when typing pauses: overlapping smooth scrolls fight the card's page snapping
-    if (!wait) { followTimer = setTimeout(() => go(false), 260); return; }
+    if (!wait && !doc.body.classList.contains("card-closed") && !doc.getElementById("card")?.classList.contains("is-locked")) { followTimer = setTimeout(() => go(false), 260); return; }
     // the card scrolls (and can be measured) only once its opening has finished, which differs by design: wait for it, up to 6 s
     const started = Date.now();
     const whenOpen = () => {
       const opening = doc.getElementById("opening");
-      const locked = doc.getElementById("card")?.classList.contains("is-locked") || (opening && !opening.hidden);
+      const locked = doc.body.classList.contains("card-closed") || doc.getElementById("card")?.classList.contains("is-locked") || (opening && !opening.hidden);
       if (locked && Date.now() - started < 6000) { followTimer = setTimeout(whenOpen, 150); return; }
       go(true);
     };

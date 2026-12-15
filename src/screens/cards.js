@@ -1,47 +1,47 @@
 // Owner routes under /app/cards
 //   /app/cards                  Kad saya: every card with its design, couple, status and what is left
-//   /app/cards/new              a new card: pick a design (or arrive with ?theme= from the public catalogue), confirm package and language, create once
+//   /app/cards/new              a new card: pick a design (or arrive with ?theme= from the public catalogue), confirm product and options, create once
 //   /app/cards/<id>             one card: Edit maklumat, Pautan kad, Ucapan & RSVP and (when chosen) Hadiah
 //   /app/cards/<id>/<step>      the editor: six steps, autosave, the design sample beside the form; the sixth step is Pautan kad
 //   /app/cards/<id>/guests      responses kept in the account (moderation, history while unpublished)
 //   /app/cards/<id>/hadiah      the gift list and its claims
 // What is a valid card, what is missing and what each step asks comes from @warkah/card-kit; the rules of the form are in lib/card-form.js.
+import "../landing.css";
 import "../cards.css";
 import { ASSET_RULES, effectiveFeatures, isNoop, mergePatch, suggestSlug, venueArtFor } from "@warkah/card-kit";
 import { h, icon, toast } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 import { openSheet } from "../lib/sheet.js";
 import { isSignedOut } from "../lib/session.js";
-import { wa } from "../lib/chrome.js";
-import { artImage, designFor, designLine, designTile, FAMILIES, loadDesigns, matches, releaseTiles, toneOf } from "../lib/catalog.js";
+import { printArtwork, artImage, designFor, designLine, designTile, FAMILIES, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
 import { cardErrorMessage, createAutosaver, expiryText, publishGate, publishPanelState, previewPanelState, previewWorking, nextGiftId, versionedUrl, progressText, readValue, savedText, stepFields, stepStats, writeValue } from "../lib/card-form.js";
-import { ayatField, culturePill, renderField } from "../lib/card-fields.js";
+import { eventSchedule, ayatField, culturePill, renderField } from "../lib/card-fields.js";
 import { liveCard } from "../lib/live-card.js";
 import { designLive } from "../lib/design-live.js";
-import { orderPanel, packagePanel, paymentPage, pdfPanel } from "../lib/pay-panel.js";
+import { packPicker, rememberQuantity, printSummary, orderPanel, packagePanel, paymentPage, pdfPanel } from "../lib/pay-panel.js";
 import { featureToggles, galleryField, giftsField, imageBox } from "../lib/card-media.js";
 import { PrepError, prepMessage, prepareImage } from "../lib/image-prep.js";
 // the design details dialog lives with the public catalogue: loaded when first opened (a static import would tie the chunks in a cycle)
 const openDesign = (...args) => import("./landing.js").then((m) => m.openDesign(...args));
 
-const MAX_CARDS = 3;
 const STATUS_LABEL = { draft: "Draf", paid: "Diaktifkan", live: "Diterbitkan", archived: "Diarkibkan" };
 const SECTION_HEADINGS = {
-  "couple.groom.name": "Pengantin lelaki", "couple.bride.name": "Pengantin perempuan", "couple.first": "Susunan nama", "host.parents": "Ibu bapa",
+  "couple.groom.full": "Pengantin lelaki", "couple.bride.full": "Pengantin perempuan", "couple.first": "Susunan nama", "host.parents": "Ibu bapa",
   "date.start": "Tarikh dan masa", "venue.name": "Tempat", "aturcara": "Atur cara majlis", "contacts": "Untuk dihubungi", "rsvp.maxGuests": "RSVP",
   "ayat.ref": "Ayat Al-Quran", "gifts.items": "Senarai hadiah", "duitnow.image": "DuitNow", "dressCode.colors": "Tema warna / pakaian",
   "theme": "Rekaan", "palette": "Warna", "couple.face.groom": "Wajah pengantin", "music.src": "Muzik latar"
 };
 const STEP_INTRO = {
-  pasangan: "Nama penuh, nama pendek dan nama ibu bapa (pilihan) seperti yang ingin dicetak.",
+  pasangan: "Nama penuh, nama pendek dan tuan rumah yang menjemput tetamu.",
   majlis: "Tarikh, tempat, arah ke lokasi, atur cara dan RSVP.",
-  gaya: "Rekaan, wajah pengantin dan muzik.",
-  gambar: "Gambar untuk paparan pautan di WhatsApp, potret dan galeri.",
+  gaya: "Rekaan, wajah pengantin, nama ibu bapa, potret dan muzik.",
+  gambar: "Muat naik dan susun gambar untuk galeri kad anda.",
   tambahan: "Pilih bahagian yang muncul dalam kad anda. Jawapan yang telah diisi kekal walaupun bahagian dimatikan.",
   terbit: "Semak maklumat, alamat dan pratonton kad anda, kemudian terbitkan dan kongsi."
 };
-const PREPARE_PRINT = "Sediakan nama penuh anda berdua, nama bapa dan ibu (tuan rumah majlis, jika mahu dicetak), tarikh dan waktu majlis, nama tempat, pautan Google Maps dan Waze (untuk kod QR), serta atur cara.";
-const PREPARE = "Sediakan nama penuh anda berdua, nama bapa dan ibu tuan rumah majlis (jika mahu dipaparkan), tarikh dan waktu majlis, nama tempat, pautan Google Maps dan Waze, serta atur cara. Pilih satu gambar untuk paparan pautan di WhatsApp. Anda boleh simpan draf dan sambung kemudian.";
+const proofNote = (product) => product === "print"
+  ? t("Termasuk e-kad PDF percuma. Warkah akan hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Kami hanya mencetak selepas anda sahkan.")
+  : t("Warkah akan hantar e-kad PDF melalui WhatsApp untuk semakan. Anda boleh minta sehingga 3 pusingan pindaan.");
 
 /** /app/cards, /app/cards/new, /app/cards/<id>, /app/cards/<id>/<step|guests|hadiah> */
 export function cardsView(ctx, rest = []) {
@@ -82,7 +82,7 @@ async function cardsHome(ctx) {
     const d = designFor(designs, c.theme);
     const open = `/app/cards/${c.id}`;
     return h("article", { class: "mycard" },
-      linkTo(ctx, open, h("span", { class: "mycard-art", style: `--tone:${toneOf(d)}` }, d ? artImage(d, { alt: "" }) : h("span", { class: "quiet" }, t("Tiada rekaan")), statusBadge(c.status))),
+      linkTo(ctx, open, h("span", { class: "mycard-art", style: `--tone:${toneOf(d)}` }, c.product === "print" || c.product === "pdf" ? printArtwork(d, true) : d ? artImage(d, { alt: "" }) : h("span", { class: "quiet" }, t("Tiada rekaan")), statusBadge(c.status))),
       h("div", { class: "mycard-body" },
         h("h2", {}, linkTo(ctx, open, c.names || t("Kad tanpa nama"))),
         h("p", { class: "quiet" }, [d ? `${d.name}${d.code ? ` · ${d.code}` : ""}` : t("Rekaan belum dipilih"), c.product === "pdf" ? t("PDF sahaja") : c.product === "print" ? t("Kad fizikal") : `/${c.slug}`].join(" · ")),
@@ -92,35 +92,26 @@ async function cardsHome(ctx) {
           h("button", { type: "button", class: "btn primary slim", onclick: () => go(open) }, t("Urus kad")),
           h("button", { type: "button", class: "btn light slim", onclick: () => go(`${open}/pasangan`) }, t("Edit maklumat")))));
   };
-  const room = cards.length < MAX_CARDS;
   show(page(
-    header(t("Kad saya"), null, room && cards.length ? h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, icon("plus"), t("Kad baharu")) : null, t("Akaun anda")),
+    header(t("Kad saya"), null, cards.length ? h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, icon("plus"), t("Kad baharu")) : null, t("Akaun anda")),
     cards.length
       ? h("div", { class: "mycards" }, ...cards.map(tile),
-          room ? h("button", { type: "button", class: "mycard-new", onclick: () => go("/app/cards/new") }, icon("plus"), h("strong", {}, t("Cipta kad baharu")), h("span", { class: "quiet" }, t("Anda boleh mempunyai sehingga tiga kad."))) : null)
+          h("button", { type: "button", class: "mycard-new", onclick: () => go("/app/cards/new") }, icon("plus"), h("strong", {}, t("Cipta kad baharu"))))
       : h("div", { class: "empty big" },
           h("img", { src: "/brand/seal.webp", alt: "", width: 64, height: 64 }),
           h("h2", {}, t("Cipta kad jemputan pertama anda")),
           h("p", {}, t("Pilih rekaan daripada koleksi, isi maklumat majlis dan lihat pratonton kad anda sendiri sebelum diterbitkan.")),
-          h("div", { class: "actions centered" }, h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, t("Pilih rekaan")))),
-    room ? null : h("p", { class: "quiet" }, t("Anda sudah mempunyai tiga kad, had satu akaun."))));
+          h("div", { class: "actions centered" }, h("button", { class: "btn primary", onclick: () => go("/app/cards/new") }, t("Pilih rekaan"))))));
 }
 
-/* ---------- a new card: a design, then confirm package and language, then one create ---------- */
+/* ---------- a new card: choose a design, then confirm the product and its options ---------- */
 
 async function newCard(ctx) {
   const { api, show, page, header, waiting, go } = ctx;
   show(waiting(t("Kad baharu")));
-  let catalogue, designs, cards;
-  try { [catalogue, designs, cards] = await Promise.all([api.loadCatalogue(), loadDesigns(), api.listCards()]); } catch (e) { return failed(ctx, e, () => newCard(ctx), t("Kad baharu")); }
+  let catalogue, designs;
+  try { [catalogue, designs] = await Promise.all([api.loadCatalogue(), loadDesigns()]); } catch (e) { return failed(ctx, e, () => newCard(ctx), t("Kad baharu")); }
   const back = backTo(ctx, "/app/cards", t("Kad saya"));
-
-  if (cards.length >= MAX_CARDS) {
-    show(page(header(t("Kad baharu"), back),
-      h("div", { class: "notice warning", role: "status" }, icon("alert"), h("span", { class: "msg" }, h("strong", {}, t("Anda sudah mempunyai tiga kad, had satu akaun.")), h("span", {}, t("Teruskan salah satu kad anda di bawah, atau hubungi kami jika perlukan kad keempat.")))),
-      h("ul", { class: "linklist" }, ...cards.map((c) => h("li", {}, linkTo(ctx, `/app/cards/${c.id}`, h("strong", {}, c.names || t("Kad tanpa nama")), h("span", { class: "quiet" }, `/${c.slug}`), icon("arrow")))))));
-    return;
-  }
 
   const q = new URLSearchParams(location.search);
   const known = new Set(designs.map((d) => d.theme));
@@ -129,7 +120,11 @@ async function newCard(ctx) {
 
   if (!theme) {
     // Step 1: the catalogue, inside the account. Choosing goes through the same detail as the public site.
-    const pick = (d) => openDesign(d, { onUse: (x, product) => { setQuery({ theme: x.theme, product }); newCard(ctx); } });
+    const chosen = q.get("product");
+    const pick = (d) => {
+      if (chosen === "print" || chosen === "pdf") { setQuery({ theme: d.theme }); return newCard(ctx); }
+      return openDesign(d, { onUse: (x, product) => { setQuery({ theme: x.theme, product }); newCard(ctx); } });
+    };
     show(page(header(t("Pilih rekaan"), back, null, t("Kad baharu · Langkah 1 daripada 2")), pickerGrid({ designs, onOpen: pick })));
     return;
   }
@@ -137,8 +132,9 @@ async function newCard(ctx) {
   // Step 2: confirm. Nothing is created until "Cipta draf".
   const d = designFor(designs, theme);
   let tier = catalogue.tiers.some((x) => x.id === q.get("tier")) ? q.get("tier") : "full";
-  let lang = q.get("lang") === "en" ? "en" : "ms";
   let product = ["digital", "pdf", "print"].includes(q.get("product")) ? q.get("product") : "digital";
+  const quantity = packPicker(Number(q.get("quantity")), (n) => setQuery({ quantity: n }));
+  const artwork = h("div", { class: "confirm-art", style: `--tone:${toneOf(d)}` });
   const radios = (name, options, value, onPick) => {
     const group = h("div", { class: "choice-row", role: "radiogroup", "aria-label": name });
     const draw = (v) => group.replaceChildren(...options.map((o) => h("button", { type: "button", role: "radio", class: "choice", "aria-checked": String(o.id === v), onclick: () => { draw(o.id); onPick(o.id); } },
@@ -153,13 +149,14 @@ async function newCard(ctx) {
     if (creating) return;                    // one create per press: a double tap or a slow network never makes two cards
     creating = true; create.disabled = true; create.setAttribute("aria-busy", "true"); err.hidden = true;
     try {
-      const made = await api.createCard({ lang, theme, product, ...(product === "digital" ? { tier } : {}) });
+      const made = await api.createCard({ theme, product, ...(product === "digital" ? { tier } : {}) });
+      if (product === "print") rememberQuantity(made.card.id, quantity.value);
       history.replaceState({}, "", `/app/cards/${made.card.id}`);   // back from the editor lands on the card, never on "create" again
       go(`/app/cards/${made.card.id}/pasangan`);
     } catch (e) {
       creating = false; create.disabled = false; create.removeAttribute("aria-busy");
       if (isSignedOut(e)) return ctx.signIn();
-      err.replaceChildren(icon("alert"), h("span", { class: "msg" }, h("strong", {}, cardErrorMessage(e)), e?.code === "card_limit" ? linkTo(ctx, "/app/cards", t("Lihat kad saya")) : null));
+      err.replaceChildren(icon("alert"), h("span", { class: "msg" }, h("strong", {}, cardErrorMessage(e))));
       err.hidden = false;
     }
   });
@@ -168,30 +165,25 @@ async function newCard(ctx) {
   const productOptions = PRODUCT_CHOICES().map((p) => ({ id: p.id, label: `${p.title} · ${p.price}`, sub: p.sub }));
   const tierBox = h("fieldset", { class: "group", hidden: product !== "digital" }, h("legend", {}, t("Pakej")), radios(t("Pakej"), tierOptions, tier, (v) => { tier = v; setQuery({ tier: v }); }),
     h("p", { class: "quiet" }, t("Bayar bila kad anda sudah siap. Anda boleh membina dan melihat pratonton dahulu.")));
-  const prepare = h("span", {});
   const printNote = h("p", { class: "quiet", hidden: product === "digital" });
   const paintProduct = () => {
+    quantity.node.hidden = product !== "print";
+    artwork.replaceChildren(product === "digital" ? artImage(d, { alt: d.name, lazy: false }) : printArtwork(d));
     tierBox.hidden = product !== "digital";
     printNote.hidden = product === "digital";
-    printNote.textContent = product === "pdf"
-      ? t("Isi nama dan butiran majlis, lihat pratonton, kemudian pilih saiz dan bayar RM15. PDF dimuat turun dari halaman kad anda sebaik sahaja siap.")
-      : t("Isi nama dan butiran majlis, lihat pratonton, kemudian pilih saiz, bilangan dan alamat penghantaran, dan bayar. Kami cetak dan poskan kepada anda.");
-    prepare.textContent = product === "digital" ? t(PREPARE) : t(PREPARE_PRINT);
+    printNote.textContent = proofNote(product);
   };
   paintProduct();
   show(page(header(t("Sahkan pilihan anda"), back, null, t("Kad baharu · Langkah 2 daripada 2")),
     h("div", { class: "confirm-new" },
-      h("div", { class: "confirm-art", style: `--tone:${toneOf(d)}` }, artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false })),
+      artwork,
       h("div", { class: "confirm-form" },
         h("p", { class: "overline" }, designLine(d)),
         h("h2", {}, d.name),
         d.description ? h("p", { class: "quiet" }, d.description) : null,
         h("button", { type: "button", class: "linkbtn", onclick: () => { setQuery({ theme: "" }); newCard(ctx); } }, t("Tukar rekaan")),
         h("fieldset", { class: "group" }, h("legend", {}, t("Produk")), radios(t("Produk"), productOptions, product, (v) => { product = v; setQuery({ product: v }); paintProduct(); }), printNote),
-        tierBox,
-        h("fieldset", { class: "group" }, h("legend", {}, t("Bahasa kad")), radios(t("Bahasa kad"), [{ id: "ms", label: "Bahasa Malaysia" }, { id: "en", label: "English" }], lang, (v) => { lang = v; setQuery({ lang: v }); }),
-          h("p", { class: "quiet" }, t("Perkataan tetap dalam kad (butang, tajuk, mesej) ditulis dalam bahasa ini. Apa yang anda taip kekal seperti yang ditulis."))),
-        h("div", { class: "notice info" }, icon("edit"), h("span", { class: "msg" }, h("strong", {}, t("Apa yang perlu disediakan")), prepare)),
+        quantity.node, tierBox,
         err,
         h("div", { class: "actions" }, create, h("button", { type: "button", class: "btn light", onclick: () => go("/app/koleksi") }, t("Lihat koleksi")))))));
 }
@@ -230,7 +222,7 @@ async function cardOverview(ctx, id) {
   const state = publishPanelState(pub);
   const live = card.status === "live" && pub?.url;
   const printed = (card.product || "digital") !== "digital";
-  const firstMissing = Object.entries(stepStats(status)).find(([sid, s]) => sid !== "terbit" && (!printed || ["pasangan", "majlis"].includes(sid)) && (s.missing || s.problems))?.[0] || "pasangan";
+  const firstMissing = Object.entries(stepStats(status)).find(([sid, s]) => (!printed || ["pasangan", "majlis"].includes(sid)) && (s.missing || s.problems))?.[0] || "pasangan";
   const linkState = live ? (state === "changed" ? t("Diterbitkan · ada perubahan belum diterbitkan") : t("Diterbitkan")) : status.ready ? t("Sedia untuk pratonton") : t("Lengkapkan maklumat dahulu");
 
   const task = ({ ic, title, body, path, href, locked = "", extra = null }) => {
@@ -241,7 +233,7 @@ async function cardOverview(ctx, id) {
   };
   const tasks = printed ? [
     task({ ic: "edit", title: t("Edit maklumat"), body: card.printReady ? t("Nama dan butiran majlis lengkap.") : t("Seterusnya: {step}.", { step: t(stepTitle(firstMissing)) }), path: `/app/cards/${id}/${card.printReady ? "pasangan" : firstMissing}` }),
-    task({ ic: "check", title: t("Semak & bayar"), body: card.product === "pdf" ? t("Pilih saiz, bayar dan muat turun PDF.") : t("Pilih saiz, bilangan dan alamat, kemudian bayar."), path: `/app/cards/${id}/bayar` })
+    task({ ic: "check", title: t("Semak & bayar"), body: card.product === "pdf" ? t("Isi nombor WhatsApp untuk menerima PDF A6.") : t("Pilih bilangan kad A6 dan isi alamat penghantaran."), path: `/app/cards/${id}/bayar` })
   ] : [
     task({ ic: "edit", title: t("Edit maklumat"), body: status.ready ? t("Semua maklumat wajib lengkap.") : t("{done} daripada {total} siap. Seterusnya: {step}.", { ...status.completeness, step: t(stepTitle(firstMissing)) }), path: `/app/cards/${id}/${status.ready ? "pasangan" : firstMissing}` }),
     task({ ic: "link", title: t("Pautan kad"), body: live ? pub.url.replace(/^https?:\/\//, "") : linkState, path: `/app/cards/${id}/terbit` }),
@@ -255,9 +247,9 @@ async function cardOverview(ctx, id) {
   show(page(header(card.names || t("Kad tanpa nama"), backTo(ctx, "/app/cards", t("Kad saya")), statusBadge(card.status), d ? designLine(d) + ` · ${d.name}` : ""),
     h("div", { class: "overview" },
       h("div", { class: "overview-art" },
-        h("div", { class: "stage-art", style: `--tone:${toneOf(d)}` }, d ? artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false }) : null),
+        h("div", { class: "stage-art", style: `--tone:${toneOf(d)}` }, printed ? printArtwork(d) : d ? artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false }) : null),
         h("div", { class: "actions" },
-          h("button", { type: "button", class: "btn light slim", onclick: () => go(`/app/cards/${id}/gaya`) }, t("Tukar rekaan")),
+          h("button", { type: "button", class: "btn light slim", onclick: () => go(`/app/cards/${id}/${printed ? "pasangan" : "gaya"}`) }, t("Tukar rekaan")),
           live ? h("a", { class: "btn light slim", href: pub.url, target: "_blank", rel: "noopener noreferrer" }, t("Buka kad")) : null)),
       h("div", { class: "overview-main" },
         printed
@@ -272,13 +264,40 @@ async function cardOverview(ctx, id) {
         printed ? orderPanel({ api, card, ready: !!card.printReady, product: card.product }) : pdfPanel({ api, card, ready: !!card.printReady }),
         h("p", { class: "quiet" }, printed ? (card.product === "pdf" ? t("PDF sahaja") : t("Kad fizikal")) : t("Pakej {tier} · Alamat /{slug}", { tier: card.tier === "custom" ? "Reka Khas" : (card.tier === "full" ? "Premium" : "Asas"), slug: card.slug }))))));
 }
-/** The steps of a PDF or printed cards: the form's Pasangan, Majlis and Gaya (without RSVP and music, which are not printed), then the order. */
-function printSteps(all) {
-  const skip = new Set(["rsvp.maxGuests", "music.src"]);
-  return [...all.filter((s) => ["pasangan", "majlis", "gaya"].includes(s.id)).map((s) => ({ ...s, fields: s.fields.filter((f) => !skip.has(f.path)) })),
-    { id: "bayar", title: "Semak & bayar", fields: [] }];
+// The print brief uses only copy that can appear on the artwork.
+function editorSteps(all, printed, features) {
+  const fields = new Map(all.flatMap((s) => s.fields).map((f) => [f.path, f]));
+  const pick = (...keys) => keys.map((key) => fields.get(key));
+  const names = all.find((s) => s.id === "pasangan").fields.map((f) => {
+    if (f.path === "couple.hashtag") return { ...f, label: "Hashtag / Quotation (Pilihan)" };
+    if (f.path === "host.parents") return { ...f, help: "Pilihan. Nama yang akan tertera pada bahagian jemputan." };
+    if (printed && f.path === "couple.first") return { ...f, help: "Pilih nama yang ingin dicetak dahulu." };
+    if (printed && f.path.endsWith(".short")) return { ...f, help: "Nama pada muka depan kad." };
+    return f;
+  });
+  if (printed) return [
+    { id: "pasangan", title: "Rekaan & nama", fields: [fields.get("theme"), ...names] },
+    { id: "majlis", title: "Butiran majlis", fields: [
+      ...pick("date.start", "venue.name"), { path: "venue.address", kind: "longtext", label: "Alamat tempat (pilihan)" },
+      { ...fields.get("contacts"), help: "Pilihan. Untuk tetamu pada kad. Nombor WhatsApp bagi semakan PDF diisi semasa pesanan." }] },
+    { id: "bayar", title: "Semak & bayar", fields: [] }
+  ];
+  return all.filter((s) => s.id !== "gambar" || features.gallery).map((s) => {
+    if (s.id === "pasangan") return { ...s, fields: names };
+    if (s.id === "gambar") return { ...s, title: "Galeri", fields: pick("gallery") };
+    if (s.id === "gaya") {
+      const style = s.fields.flatMap((f) => {
+        if (f.kind !== "face") return [f];
+        const who = f.path.split(".").pop();
+        return [f, { path: `couple.${who}.parentsHtml`, kind: "parents", feature: "mempelai", required: true,
+          label: who === "groom" ? "Ibu bapa pengantin lelaki" : "Ibu bapa pengantin perempuan" }];
+      });
+      return { ...s, fields: [...style, fields.get("portraits")] };
+    }
+    return { ...s, fields: s.fields.filter((f) => f.path !== "date.end") };
+  });
 }
-const STEP_TITLES = { pasangan: "Pasangan", majlis: "Majlis", gaya: "Gaya", gambar: "Gambar", tambahan: "Bahagian Kad", terbit: "Semak & terbit" };
+const STEP_TITLES = { pasangan: "Pasangan", majlis: "Majlis", gaya: "Gaya", gambar: "Galeri", tambahan: "Bahagian Kad", terbit: "Pautan kad" };
 const stepTitle = (sid) => STEP_TITLES[sid] || sid;
 
 /* ---------- Hadiah: the list the guests see, and who picked what ---------- */
@@ -339,13 +358,18 @@ async function cardEditor(ctx, id, stepId) {
   try { [catalogue, loaded, designs, instant] = await Promise.all([api.loadCatalogue(), api.getCard(id), loadDesigns(), instantPreviews()]); } catch (e) { return failed(ctx, e, () => cardEditor(ctx, id, stepId)); }
 
   const model = { card: loaded.card, draft: loaded.draft, status: loaded.status, assets: loaded.assets, allowed: loaded.allowed, version: loaded.card.version };
-  // A PDF or printed cards: only what is printed (Pasangan, Majlis, the design in Gaya), then "Semak & bayar". No photos, no card address.
   const product = model.card.product || "digital";
   const printed = product !== "digital";
-  const steps = printed ? printSteps(catalogue.steps) : catalogue.steps;
+  const coverField = catalogue.steps.flatMap((s) => s.fields).find((f) => f.path === "meta.ogImage");
   const lastStep = printed ? "bayar" : "terbit";
   const themeEntry = () => catalogue.themes.find((x) => x.key === model.draft.theme);
   const features = () => effectiveFeatures(model.draft, model.card.tier, model.card.addons);   // worked out here, so a switch shows or hides its fields at once
+  let steps = editorSteps(catalogue.steps, printed, features());
+  function syncSteps() {
+    steps = editorSteps(catalogue.steps, printed, features());
+    step = steps.find((s) => s.id === step.id) || steps[0];
+    paintChrome();
+  }
   let step = steps.find((s) => s.id === stepId) || steps.find((s) => stepStats(model.status)[s.id]?.missing) || steps[0];
   if (stepId === "terbit" && printed) step = steps.find((s) => s.id === "bayar");
 
@@ -384,26 +408,42 @@ async function cardEditor(ctx, id, stepId) {
     try {
       const fresh = await api.getCard(id);
       Object.assign(model, { card: fresh.card, draft: fresh.draft, status: fresh.status, assets: fresh.assets, allowed: fresh.allowed, version: fresh.card.version });
-      paintChrome(); drawStep(); preview.update(previewState());
+      syncSteps(); drawStep(); preview.update(previewState()); sheetPreview?.update(previewState());
     } catch (e) { if (isSignedOut(e)) ctx.signIn(); else toast(cardErrorMessage(e), "alert"); }
   }
 
-  // ----- the preview beside the form: "Langsung", the customer's own details redrawn on every change (src/lib/live-card.js), and
-  // "Rekaan", the chosen design's artwork (or, for the few themes with an instant sample site, that site in a phone frame).
+  // The website preview follows edits. The print proof is prepared separately by Warkah.
   const leafPath = (patch, base = "") => {
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) return base;
     const [k] = Object.keys(patch);
     return k === undefined ? base : leafPath(patch[k], base ? `${base}.${k}` : k);
   };
-  const previewState = () => ({ theme: model.draft.theme, lang: model.card.lang, palette: null, groom: model.draft.couple?.model?.groom, bride: model.draft.couple?.model?.bride,
+  const photoUrl = (asset) => asset ? versionedUrl(api.cardFileUrl(id, asset.path), asset) : "";
+  const previewState = () => ({
+    portraits: Object.fromEntries(["groom", "bride"].map((who) => [who, photoUrl(model.assets.find((a) => a.path.startsWith(`portrait/${who}.`)))])),
+    gallery: (model.draft.gallery || []).map((g) => ({
+      src: photoUrl(model.assets.find((a) => a.path === g.src)), width: g.width, height: g.height, alt: g.alt || ""
+    })).filter((g) => g.src),
+    theme: model.draft.theme, lang: model.card.lang, palette: null, groom: model.draft.couple?.model?.groom, bride: model.draft.couple?.model?.bride,
     draft: model.draft, features: features(), song: !!model.assets.find((a) => a.kind === "music"), changedPath: lastChanged });
   function previewFrame({ always = false } = {}) {
-    const frame = h("iframe", { class: "cd-frame", title: t("Contoh kad"), tabindex: "-1" });
+    if (printed) {
+      const node = h("div", { class: "sample" });
+      let current;
+      return { node, update(s) {
+        const d = designFor(designs, s.theme);
+        if (current === d) return;
+        current = d;
+        node.replaceChildren(h("div", { class: "sample-stage" }, d?.poster ? h("a", { href: d.poster, target: "_blank", rel: "noopener", title: t("Poster penuh") }, printArtwork(d)) : printArtwork(d)),
+          h("div", { class: "sample-copy" }, h("div", { class: "poster-title" }, h("strong", {}, d?.name || t("Contoh rekaan")),
+            d?.poster ? h("a", { href: d.poster, target: "_blank", rel: "noopener", class: "linkbtn" }, t("Poster penuh"), icon("share")) : null),
+            h("p", { class: "quiet" }, t("Contoh depan dan belakang A6. Warkah akan susun butiran anda pada draf PDF."))));
+      } };
+    }
     const live = liveCard();
     const inDesign = designLive(instant);
     const stage = h("div", { class: "sample-stage" });
     const caption = h("div", { class: "sample-copy" });
-    let mode = "live";
     const node = h("div", { class: "sample" }, stage, caption);
     let key = "";
     const api_ = {
@@ -411,32 +451,17 @@ async function cardEditor(ctx, id, stepId) {
       update(s) {
         const d = designFor(designs, s.theme);
         if (!always && !matchMedia("(min-width: 900px)").matches) return;   // the side panel is hidden on a phone: nothing to draw
-        if (mode === "live") {
-          // the chosen design itself, with the customer's details written in as they type; the drawn card only for a design without a sample site
-          const own = s.theme && inDesign.has(s.theme, s.lang);
-          const next = own ? "live-design" : "live-drawn";
-          if (key !== next) {
-            key = next;
-            stage.replaceChildren(h("span", { class: "badge ink" }, own ? t("Langsung · {name}", { name: d ? d.name : "" }) : t("Pratonton langsung")), h("div", { class: "cd-phone" }, own ? inDesign.node : live.node));
-            caption.replaceChildren(h("p", { class: "small" }, own
-              ? t("Rekaan {name} dengan maklumat anda: setiap perubahan dipaparkan serta-merta. Gambar yang anda muat naik dipaparkan dalam pratonton peribadi.", { name: d ? d.name : "" })
-              : t("Setiap perubahan dipaparkan serta-merta. Rupa penuh rekaan {name} dalam pratonton peribadi di langkah Pautan kad.", { name: d ? d.name : "" })));
-          }
-          if (own) inDesign.update(s); else live.update({ ...s, design: d ? { tone: toneOf(d) } : null });
-          return;
+        // the chosen design itself, with the customer's details written in as they type; the drawn card only for a design without a sample site
+        const own = s.theme && inDesign.has(s.theme, s.lang);
+        const next = own ? "live-design" : "live-drawn";
+        if (key !== next) {
+          key = next;
+          stage.replaceChildren(h("span", { class: "badge ink" }, own ? t("Langsung · {name}", { name: d ? d.name : "" }) : t("Pratonton langsung")), h("div", { class: "cd-phone" }, own ? inDesign.node : live.node));
+          caption.replaceChildren(h("p", { class: "small" }, own
+            ? t("Rekaan {name} dengan maklumat anda: setiap perubahan dipaparkan serta-merta. Potret dan galeri menggunakan gambar yang anda muat naik.", { name: d ? d.name : "" })
+            : t("Setiap perubahan dipaparkan serta-merta. Rupa penuh rekaan {name} dalam pratonton peribadi di langkah Pautan kad.", { name: d ? d.name : "" })));
         }
-        const site = false;   // "Langsung" already runs the design's site: "Rekaan" shows its artwork
-        const next = `${s.theme || ""}-${s.lang}-${site ? "site" : "art"}`;
-        if (next === key) return;
-        key = next;
-        stage.style.setProperty("--tone", toneOf(d));
-        if (site) { frame.src = `/preview/${s.theme}-${s.lang}/`; stage.replaceChildren(h("span", { class: "badge ink" }, t("Kad contoh")), h("div", { class: "cd-phone" }, frame)); }
-        else stage.replaceChildren(h("span", { class: "badge ink" }, t("Kad contoh")), d ? artImage(d, { alt: t("Contoh rekaan {name}", { name: d.name }), lazy: false }) : h("p", { class: "quiet" }, t("Pilih rekaan untuk melihat contoh.")));
-        caption.replaceChildren(
-          h("h3", {}, d ? d.name : t("Belum ada rekaan")), d ? h("p", { class: "quiet" }, designLine(d)) : null,
-          h("div", { class: "actions" },
-            h("button", { type: "button", class: "btn light slim", onclick: () => goStep("gaya") }, t("Tukar rekaan")),
-            h("button", { type: "button", class: "btn light slim", onclick: () => goStep("terbit") }, t("Pautan kad"))));
+        if (own) inDesign.update(s); else live.update({ ...s, design: d ? { tone: toneOf(d) } : null });
       }
     };
     return api_;
@@ -469,8 +494,8 @@ async function cardEditor(ctx, id, stepId) {
         n && s.id !== "terbit" && s.id !== "bayar" ? h("span", { class: "count", title: t("{n} belum lengkap", { n }) }, h("span", { class: "visually-hidden" }, t("belum lengkap:")), String(n)) : null);
     }));
     // a printed product counts only what is printed (Pasangan, Majlis)
-    progress.textContent = progressText(printed ? { ...model.status, missing: (model.status?.missing ?? []).filter((m) => ["pasangan", "majlis"].includes(m.step)), problems: (model.status?.problems ?? []).filter((p) => !/^(meta|gallery|portraits|music|rsvp)\b/.test(p.path)), ready: !!model.card.printReady } : model.status);
-    progress.classList.toggle("done", !!model.status?.ready);
+    progress.textContent = progressText(printed ? { ...model.status, ready: !!model.card.printReady } : model.status);
+    progress.classList.toggle("done", printed ? !!model.card.printReady : !!model.status?.ready);
     title.textContent = model.card.names || t("Kad baharu");
     const d = design();
     overline.textContent = [d ? `${d.name}${d.code ? ` · ${d.code}` : ""}` : t("Rekaan belum dipilih"), STATUS_LABEL[model.card.status] ? t(STATUS_LABEL[model.card.status]) : ""].filter(Boolean).join(" · ");
@@ -484,6 +509,7 @@ async function cardEditor(ctx, id, stepId) {
   async function goStep(stepIdNext) {
     const state = await saver.flush();
     if (["error", "retrying", "conflict"].includes(state)) { toast(t("Perubahan anda belum disimpan. Semak sambungan, kemudian cuba lagi."), "alert"); return; }
+    lastChanged = "";
     step = steps.find((s) => s.id === stepIdNext) || steps[0];
     history.pushState({}, "", `/app/cards/${id}/${step.id}`);
     paintChrome(); drawStep(); preview.update(previewState()); window.scrollTo(0, 0);
@@ -507,7 +533,6 @@ async function cardEditor(ctx, id, stepId) {
     if (step.id === "bayar") return drawOrder();
     const nodes = [];
     let intro = null;
-    if (step.id === "pasangan" && !model.draft.couple?.groom?.name && !model.draft.couple?.bride?.name) intro = h("div", { class: "notice info" }, icon("edit"), h("span", { class: "msg" }, h("strong", {}, t("Apa yang perlu disediakan")), h("span", {}, printed ? t(PREPARE_PRINT) : t(PREPARE))));
     if (step.id === "tambahan" && justEnabled) {
       const where = steps.find((s) => s.id !== step.id && s.fields.some((f) => f.feature === justEnabled));
       const label = catalogue.features.find((f) => f.key === justEnabled)?.label;
@@ -515,13 +540,23 @@ async function cardEditor(ctx, id, stepId) {
     }
     for (const field of stepFields(step, features())) {
       const heading = SECTION_HEADINGS[field.path];
-      if (heading) nodes.push(h("h3", { class: "sec", id: field.path === "gifts.items" ? "hadiah" : undefined }, t(heading)));
-      const control = control_(field);
+      const panel = !printed && ["rsvp.maxGuests", "contacts"].includes(field.path);
+      const focusPanel = () => {
+        lastChanged = field.path;
+        preview.update(previewState());
+      };
+      if (panel) nodes.push(h("button", { type: "button", class: "sec linkbtn", onclick: () => {
+        focusPanel();
+        if (!matchMedia("(min-width: 900px)").matches) showPreview.click();
+      } }, t(heading), icon("eye")));
+      else if (heading && !(printed && field.path === "contacts")) nodes.push(h("h3", { class: "sec", id: field.path === "gifts.items" ? "hadiah" : undefined }, t(heading)));
+      const control = control_(panel && field.path === "contacts" ? { ...field, hideLabel: true } : field);
+      if (control && panel) control.node.addEventListener("focusin", focusPanel);
       if (control) { nodes.push(control.node); if (control.setError) errors.set(field.path, control.setError); }
     }
     const i = steps.findIndex((s) => s.id === step.id);
     form.replaceChildren(...[
-      h("div", { class: "step-head" }, h("p", { class: "overline" }, t("Langkah {i} daripada {n}", { i: i + 1, n: steps.length })), h("h2", { tabindex: "-1" }, t(step.title)), STEP_INTRO[step.id] ? h("p", { class: "quiet" }, t(STEP_INTRO[step.id])) : null),
+      h("div", { class: "step-head" }, h("p", { class: "overline" }, t("Langkah {i} daripada {n}", { i: i + 1, n: steps.length })), h("h2", { tabindex: "-1" }, t(step.title)), printed ? h("p", { class: "quiet" }, proofNote(product)) : STEP_INTRO[step.id] ? h("p", { class: "quiet" }, t(STEP_INTRO[step.id])) : null),
       intro, ...nodes].filter(Boolean));
     showProblems();
     if (location.hash === "#hadiah" && step.id === "tambahan") requestAnimationFrame(() => { document.getElementById("hadiah")?.scrollIntoView({ block: "start" }); history.replaceState({}, "", location.pathname); });
@@ -541,22 +576,29 @@ async function cardEditor(ctx, id, stepId) {
       const state = await saver.flush();
       if (state !== "saved" && state !== "idle") throw Object.assign(new Error("not saved"), { code: "not_saved" });
       await api.uploadCardAsset(id, kind, new File([prepared.blob], prepared.name, { type: prepared.blob.type }), slot);
+      lastChanged = kind;
       if (again) await reload();
     },
-    async remove(asset) { await saver.flush(); await api.deleteCardAsset(id, asset.id); await reload(); }
+    async remove(asset) { await saver.flush(); await api.deleteCardAsset(id, asset.id); lastChanged = asset.kind; await reload(); }
   };
   const tierEntry = () => model.card.tier === "custom"
     ? { label: "Reka Khas", features: "all" }
     : catalogue.tiers.find((x) => x.id === model.card.tier);
 
   function control_(field) {
+    if (field.path === "date.start") return eventSchedule(model.draft.date, commit);
     if (field.kind === "toggle") {
-      const c = featureToggles({ field, features: catalogue.features.filter((f) => f.offered !== false), effective: features(), tier: tierEntry(), addons: model.card.addons || [], addonKeys: (catalogue.addons || []).map((a) => a.key), onToggle: (key, on) => { justEnabled = on ? key : null; commit({ features: { [key]: on } }); drawStep(); } });
+      const c = featureToggles({ field, features: catalogue.features.filter((f) => f.offered !== false), effective: features(), tier: tierEntry(), addons: model.card.addons || [], addonKeys: (catalogue.addons || []).map((a) => a.key), onToggle: (key, on) => { justEnabled = on ? key : null; commit({ features: { [key]: on } }); syncSteps(); drawStep(); } });
       return c;
     }
     if (field.kind === "image") {
-      const box = imageBox({ label: field.label, kind: field.asset, hint: media.rule(field.asset)?.hint, asset: model.assets.find((a) => a.kind === field.asset), media, required: field.required });
-      return box;
+      const asset = model.assets.find((a) => a.kind === field.asset);
+      const defaultSrc = field.asset === "cover" ? themeCoverUrl(model.draft.theme) : "";
+      const hint = defaultSrc && !asset
+        ? t("Gambar ini disediakan mengikut rekaan kad anda. Anda boleh muat naik gambar sendiri.")
+        : media.rule(field.asset)?.hint;
+      return imageBox({ label: field.label, kind: field.asset, hint, asset, defaultSrc, media,
+        required: field.asset === "cover" ? !defaultSrc : field.required });
     }
     if (field.kind === "images" && field.path === "portraits") {
       const slotBox = (slot, label) => imageBox({ label, kind: "portrait", slot, asset: model.assets.find((a) => a.path.startsWith(`portrait/${slot}.`)), media });
@@ -608,7 +650,7 @@ async function cardEditor(ctx, id, stepId) {
     } }, t("Tukar rekaan"));
     const node = h("div", { class: "field design-field" },
       h("div", { class: "design-current" },
-        h("div", { class: "design-thumb", style: `--tone:${toneOf(d)}` }, d ? artImage(d, { alt: "" }) : null),
+        h("div", { class: "design-thumb", style: `--tone:${toneOf(d)}` }, printed ? printArtwork(d) : d ? artImage(d, { alt: "" }) : null),
         h("div", {}, h("strong", {}, d ? d.name : t("Belum ada rekaan")), d ? h("p", { class: "quiet" }, designLine(d)) : null, themeEntry() ? culturePill(themeEntry().culture) : null, h("div", { class: "actions" }, toggle))),
       more);
     return { node };
@@ -621,12 +663,14 @@ async function cardEditor(ctx, id, stepId) {
     for (const m of missing) { if (!by.has(m.step)) by.set(m.step, []); by.get(m.step).push(m); }
     form.replaceChildren(...[
       h("div", { class: "step-head" }, h("p", { class: "overline" }, t("Langkah {i} daripada {n}", { i: steps.length, n: steps.length })), h("h2", { tabindex: "-1" }, t("Semak & bayar")),
-        h("p", { class: "quiet" }, product === "pdf" ? t("Semak kad di sebelah, kemudian pilih saiz dan bayar. PDF dimuat turun dari halaman kad anda.") : t("Semak kad di sebelah, kemudian pilih saiz, bilangan dan alamat penghantaran, dan bayar."))),
+        h("p", { class: "quiet" }, proofNote(product))),
+      printSummary(model.draft, { design: design(), edit: goStep }),
+      ...(model.status.problems || []).map((p) => h("p", { class: "err" }, p.field, " · ", p.message)),
       missing.length
         ? h("section", { class: "group" }, h("h3", { class: "sec" }, t("Yang belum lengkap")), h("div", { class: "todos" }, ...[...by].map(([k, items]) => h("div", { class: "todo" },
             h("div", { class: "todo-head" }, h("strong", {}, t(steps.find((s) => s.id === k)?.title || "")), h("span", { class: "count" }, String(items.length))),
             h("ul", {}, ...items.map((m) => h("li", {}, t(m.label)))), h("button", { type: "button", class: "linkbtn", onclick: () => goStep(k) }, t("Lengkapkan maklumat"), icon("arrow"))))))
-        : h("div", { class: "notice ok" }, icon("check"), h("span", { class: "msg" }, h("strong", {}, t("Semua maklumat untuk dicetak sudah lengkap")))),
+        : null,
       orderPanel({ api, card: model.card, ready: !!model.card.printReady, product })].filter(Boolean));
   }
 
@@ -636,7 +680,7 @@ async function cardEditor(ctx, id, stepId) {
     const group = (list, textOf) => {
       const by = new Map();
       for (const item of list) { const k = item.step ?? "terbit"; if (!by.has(k)) by.set(k, []); by.get(k).push(item); }
-      return [...by].map(([k, items]) => h("div", { class: "todo" }, h("div", { class: "todo-head" }, h("strong", {}, t(steps.find((s) => s.id === k)?.title || "")), h("span", { class: "count" }, String(items.length))), h("ul", {}, ...items.map((m) => h("li", {}, textOf(m)))), h("button", { type: "button", class: "linkbtn", onclick: () => goStep(k) }, t("Lengkapkan maklumat"), icon("arrow"))));
+      return [...by].map(([k, items]) => h("div", { class: "todo" }, h("div", { class: "todo-head" }, h("strong", {}, t(steps.find((s) => s.id === k)?.title || "")), h("span", { class: "count" }, String(items.length))), h("ul", {}, ...items.map((m) => h("li", {}, textOf(m)))), h("button", { type: "button", class: "linkbtn", onclick: () => k === "terbit" ? showCover() : goStep(k) }, t("Lengkapkan maklumat"), icon("arrow"))));
     };
     const problems = (status?.problems ?? []).map((p) => ({ ...p, step: undefined }));
     const live = model.card.status === "live";
@@ -650,6 +694,8 @@ async function cardEditor(ctx, id, stepId) {
       !status?.ready ? h("section", { class: "group" }, h("h3", { class: "sec" }, t("Yang belum lengkap")), h("div", { class: "todos" }, ...group(status?.missing ?? [], (m) => t(m.label)))) : h("div", { class: "notice ok" }, icon("check"), h("span", { class: "msg" }, h("strong", {}, t("Semua maklumat wajib sudah lengkap")))),
       problems.length ? h("section", { class: "group" }, h("h3", { class: "sec" }, t("Perlu dibetulkan")), h("ul", { class: "problems" }, ...problems.map((p) => h("li", {}, h("strong", {}, p.field), ": ", p.message)))) : null,
       h("section", { class: "group" }, h("h3", { class: "sec" }, t("Alamat kad")), slugBox),
+      h("section", { class: "group", id: "share-cover" }, h("h3", { class: "sec" }, t("Paparan pautan di WhatsApp")),
+        control_(coverField).node),
       h("section", { class: "group" }, h("h3", { class: "sec" }, t("Pratonton kad anda")), previewPanel()),
       h("section", { class: "group publish" }, h("h3", { class: "sec" }, live ? t("Kongsi dan urus") : t("Terbitkan")), publishPanel()),
       h("section", { class: "group" }, h("h3", { class: "sec" }, t("Pakej")),
@@ -659,16 +705,18 @@ async function cardEditor(ctx, id, stepId) {
   }
 
   /** On the Pautan kad step the side shows how the link looks when shared: the cover picture, the address, the names, date and place. */
+  function showCover() { form.querySelector("#share-cover")?.scrollIntoView({ block: "center" }); }
   function sharePreview() {
     const cover = model.assets.find((a) => a.kind === "cover");
+    const src = cover ? media.url(cover) : themeCoverUrl(model.draft.theme);
     const d = design();
     const host = (model.publish?.url ? new URL(model.publish.url).host : location.host);
     return h("div", { class: "share-card" },
-      h("div", { class: "share-img", style: `--tone:${toneOf(d)}` }, cover ? h("img", { src: media.url(cover), alt: t("Gambar paparan pautan") }) : d ? artImage(d, { alt: "" }) : null),
+      h("div", { class: "share-img", style: `--tone:${toneOf(d)}` }, src ? h("img", { src, alt: t("Gambar paparan pautan") }) : d ? artImage(d, { alt: "" }) : null),
       h("div", { class: "share-copy" }, h("p", { class: "overline" }, host), h("h3", {}, model.card.names || t("Kad tanpa nama")),
         h("p", { class: "quiet" }, [eventDate(model.draft.date?.start, model.card.lang), model.draft.venue?.area].filter(Boolean).join(" · "))),
-      h("p", { class: "small" }, cover ? t("Contoh paparan pautan di WhatsApp.") : t("Belum ada gambar paparan. Tambah di langkah Gambar."), " ",
-        h("button", { type: "button", class: "linkbtn", onclick: () => goStep("gambar") }, cover ? t("Tukar gambar") : t("Tambah gambar"))));
+      h("p", { class: "small" }, src ? t("Contoh paparan pautan di WhatsApp.") : t("Tambah gambar paparan untuk WhatsApp."), " ",
+        h("button", { type: "button", class: "linkbtn", onclick: showCover }, src ? t("Tukar gambar") : t("Tambah gambar"))));
   }
 
   // ----- the preview of the customer's own card: built by the build server, usually in a few seconds; required before buying
@@ -730,7 +778,6 @@ async function cardEditor(ctx, id, stepId) {
     let pub = model.publish ?? null, busy = false, err = "", confirmDown = false;
     const pkg = packagePanel({ api, card: model.card, tiers: catalogue.tiers || [] });   // made once: paint() only places it
     const REASONS = {
-      payment: t("Pakej anda belum dibayar. Pilih pakej dan bayar di bawah, kemudian terbitkan kad anda."),
       incomplete: t("Lengkapkan semua maklumat wajib dahulu."),
       preview: t("Bina dan lihat pratonton terkini kad anda dahulu. Anda hanya boleh menerbitkan selepas itu.")
     };
@@ -761,8 +808,8 @@ async function cardEditor(ctx, id, stepId) {
         if (state === "changed") kids.push(h("div", { class: "hh-banner warn", role: "status" }, h("span", { class: "msg" }, t("Anda mengubah kad selepas ia diterbitkan. Kad yang dilihat tetamu masih yang lama sehingga anda menerbitkannya semula."))));
         if (state === "failed") kids.push(h("p", { class: "err", role: "alert" }, pub.error === "changed" ? t("Kad diubah selepas anda menekan Terbitkan. Lihat pratonton sekali lagi, kemudian terbitkan.") : t("Kad tidak dapat diterbitkan. Cuba lagi.")));
         const label = state === "live" ? t("Terbitkan semula") : state === "changed" ? t("Terbitkan semula") : t("Terbitkan kad");
-        if (state !== "live") kids.push(h("button", { type: "button", class: "btn primary", disabled: busy || !gate.ok, onclick: start }, label));
-        if (!gate.ok && state !== "live") kids.push(h("p", { class: "quiet" }, REASONS[gate.reason]));
+        if (state !== "live" && gate.reason !== "payment") kids.push(h("button", { type: "button", class: "btn primary", disabled: busy || !gate.ok, onclick: start }, label));
+        if (!gate.ok && state !== "live" && REASONS[gate.reason]) kids.push(h("p", { class: "quiet" }, REASONS[gate.reason]));
         if ((!gate.ok && gate.reason === "payment" && state !== "live") || model.card.tier === "basic") kids.push(pkg.node);   // pay, or move up to Premium
         if (gate.ok && state !== "live") kids.push(h("p", { class: "muted cd-small" }, t("Kad yang diterbitkan akan dapat dilihat oleh sesiapa yang ada pautannya.")));
       }
@@ -827,7 +874,10 @@ async function cardEditor(ctx, id, stepId) {
   // ----- assemble
   const back = async () => { await saver.flush(); go(`/app/cards/${id}`); };
   const aside = h("aside", { class: "ed-aside", "aria-label": t("Contoh kad") });
-  const paintAside = () => aside.replaceChildren(step.id === "terbit" ? sharePreview() : preview.node);
+  const paintAside = () => {
+    if (step.id === "terbit") aside.replaceChildren(sharePreview());
+    else if (aside.firstChild !== preview.node) aside.replaceChildren(preview.node);
+  };
   const drawStepBase = drawStep;
   drawStep = () => { drawStepBase(); paintAside(); };
   view.append(

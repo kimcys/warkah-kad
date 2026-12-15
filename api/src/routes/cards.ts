@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { OFFERED_FEATURES, THEME_KEYS, TIERS, effectiveFeatures, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
 import catalogue from "@warkah/card-kit/catalogue.json";
-import { addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_CARDS_PER_USER, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
+import { addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
 import { UPLOAD_STATUS, inspect, place, ruleFor, unreference } from "../lib/card-assets";
 import { serveObject } from "../lib/media";
 import { deletePrefix, livePrefix, livePreview, newToken, previewView, publishView, type JobRow } from "../lib/previews";
@@ -51,12 +51,19 @@ const editable = (row: CardRow) => row.status === "draft" || row.status === "pai
 cardRoutes.get("/", async (c) => {
   const db = c.env.DB;
   const rows = await db.prepare("SELECT * FROM cards WHERE owner_user_id = ? AND status != 'archived' ORDER BY updated_at DESC").bind(c.get("user").id).all<CardRow>();
-  const cards = await Promise.all(
-    rows.results.map(async (row) => {
-      const draft = parseDraft(row);
-      return cardView(row, draft, statusOf(row, draft, await assetsOf(db, row.id)));
-    })
-  );
+  // Listing an account takes two queries regardless of the number of drafts.
+  const paths = await db.prepare(
+    "SELECT a.card_id, a.path FROM card_assets a JOIN cards c ON a.card_id = c.id WHERE c.owner_user_id = ? AND c.status != 'archived'"
+  ).bind(c.get("user").id).all<Pick<AssetRow, "card_id" | "path">>();
+  const byCard = new Map<string, Pick<AssetRow, "path">[]>();
+  for (const asset of paths.results) {
+    if (!byCard.has(asset.card_id)) byCard.set(asset.card_id, []);
+    byCard.get(asset.card_id)!.push(asset);
+  }
+  const cards = rows.results.map((row) => {
+    const draft = parseDraft(row);
+    return cardView(row, draft, statusOf(row, draft, byCard.get(row.id) ?? []));
+  });
   return c.json({ cards });
 });
 
@@ -66,7 +73,6 @@ cardRoutes.post("/", async (c) => {
   if (!body) return c.json({ error: "invalid_input" }, 400);
   const now = c.get("now");
   const db = c.env.DB;
-  if (!(await allow(db, `card:create:${user.id}`, 10, HOUR, now))) return c.json({ error: "rate_limited" }, 429);
 
   const lang = body.lang ?? "ms";
   const tier = body.tier ?? "basic";
@@ -80,15 +86,13 @@ cardRoutes.post("/", async (c) => {
   for (let attempt = 0; attempt < 6; attempt++) {
     const slug = `kad-${randomSuffix(6)}`;                  // a temporary address; the customer picks the real one from their names
     try {
-      // The cap is part of the insert, so parallel requests cannot go past it.
-      const inserted = await db
+      await db
         .prepare(
           "INSERT INTO cards (id, owner_user_id, slug, lang, draft_json, kit_version, created_at, updated_at, tier, product) " +
-            "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?9, ?10 WHERE (SELECT COUNT(*) FROM cards WHERE owner_user_id = ?2 AND status != 'archived') < ?8"
+            "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9)"
         )
-        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, MAX_CARDS_PER_USER, tier, body.product ?? "digital")
+        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, tier, body.product ?? "digital")
         .run();
-      if (inserted.meta.changes === 0) return c.json({ error: "card_limit" }, 403);
       const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(id).first<CardRow>();
       return c.json(await fullView(db, row!), 201);
     } catch (err) {

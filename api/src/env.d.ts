@@ -28,7 +28,7 @@ declare namespace Cloudflare {
     CHIP_BRAND_ID?: string;
     /** Optional: another CHIP API base (default https://gate.chip-in.asia/api/v1). */
     CHIP_API?: string;
-    /** "fake" replaces CHIP with a pretend payment page served by this Worker. Local development only; never set on a deployed Worker. */
+    /** "test" requires CHIP test purchases. "fake" replaces CHIP with a pretend payment page served by this Worker. Local development only; never set on a deployed Worker. */
     PAYMENT_MODE?: string;
     TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
   }

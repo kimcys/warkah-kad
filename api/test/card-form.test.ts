@@ -75,11 +75,11 @@ describe("what a change sends", () => {
     const motherOnly = { father: "", mother: "Hjh. R binti H" };
     expect(readValue(writeValue(d1, field("couple.bride.parentsHtml"), motherOnly) as any, field("couple.bride.parentsHtml"))).toEqual(motherOnly);
   });
-  it("one father and one mother: the hosts, as a list; older per-person parents give way", () => {
+  it("editing hosts preserves both doodles’ parents", () => {
     expect(field("host.parents").kind).toBe("parents");
     expect(BUILDER_STEPS.flatMap((s) => s.fields).some((f) => /parentsHtml|venue\.address/.test(f.path))).toBe(false);
     expect(writeValue({}, field("host.parents"), { father: "Hj. Azahari", mother: "Hjh. Fuziyah" })).toEqual({ host: { parents: ["Hj. Azahari", "Hjh. Fuziyah"] } });
-    expect(writeValue(draft, field("host.parents"), { father: "", mother: "" })).toEqual({ host: { parents: null }, couple: { groom: { parentsHtml: null } } });
+    expect(writeValue(draft, field("host.parents"), { father: "", mother: "" })).toEqual({ host: { parents: null } });
     expect(readValue({ host: { parents: ["Hjh. Fuziyah binti Hj. Matsih"] } }, field("host.parents"))).toEqual({ father: "", mother: "Hjh. Fuziyah binti Hj. Matsih" });
     expect(readValue({ host: { parents: ["Hj. A", "Hjh. B"] } }, field("host.parents"))).toEqual({ father: "Hj. A", mother: "Hjh. B" });
   });
@@ -121,6 +121,8 @@ describe("steps", () => {
     expect(stepForPath("host.parents")).toBe("pasangan");
     expect(stepForPath("aturcara.1.label")).toBe("majlis");
     expect(stepForPath("couple.face.bride")).toBe("gaya");
+    expect(stepForPath("meta.ogImage")).toBe("terbit");
+    expect(stepForPath("portrait/bride.webp")).toBe("gaya");
     expect(stepForPath("gallery.2.src")).toBe("gambar");
     expect(stepForPath("gifts.items")).toBe("tambahan");
     expect(stepForPath("slug")).toBe("terbit");
@@ -128,9 +130,9 @@ describe("steps", () => {
   it("counts what is missing and what is wrong per step", () => {
     const status = { missing: [{ step: "pasangan" }, { step: "pasangan" }, { step: "majlis" }], problems: [{ path: "venue.maps" }, { path: "couple.groom.parentsHtml" }] };
     const stats = stepStats(status);
-    expect(stats.pasangan).toEqual({ missing: 2, problems: 1 });
+    expect(stats.pasangan).toEqual({ missing: 2, problems: 0 });
     expect(stats.majlis).toEqual({ missing: 1, problems: 1 });
-    expect(stats.gaya).toEqual({ missing: 0, problems: 0 });
+    expect(stats.gaya).toEqual({ missing: 0, problems: 1 });
     expect(stepStats(undefined).terbit).toEqual({ missing: 0, problems: 0 });
   });
   it("says how far along they are", () => {
@@ -145,7 +147,7 @@ describe("steps", () => {
 
 describe("what the customer is told", () => {
   it("a message for every answer the server gives", () => {
-    for (const code of ["not_in_tier", "not_offered", "stale", "not_editable", "card_limit", "rate_limited", "too_large", "unsupported_type", "image_too_small", "image_too_large", "too_many", "invalid_input", "invalid_slug", "slug_taken"]) {
+    for (const code of ["not_in_tier", "not_offered", "stale", "not_editable", "rate_limited", "too_large", "unsupported_type", "image_too_small", "image_too_large", "too_many", "invalid_input", "invalid_slug", "slug_taken"]) {
       expect(cardErrorMessage({ code, status: 400 }), code).not.toMatch(/Tidak dapat menyimpan/);
     }
     expect(cardErrorMessage({ status: 500 })).toMatch(/pelayan/);

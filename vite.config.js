@@ -15,6 +15,16 @@ export default defineConfig(({ mode }) => {
   // presents the target's origin, which is what the browser's own origin will be once the site and API share one host.
   const viaProxy = { target, changeOrigin: true, configure: (proxy) => proxy.on("proxyReq", (req) => { if (req.getHeader("origin")) req.setHeader("origin", target); }) };
   return {
+    // Vite otherwise serves the SPA for public preview directories on a hard reload.
+    plugins: [{
+      name: "card-preview-index",
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          req.url = req.url?.replace(/^(\/preview\/[\w-]+\/)(?=\?|$)/, "$1index.html");
+          next();
+        });
+      }
+    }],
     server: { host: true, port: 5180, proxy: { "/api": viaProxy } },
     // the kit version keys /api/catalogue (src/lib/api.js), so a released kit never reads an hour-old cached catalogue
     define: { __KIT_VERSION__: JSON.stringify(KIT_VERSION) },

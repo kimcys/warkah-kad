@@ -19,14 +19,16 @@ const copy = (from, to, label, filter) => {
   console.log(`✔ ${label}`);
 };
 copy(join(engine, "samples", "thumbnails"), join(root, "public", "builder", "thumbnails"), "builder thumbnails");
+// Published cards link directly to these shared JPEGs, independent of the local video export.
+copy(join(engine, "src", "link-previews"), join(root, "public", "builder", "link-previews"), "design link previews");
 copy(join(engine, "models"), join(root, "public", "builder", "models"), "builder models", (src) => !src.endsWith(".json") && !src.endsWith(".md"));
-copy(join(engine, "previews"), join(root, "public", "preview"), `builder previews (${existsSync(join(engine, "previews")) ? readdirSync(join(engine, "previews")).filter((n) => !n.endsWith(".json")).length : 0} cards)`);
+copy(join(engine, "previews"), join(root, "public", "preview"), `builder previews (${existsSync(join(engine, "previews")) ? readdirSync(join(engine, "previews"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).length : 0} cards)`);
 
 // The public catalogue uses the engine's animated artwork export, joined to the kit by theme key.
 //   public/builder/catalog/index.json                   [{ code, name, family, theme }] in the export's order
 //   public/builder/catalog/screens/<theme>.jpg|.mp4      the rounded phone still and its six-second silent loop (1080 x 2334)
 //   public/builder/catalog/media/<theme>-poster.webp     the front/back miniature for the poster circle (288 x 192)
-//   public/builder/catalog/media/<theme>.jpg             the 1080 x 1920 still (landing looks, editor sample, share preview)
+//   public/builder/catalog/media/<theme>.jpg             the 1080 x 1920 still (landing looks, editor sample)
 //   public/builder/catalog/posters/<code>.jpg            the original front/back poster
 // The export is git-ignored in the engine; without it the site falls back to the kit's theme thumbnails.
 {

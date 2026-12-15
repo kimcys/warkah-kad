@@ -17,5 +17,5 @@ CARD_HOST=localhost
 # CHIP_SECRET_KEY=
 # CHIP_BRAND_ID=
 # Without CHIP keys, "fake" gives a pretend payment page on this Worker (pay / fail / cancel) so the whole flow can be tried locally.
-# Remove it once the CHIP keys are in. Never set PAYMENT_MODE on a deployed Worker.
-PAYMENT_MODE=fake
+# Use test with CHIP test credentials. Set fake explicitly for the local simulator without credentials.
+PAYMENT_MODE=test

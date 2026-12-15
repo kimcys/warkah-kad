@@ -20,6 +20,7 @@ binding = "MEDIA"
 bucket_name = "warkah-kad-media"
 
 [vars]
+PAYMENT_MODE = "test"
 PUBLIC_ORIGIN = "https://kad.aimanhakimcy.com"
 # Where published cards are served: https://<CARD_HOST>/<slug>/. May be the same host as the site (cards then sit beside the builder and
 # share its origin) or a separate one. Keep in step with CARD_DOMAIN in the engine (src/lib/system-fields.js).

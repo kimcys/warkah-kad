@@ -1,16 +1,17 @@
 // The invitation builder's cards: rows, views, ownership, and the rules for changing a draft.
 // What a valid card is lives in @warkah/card-kit (built from warkah-engine); this file only applies it to the database.
-import { ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, effectiveFeatures, eventDayStart, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
+import { ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, htmlToLines, fromIso, effectiveFeatures, eventDayStart, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
 import type { SessionUser } from "./session";
 
 export type Product = "digital" | "pdf" | "print";
 export const PRODUCTS: Product[] = ["digital", "pdf", "print"];
 
 /** A PDF or printed cards need only what is printed: the names (Pasangan) and the event (Majlis). No photos, no card address. */
-export const PRINT_STEPS = ["pasangan", "majlis"];
+const printFields = new Set(["theme", "couple.groom.full", "couple.groom.short", "couple.bride.full", "couple.bride.short", "date.start", "date.end", "venue.name"]);
 export function printStatus(status: DraftStatus) {
-  const missing = status.missing.filter((m) => PRINT_STEPS.includes(m.step));
-  return { missing, ready: missing.length === 0 && status.problems.length === 0 };
+  const missing = status.missing.filter((m) => printFields.has(m.path));
+  const problems = status.problems.filter((p) => /^(theme|couple\.(first|groom|bride|hashtag)|host\.parents|date|venue\.(name|address)|contacts)\b/.test(p.path));
+  return { missing, problems, ready: missing.length === 0 && problems.length === 0 };
 }
 
 export interface CardRow {
@@ -51,7 +52,6 @@ export interface AssetRow {
   created_at: number;
 }
 
-export const MAX_CARDS_PER_USER = 3;
 export const MAX_DRAFT_BYTES = 100_000;
 export const DRAFT_IDLE_DAYS = 90;
 export { KIT_VERSION, mergePatch };
@@ -93,8 +93,35 @@ export function liveGuestSettings(card: Pick<CardRow, "live_json" | "draft_json"
 }
 
 /** The kit's verdict on this card: what is wrong, what is missing, whether it may go on. */
-export function statusOf(card: CardRow, draft: Record<string, any>, assets: AssetRow[]): DraftStatus {
-  return draftStatus(draft, { tier: card.tier, addons: addonsOf(card), lang: card.lang, slug: card.slug, assets: assets.map((a) => a.path) });
+export function statusOf(card: CardRow, draft: Record<string, any>, assets: Pick<AssetRow, "path">[]): DraftStatus {
+  const status = draftStatus(draft, { tier: card.tier, addons: addonsOf(card), lang: card.lang, slug: card.slug, assets: assets.map((a) => a.path) });
+  const start = fromIso(draft.date?.start), end = fromIso(draft.date?.end);
+  if (start && end && start.date !== end.date) {
+    status.problems.push({ path: "date.start", field: "Tarikh majlis", message: "Gunakan tarikh yang sama untuk masa mula dan tamat." });
+    status.ready = false;
+  }
+  if (card.product === "pdf" || card.product === "print") {
+    const { missing, problems } = printStatus(status);
+    for (const m of missing) if (m.path === "theme") m.step = "pasangan";
+    return { ...status, missing, problems, ready: false, completeness: { total: printFields.size, done: printFields.size - missing.length } };
+  }
+  if (status.features.mempelai) {
+    for (const who of ["groom", "bride"]) {
+      const parents = draft.couple?.[who]?.parentsHtml;
+      status.completeness.total++;
+      if (typeof parents === "string" && htmlToLines(parents).filter((s) => s.replace(/^&/, "").trim()).length >= 2) {
+        status.completeness.done++;
+      } else {
+        status.missing.push({ path: `couple.${who}.parentsHtml`, label: who === "groom" ? "Ibu bapa pengantin lelaki" : "Ibu bapa pengantin perempuan", step: "gaya", reason: "feature" });
+        status.ready = false;
+      }
+    }
+  }
+  for (const m of status.missing) {
+    if (m.path === "meta.ogImage" || m.path.startsWith("cover/")) { m.step = "terbit"; m.label = "Gambar paparan pautan"; }
+    if (m.path.startsWith("portrait/")) m.step = "gaya";
+  }
+  return status;
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");

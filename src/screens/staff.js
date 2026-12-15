@@ -1,3 +1,4 @@
+import { printSummary } from "../lib/pay-panel.js";
 import { confirmDialog } from "../lib/confirm.js";
 import { h, icon, toast } from "../lib/dom.js";
 import { isSignedOut } from "../lib/session.js";
@@ -137,10 +138,33 @@ export async function staffView(ctx) {
           h("div", { class: "cd-pv-acts" }, h("a", { class: "btn light slim", href: x.whatsapp, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("WhatsApp {n}", { n: x.phone })), select, note, save));
       }) : [h("p", { class: "muted" }, t("Belum ada permintaan."))]));
   }
-  // Paid printed orders (CHIP). PDF: staff make the print-ready file and upload it; the customer downloads it from their card's page.
-  // Printed cards: staff print and post them to the address given, then record the tracking number (the customer sees it).
+  // Staff send the PDF and record requests and approval from WhatsApp before dispatch.
   const pdfBox = h("section", { class: "stf-reqs" });
   const printBox = h("section", { class: "stf-reqs" });
+  function proofActions(x, redraw) {
+    const number = (x.proof?.whatsapp || x.delivery?.phone || "").replace(/\D/g, "").replace(/^0/, "60");
+    const err = h("p", { role: "alert", class: "err" });
+    const action = (key, label) => h("button", { class: "btn light slim", type: "button", onclick: async (event) => {
+      if (!window.confirm(label + "?")) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      try { await api.adminProof(x.id, key, x.amendments); await redraw(); }
+      catch (e) {
+        if (isSignedOut(e)) return signIn();
+        button.disabled = false;
+        err.textContent = t("Tidak dapat menyimpan. Muat semula untuk menyemak status tempahan.");
+      }
+    } }, label);
+    return h("div", { class: "proof-actions" },
+      x.proof ? h("details", {}, h("summary", {}, t("Lihat butiran asal")), printSummary(x.proof)) : null,
+      h("p", {}, t("Pindaan {n}/3", { n: x.amendments }), " · ",
+        x.proofState === "approved" ? t("Disahkan") : x.proofState === "sent" ? t("Menunggu jawapan") : t("Sediakan PDF")),
+      h("div", { class: "cd-pv-acts" },
+        number ? h("a", { class: "btn light slim", target: "_blank", rel: "noopener noreferrer", href: `https://wa.me/${number}` }, icon("whatsapp"), number) : null,
+        x.proofState === "preparing" ? action("sent", t("Rekod PDF dihantar melalui WhatsApp")) : null,
+        x.proofState === "sent" && x.amendments < 3 ? action("amend", t("Rekod permintaan pindaan")) : null,
+        x.proofState === "sent" ? action("approve", x.kind === "print" ? t("Pelanggan sahkan untuk cetakan") : t("Pelanggan sahkan PDF")) : null), err);
+  }
   async function drawPrints() {
     let list = [];
     try { list = (await api.adminPayments("?kind=print")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); printBox.replaceChildren(); return; }
@@ -156,11 +180,12 @@ export async function staffView(ctx) {
           catch (e) { if (isSignedOut(e)) return signIn(); err.textContent = t("Tidak dapat menyimpan. Cuba lagi."); }
         };
         return h("div", { class: "stf-req" },
-          h("p", {}, h("b", {}, x.names || x.slug), ` · ${x.quantity} × ${x.size} · RM${x.amountRM}${x.provider === "fake" ? " · " + t("ujian") : ""}`),
+          h("p", {}, h("b", {}, x.names || x.slug), ` · ${x.quantity} × ${x.size} · RM${x.amountRM}${x.test ? " · " + t("ujian") : ""}`),
           h("p", {}, `${d.name || ""} · ${d.phone || ""}`),
           h("p", { class: "muted" }, [d.address, `${d.postcode || ""} ${d.city || ""}`.trim(), d.state].filter(Boolean).join(", ")),
           h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}`),
-          h("div", { class: "cd-pv-acts" },
+          proofActions(x, drawPrints),
+          x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
             x.delivered ? h("span", { class: "badge live" }, t("Sudah dipos")) : null,
             track, h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: posted }, x.delivered ? t("Kemas kini") : t("Tanda sudah dipos")), err));
       }) : [h("p", { class: "muted" }, t("Belum ada tempahan kad fizikal."))]));
@@ -181,10 +206,11 @@ export async function staffView(ctx) {
         });
         return h("div", { class: "stf-req" },
           h("p", {}, h("b", {}, x.names || x.slug), ` · PDF ${x.size} · RM${x.amountRM} · /${x.slug}`),
-          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.provider === "fake" ? " · " + t("ujian") : ""}`),
-          h("div", { class: "cd-pv-acts" },
+          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.test ? " · " + t("ujian") : ""}`),
+          proofActions(x, drawPdfs),
+          x.proof && x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
             x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null,
-            h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.delivered ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
+            h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasPdf ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
       }) : [h("p", { class: "muted" }, t("Belum ada tempahan PDF."))]));
   }
   show(wide(page(header(t("Aktifkan kad"), back),

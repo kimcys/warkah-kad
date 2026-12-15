@@ -101,6 +101,7 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     getPayment: (id, pid) => api(`/api/cards/${enc(id)}/payments/${enc(pid)}`, { fresh: true }),
     paymentPdfUrl: (id, pid) => `${base}/api/cards/${enc(id)}/payments/${enc(pid)}/pdf`,
     adminPayments: (query = "") => api(`/api/admin/payments${query}`, { fresh: true }),
+    adminProof: (pid, action, round) => api(`/api/admin/payments/${enc(pid)}/proof`, { method: "POST", json: { action, round } }),
     adminMarkPosted: (pid, tracking) => api(`/api/admin/payments/${enc(pid)}/posted`, { method: "POST", json: { tracking } }),
     async adminUploadPdf(pid, file) {
       const res = await send(`${base}/api/admin/payments/${enc(pid)}/pdf`, { method: "PUT", body: file, headers: { "Content-Type": "application/pdf" }, credentials: "same-origin" });

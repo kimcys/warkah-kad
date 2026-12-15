@@ -4,14 +4,14 @@ import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 import { siteFooter, siteHeader, navLink, wa } from "../lib/chrome.js";
 import { getApi } from "../lib/api.js";
-import { FAMILIES, artImage, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, toneOf } from "../lib/catalog.js";
-import { PRINT_CARDS, PRINT_PDF, PRINT_SIZES } from "../lib/print-prices.js";
+import { FAMILIES, artImage, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
+import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS } from "../lib/print-prices.js";
 
 /** What a design can be bought as: the website (a package), the PDF only, or printed cards. */
 export const PRODUCT_CHOICES = () => [
   { id: "digital", title: t("Kad digital (laman web)"), sub: t("Satu pautan dengan RSVP, ucapan, lokasi dan atur cara. Pakej Asas atau Premium."), price: t("RM{a} · RM{b}", { a: kit.tiers.find((x) => x.id === "basic")?.priceRM ?? 39, b: kit.tiers.find((x) => x.id === "full")?.priceRM ?? 59 }) },
-  { id: "pdf", title: t("PDF sahaja"), sub: t("Fail sedia cetak A5 atau A6 dengan nama dan butiran anda. Cetak sendiri di mana-mana kedai."), price: `RM${PRINT_PDF.priceRM}` },
-  { id: "print", title: t("Kad fizikal (A5/A6)"), sub: t("Kami cetak dan poskan kepada anda, dari {n} keping.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) }
+  { id: "pdf", title: t("PDF sahaja"), sub: t("Warkah sediakan e-kad PDF A6 melalui WhatsApp. Termasuk sehingga 3 pusingan pindaan."), price: `RM${PRINT_PDF.priceRM}` },
+  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma. Kami cetak selepas anda sahkan melalui WhatsApp.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) }
 ];
 import { COLOUR_FAMILIES, DRESS_COLOURS } from "../lib/dress-palettes.js";
 const MAX_COLOURS = 5;
@@ -34,6 +34,7 @@ const offered = kit.features.filter((f) => f.offered !== false);
 const AYAT_LIST = kit.steps.flatMap((s) => s.fields).find((f) => f.path === "ayat.id")?.options || [];
 
 const FAQ = [
+  [t("Gambar apa yang muncul apabila saya kongsi pautan di WhatsApp?"), t("Setiap rekaan kad digital disertakan dengan gambar paparan pautan yang sepadan. Di bahagian Pautan kad, pilih Tukar gambar untuk memuat naik gambar sendiri. Pilih Kembali ke gambar asal untuk menggunakan semula gambar rekaan.")],
   [t("Perlukah tetamu memuat turun aplikasi?"), t("Tidak. Tetamu hanya membuka pautan di pelayar telefon. RSVP dan ucapan dihantar terus dari kad.")],
   [t("Bolehkah saya ubah kad selepas diterbitkan?"), t("Boleh. Ubah butiran, bina pratonton baharu, kemudian terbitkan semula. Pautan kad anda kekal sama.")],
   [t("Siapa boleh melihat pratonton saya?"), t("Hanya orang yang anda beri pautan pratonton. Ia tidak muncul di Google dan tamat selepas tujuh hari.")],
@@ -43,7 +44,7 @@ const FAQ = [
   [t("Bolehkah saya pilih wajah pengantin dan lukisan tempat?"), t("Boleh, dalam pakej Premium. Pilih daripada 80 wajah lelaki dan 80 wajah perempuan, dan lapan lukisan tempat seperti masjid, dewan atau rumah kampung. Semuanya dilukis dalam warna rekaan anda.")],
   [t("Bolehkah saya lihat rupa kad semasa mengisi butiran?"), t("Boleh. Pratonton langsung di sebelah borang menunjukkan rekaan pilihan anda, dan setiap perubahan (nama, tarikh, tempat, atur cara, warna pakaian, kod QR lokasi) dipaparkan serta-merta. Gambar dan wajah pilihan dipaparkan dalam pratonton peribadi sebelum diterbitkan.")],
   [t("Bolehkah saya pilih ayat Al-Quran dan tema warna pakaian?"), t("Boleh, dalam pakej Premium. Pilih satu daripada {n} ayat tentang perkahwinan, lengkap dengan terjemahan. Untuk tema warna, pilih sehingga lima warna satu demi satu. Warna rekaan kad tidak berubah.", { n: AYAT_LIST.length })],
-  [t("Ada kad bercetak?"), t("Ada. PDF A5 atau A6 (RM15) untuk dicetak sendiri: beli dan muat turun terus dari halaman kad anda. Kad fizikal dari 50 keping ditempah di WhatsApp.")]
+  [t("Ada kad bercetak?"), t("Ada. Tempah kad fizikal untuk dapatkan e-kad PDF percuma atau beli PDF sahaja pada harga RM15. Kami hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Cetakan bermula selepas pengesahan anda.")]
 ];
 
 // the landing page's face showcase: a few of each, spread across the styles (hair, songkok, tudung)
@@ -66,7 +67,7 @@ export function openDesign(d, { onUse, useLabel = "", note = "" } = {}) {
   const title = h("h2", { id: "design-title", tabindex: "-1" }, d.name);
   const dialog = h("dialog", { class: "dlg design-dlg", "aria-labelledby": "design-title" },
     h("div", { class: "design-dlg-in" },
-      h("div", { class: "design-dlg-art", style: `--tone:${toneOf(d)}` }, d.poster ? artImage({ ...d, art: d.poster }, { alt: t("Poster depan dan belakang {name}", { name: d.name }), lazy: false }) : artImage(d, { alt: t("Contoh rekaan {name}", { name: d.name }), lazy: false })),
+      h("div", { class: "design-dlg-art", style: `--tone:${toneOf(d)}` }, printArtwork(d)),
       h("div", { class: "design-dlg-copy" },
         h("button", { type: "button", class: "iconbtn close", "aria-label": t("Tutup"), onclick: () => dialog.close() }, icon("close")),
         h("p", { class: "overline" }, designLine(d)),
@@ -209,7 +210,7 @@ function home({ go, detail }) {
     showFamily("");
     winCount.replaceChildren(icon("search"), t("{n} rekaan", { n: list.length }));
     stepArt.replaceChildren(...[picks[0], picks[3] || picks[1], picks[2]].filter(Boolean).map((d) => h("span", {}, artImage(d, { kind: "still", alt: "" }))));
-    shareArt.replaceChildren(artImage(picks[1] || list[0], { alt: "" }));
+    shareArt.replaceChildren(h("img", { src: themeCoverUrl("modern-gingham-letter"), alt: "", loading: "lazy" }));
     famLead.textContent = t("{n} rekaan dalam tujuh keluarga. Cari dengan nama atau kod cetakan seperti O14.", { n: list.length });
     families.replaceChildren(...Object.entries(FAMILIES).map(([key, f]) => {
       const mine = list.filter((d) => d.family === key);
@@ -379,11 +380,16 @@ function home({ go, detail }) {
           h("li", {}, icon("check"), t("Sunting butiran dan terbit semula, pautan kekal sama"))))));
 
   // ---- printed extras ----
-  const printRows = PRINT_CARDS.map(([n, a6, a5]) => h("tr", {}, h("th", { scope: "row" }, t("{n} keping", { n })), h("td", {}, `RM${a6}`), h("td", {}, `RM${a5}`)));
+  const printRows = PRINT_CARDS.map(([n, rm]) => {
+    const path = `/app/cards/new?product=print&quantity=${n}`;
+    return h("tr", {},
+      h("th", { scope: "row" }, h("a", { href: path, onclick: (event) => { event.preventDefault(); go(path); } }, t("{n} keping", { n }))),
+      h("td", {}, `RM${rm}`, icon("arrow")));
+  });
   const print = h("section", { class: "band shell", id: "cetak" },
     h("div", { class: "band-head" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Cetakan")), t("Untuk tetamu yang mahu kad di tangan.")),
-      h("p", { class: "lede" }, t("Rekaan yang sama dengan kad digital anda, siap untuk dicetak. Beli PDF terus dari halaman kad anda, atau tempah kad fizikal di WhatsApp."))),
+      h("p", { class: "lede" }, t("Isi butiran majlis dan kami sediakan e-kad PDF untuk semakan melalui WhatsApp. Kedua-dua pilihan termasuk sehingga 3 pusingan pindaan."))),
     h("div", { class: "print" },
       h("article", { class: "print-card" },
         h("small", {}, t("Cetak sendiri")),
@@ -391,19 +397,19 @@ function home({ go, detail }) {
         h("p", { class: "plan-price" }, h("strong", {}, `RM${PRINT_PDF.priceRM}`), h("span", {}, t("sekali bayar"))),
         h("ul", { class: "ticks" },
           h("li", {}, icon("check"), t("Muka depan dan belakang, dengan nama dan butiran anda")),
-          h("li", {}, icon("check"), t("Saiz A6 ({a6}) atau A5 ({a5})", { a6: PRINT_SIZES.A6, a5: PRINT_SIZES.A5 })),
+          h("li", {}, icon("check"), t("Saiz A6 ({size})", { size: PRINT_DIMENSIONS })),
           h("li", {}, icon("check"), t("Fail sedia cetak untuk kedai cetak pilihan anda")),
-          h("li", {}, icon("check"), t("Bayar dalam talian (FPX, kad, DuitNow, e-dompet), muat turun dari akaun anda"))),
-        h("a", { class: "btn light", href: "/app/cards", onclick: (e) => { e.preventDefault(); go("/app/cards"); } }, t("Beli PDF"))),
+          h("li", {}, icon("check"), t("Terima PDF melalui WhatsApp"))),
+        h("a", { class: "btn light", href: "/app/cards/new?product=pdf", onclick: (e) => { e.preventDefault(); go("/app/cards/new?product=pdf"); } }, t("Beli PDF"))),
       h("article", { class: "print-card wide" },
         h("small", {}, t("Kad fizikal")),
-        h("h3", {}, t("Kad Fizikal (A5/A6)")),
-        h("p", { class: "quiet" }, t("Dicetak depan dan belakang. Harga termasuk cetakan untuk kuantiti dipilih.")),
+        h("h3", {}, t("Kad Fizikal A6")),
+        h("p", { class: "quiet" }, t("Pilih kuantiti untuk menempah. Harga termasuk e-kad PDF percuma. Caj penghantaran mengikut negeri.")),
         h("div", { class: "price-table" },
           h("table", {},
-            h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Kuantiti")), h("th", { scope: "col" }, "A6"), h("th", { scope: "col" }, "A5"))),
+            h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Kuantiti")), h("th", { scope: "col" }, t("Harga A6")))),
             h("tbody", {}, ...printRows))),
-        h("a", { class: "btn primary", href: wa("Salam, saya mahu tempah kad fizikal (A5/A6). Kuantiti: "), target: "_blank", rel: "noopener noreferrer" }, t("Tempah kad fizikal"), icon("arrow")))));
+        h("a", { class: "btn primary", href: "/app/cards/new?product=print", onclick: (e) => { e.preventDefault(); go("/app/cards/new?product=print"); } }, t("Tempah kad fizikal"), icon("arrow")))));
 
   const hero = h("section", { class: "hero" },
     h("div", { class: "hero-copy" },
@@ -420,13 +426,33 @@ function home({ go, detail }) {
         h("a", { class: "btn light win-more", href: "/#koleksi" }, t("Lihat semua rekaan"), icon("arrow")))));
   requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add("in")));
 
-  const statDesigns = h("strong", {}, "116");
-  loadDesigns().then((list) => { statDesigns.textContent = String(list.length); });
+  const figures = [
+    [kit.themes.length, "rekaan beranimasi"], [160, "wajah doodle pengantin"],
+    [8, "lukisan tempat"], [Math.min(...kit.tiers.map((x) => x.priceRM)), "sekali bayar, tiada langganan", "RM"]
+  ];
   const stats = h("section", { class: "shell stats", "aria-label": t("Warkah Kad dalam angka") },
-    h("p", {}, statDesigns, h("span", {}, t("rekaan beranimasi"))),
-    h("p", {}, h("strong", {}, "160"), h("span", {}, t("wajah doodle pengantin"))),
-    h("p", {}, h("strong", {}, "8"), h("span", {}, t("lukisan tempat"))),
-    h("p", {}, h("strong", {}, `RM${Math.min(...kit.tiers.map((x) => x.priceRM))}`), h("span", {}, t("sekali bayar, tiada langganan"))));
+    ...figures.map(([n, label, prefix = ""]) => h("p", {}, h("strong", {}, prefix + n), h("span", {}, t(label)))));
+  loadDesigns().then((list) => {
+    figures[0][0] = list.length;
+    const counters = stats.querySelectorAll("strong");
+    const paint = (progress) => figures.forEach(([n, , prefix = ""], i) => {
+      counters[i].textContent = prefix + Math.round(progress * n);
+    });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !window.IntersectionObserver) return paint(1);
+    paint(0);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      const start = performance.now();
+      const tick = (now) => {
+        const x = Math.max(0, Math.min(1, (now - start) / 1300));
+        paint(1 - (1 - x) ** 3);
+        if (x < 1 && stats.isConnected) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    observer.observe(stats);
+  });
 
   return h("div", { class: "home" },
     hero,
@@ -447,7 +473,7 @@ function home({ go, detail }) {
         h("article", { class: "how-card" },
           h("div", { class: "how-art share", "aria-hidden": "true" },
             h("span", { class: "mock-share" }, shareArt, h("span", {}, h("b", {}, "kad.warkah.com.my/aiman-alyana"), h("small", {}, t("Jemputan Walimatulurus"))))),
-          h("div", { class: "how-copy" }, h("small", {}, t("Langkah 3")), h("h3", {}, t("Jemput tetamu")), h("p", {}, t("Kongsi pautan di WhatsApp. Jawapan RSVP dan ucapan tetamu terkumpul di Papan RSVP anda.")))))),
+          h("div", { class: "how-copy" }, h("small", {}, t("Langkah 3")), h("h3", {}, t("Jemput tetamu")), h("p", {}, t("Kongsi pautan di WhatsApp dengan gambar yang sepadan dengan rekaan kad anda, atau muat naik gambar sendiri. Lihat jawapan dan ucapan tetamu di Papan RSVP.")))))),
 
     h("section", { class: "band shell", id: "rekaan" },
       h("div", { class: "band-head" }, h("h2", { class: "two-tone" }, h("span", {}, t("Koleksi")), t("Rekaan sebenar, bukan templat kosong.")), famLead),
@@ -525,6 +551,6 @@ export function catalogView({ go, detail, inApp = false }) {
       h("div", {}, h("h1", { id: "catalog-title", tabindex: "-1" }, t("Koleksi reka bentuk")), tierNote),
       h("label", { class: "search", for: "catalog-q" }, h("span", { class: "visually-hidden" }, t("Cari nama atau kod rekaan")), icon("search"), input, clear)),
     chips, count, grid,
-    h("p", { class: "catalog-foot quiet" }, t("Setiap rekaan menunjukkan muka depan dan belakang. Bulatan membuka poster penuh. Nama dan butiran anda menggantikan contoh dalam pratonton peribadi.")),
+    h("p", { class: "catalog-foot quiet" }, t("Setiap rekaan menunjukkan muka depan dan belakang. Tekan gambar kecil untuk membuka poster penuh. Nama dan butiran anda menggantikan contoh dalam pratonton peribadi.")),
     inApp ? null : h("p", { class: "visually-hidden" }, navLink(go, "/", t("Kembali ke laman utama"))));
 }

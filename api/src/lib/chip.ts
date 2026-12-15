@@ -55,6 +55,7 @@ export async function createPurchase(env: Cloudflare.Env, r: PurchaseRequest): P
     console.error("chip create purchase failed", res.status, JSON.stringify(body)?.slice(0, 500));
     throw new PaymentUnavailable(`chip ${res.status}`);
   }
+  if (body.is_test !== (env.PAYMENT_MODE === "test")) throw new PaymentUnavailable("CHIP purchase mode mismatch");
   return { id: String(body.id), checkoutUrl: String(body.checkout_url) };
 }
 
@@ -72,5 +73,6 @@ export async function readPurchase(env: Cloudflare.Env, id: string): Promise<Pur
   const body: any = await res.json().catch(() => null);
   if (!res.ok || !body) { console.error("chip read purchase failed", res.status); throw new PaymentUnavailable(`chip ${res.status}`); }
   const total = Number(body.purchase?.total ?? body.purchase?.total_override ?? NaN);
-  return { status: statusOfChip(String(body.status)), amountSen: Number.isFinite(total) ? total : null, currency: body.purchase?.currency ?? null, isTest: !!body.is_test };
+  if (typeof body.is_test !== "boolean") return null;
+  return { status: statusOfChip(String(body.status)), amountSen: Number.isFinite(total) ? total : null, currency: body.purchase?.currency ?? null, isTest: body.is_test === true };
 }

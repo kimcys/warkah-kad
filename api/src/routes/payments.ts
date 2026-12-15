@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { createPurchase, paymentMode, PaymentUnavailable } from "../lib/chip";
 import { assetsOf, ownedCard, parseDraft, printStatus, statusOf, type CardRow } from "../lib/cards";
-import { MY_STATES, PDF_PRICE_SEN, PDF_SIZES, cardPrice, paymentView, printPriceSen, productName, settle, type PaymentRow } from "../lib/payments";
+import { MY_STATES, PDF_PRICE_SEN, PRINT_SIZE, cardPrice, paymentView, printPriceSen, productName, settle, type PaymentRow } from "../lib/payments";
 import { allow } from "../lib/ratelimit";
 import { requireAdmin, requireUser, type AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
@@ -15,13 +15,14 @@ const MINUTE = 60_000;
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
 
 const line = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
+const phone = v.pipe(v.string(), v.trim(), v.regex(/^\+?[0-9][0-9 -]{7,18}$/), v.check((s) => /^\d{8,15}$/.test(s.replace(/\D/g, ""))));
 const CheckoutSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("card"), tier: v.picklist(["basic", "full"]) }),
-  v.strictObject({ kind: v.literal("pdf"), size: v.picklist(PDF_SIZES as unknown as ["A5", "A6"]) }),
+  v.strictObject({ kind: v.literal("pdf"), whatsapp: phone, size: v.literal(PRINT_SIZE) }),
   v.strictObject({
-    kind: v.literal("print"), size: v.picklist(PDF_SIZES as unknown as ["A5", "A6"]), quantity: v.pipe(v.number(), v.integer()),
+    kind: v.literal("print"), size: v.literal(PRINT_SIZE), quantity: v.pipe(v.number(), v.integer()),
     delivery: v.strictObject({
-      name: line(80), phone: v.pipe(v.string(), v.trim(), v.regex(/^\+?[0-9][0-9 -]{7,18}$/)), address: line(200),
+      name: line(80), phone, address: line(200),
       postcode: v.pipe(v.string(), v.trim(), v.regex(/^[0-9]{5}$/)), city: line(60), state: v.picklist(MY_STATES as unknown as [string, ...string[]])
     })
   })
@@ -51,7 +52,7 @@ cardPaymentRoutes.get("/:id/payments", async (c) => {
   const fresh = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>()) ?? row;
   return c.json({
     online: paymentMode(c.env) !== null,
-    test: paymentMode(c.env) === "fake",
+    test: paymentMode(c.env) === "fake" || c.env.PAYMENT_MODE === "test",
     prices: { basic: cardPrice({ ...fresh, status: "draft" } as CardRow, "basic"), full: cardPrice({ ...fresh, status: "draft" } as CardRow, "full"), upgrade: cardPrice(fresh, "full"), pdf: PDF_PRICE_SEN },
     card: { tier: fresh.tier, status: fresh.status },
     payments: rows.map(paymentView)
@@ -71,6 +72,8 @@ cardPaymentRoutes.post("/:id/checkout", async (c) => {
   const now = c.get("now");
   if (!(await allow(db, `pay:${user.id}`, 20, 60 * MINUTE, now))) return c.json({ error: "rate_limited" }, 429);
 
+  const testMode = Number(mode === "fake" || c.env.PAYMENT_MODE === "test");
+  let proof: string | null = null;
   let amount: number | null;
   if (want.kind === "card") {
     if ((row.product ?? "digital") !== "digital") return c.json({ error: "not_digital" }, 409);
@@ -78,26 +81,32 @@ cardPaymentRoutes.post("/:id/checkout", async (c) => {
     if (amount === null) return c.json({ error: "already_paid" }, 409);
   } else {
     // the PDF and the printed cards carry the card's own details: the names and the event must be complete first (no photos needed)
-    const status = printStatus(statusOf(row, parseDraft(row), await assetsOf(db, row.id)));
+    if (row.product === "print" && want.kind === "pdf") return c.json({ error: "pdf_included" }, 409);
+    const draft = parseDraft(row);
+    const status = printStatus(statusOf(row, draft, await assetsOf(db, row.id)));
     if (!status.ready && row.status !== "live") return c.json({ error: "not_ready", missing: status.missing }, 409);
+    const { theme, couple, host, date, venue, contacts } = draft;
+    proof = JSON.stringify({ whatsapp: want.kind === "pdf" ? want.whatsapp : want.delivery.phone,
+      theme, lang: row.lang, couple, host, date, venue, contacts });
     amount = want.kind === "pdf" ? PDF_PRICE_SEN : printPriceSen(want.size, want.quantity, want.delivery.state);
     if (amount === null) return c.json({ error: "invalid_input" }, 400);
   }
 
   // a checkout for the same thing started in the last half hour is offered again rather than a second one
   const same = await db.prepare(
-    "SELECT * FROM payments WHERE card_id = ?1 AND kind = ?2 AND status = 'pending' AND amount_sen = ?3 AND IFNULL(tier, '') = ?4 AND IFNULL(size, '') = ?5 AND IFNULL(delivery_json, '') = ?7 AND created_at > ?6 AND checkout_url IS NOT NULL ORDER BY created_at DESC LIMIT 1")
-    .bind(row.id, want.kind, amount, want.kind === "card" ? want.tier : "", want.kind !== "card" ? want.size : "", now - 30 * MINUTE, want.kind === "print" ? JSON.stringify(want.delivery) : "").first<PaymentRow>();
+    "SELECT * FROM payments WHERE card_id = ?1 AND kind = ?2 AND status = 'pending' AND amount_sen = ?3 AND IFNULL(tier, '') = ?4 AND IFNULL(size, '') = ?5 AND IFNULL(delivery_json, '') = ?7 AND IFNULL(proof_json, '') = ?8 AND provider = ?9 AND test_mode = ?10 AND IFNULL(quantity, 0) = ?11 AND created_at > ?6 AND checkout_url IS NOT NULL ORDER BY created_at DESC LIMIT 1")
+    .bind(row.id, want.kind, amount, want.kind === "card" ? want.tier : "", want.kind !== "card" ? want.size : "", now - 30 * MINUTE, want.kind === "print" ? JSON.stringify(want.delivery) : "", proof ?? "", mode, testMode, want.kind === "print" ? want.quantity : 0).first<PaymentRow>();
   if (same) return c.json({ payment: paymentView(same), checkoutUrl: same.checkout_url });
 
   const p: PaymentRow = {
     id: crypto.randomUUID(), card_id: row.id, user_id: user.id, kind: want.kind, tier: want.kind === "card" ? want.tier : null, size: want.kind !== "card" ? want.size : null,
     quantity: want.kind === "print" ? want.quantity : null, delivery_json: want.kind === "print" ? JSON.stringify(want.delivery) : null, tracking: null,
     amount_sen: amount, currency: "MYR", status: "pending", provider: mode, provider_id: null, checkout_url: null, fake_result: null,
+    proof_json: proof, proof_state: "preparing", amendments: 0, test_mode: testMode,
     created_at: now, paid_at: null, file_key: null, delivered_at: null
   };
-  await db.prepare("INSERT INTO payments (id, card_id, user_id, kind, tier, size, quantity, delivery_json, amount_sen, provider, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(p.id, p.card_id, p.user_id, p.kind, p.tier, p.size, p.quantity, p.delivery_json, p.amount_sen, p.provider, now).run();
+  await db.prepare("INSERT INTO payments (id, card_id, user_id, kind, tier, size, quantity, delivery_json, amount_sen, provider, created_at, proof_json, test_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(p.id, p.card_id, p.user_id, p.kind, p.tier, p.size, p.quantity, p.delivery_json, p.amount_sen, p.provider, now, proof, testMode).run();
 
   const origin = siteOrigin(c);
   let providerId: string, checkoutUrl: string;
@@ -207,9 +216,27 @@ adminPaymentRoutes.get("/payments", async (c) => {
     .all<PaymentRow & { slug: string; draft_json: string; email: string }>()).results;
   return c.json({ payments: rows.map((p) => {
     let names = "";
-    try { const d = JSON.parse(p.draft_json); names = [d?.couple?.groom?.short, d?.couple?.bride?.short].filter(Boolean).join(" & "); } catch { /* not readable */ }
-    return { ...paymentView(p), cardId: p.card_id, slug: p.slug, names, email: p.email, provider: p.provider };
+    const proof = p.proof_json ? JSON.parse(p.proof_json) : null;
+    try { const d = proof || JSON.parse(p.draft_json); names = [d?.couple?.groom?.short, d?.couple?.bride?.short].filter(Boolean).join(" & "); } catch { /* not readable */ }
+    return { ...paymentView(p), proof, cardId: p.card_id, slug: p.slug, names, email: p.email, provider: p.provider };
   }) });
+});
+
+// Staff record the WhatsApp exchange. Compare the round and state atomically to reject stale clicks.
+adminPaymentRoutes.post("/payments/:pid/proof", async (c) => {
+  const body = await readJson(c, v.strictObject({
+    action: v.picklist(["sent", "amend", "approve"]), round: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(3))
+  }));
+  if (!body) return c.json({ error: "invalid_input" }, 400);
+  const next = { sent: "sent", amend: "preparing", approve: "approved" }[body.action];
+  const result = await c.env.DB.prepare(`UPDATE payments SET proof_state = ?1, amendments = amendments + ?2,
+    delivered_at = CASE WHEN kind = 'pdf' AND ?1 = 'approved' THEN ?3 ELSE delivered_at END
+    WHERE id = ?4 AND kind IN ('pdf','print') AND status = 'paid' AND delivered_at IS NULL
+    AND proof_state = ?5 AND amendments = ?6 AND amendments + ?2 <= 3`)
+    .bind(next, Number(body.action === "amend"), c.get("now"), c.req.param("pid"),
+      body.action === "sent" ? "preparing" : "sent", body.round).run();
+  if (!result.meta.changes) return c.json({ error: "proof_conflict" }, 409);
+  return c.json({ ok: true });
 });
 
 /** Uploads the finished PDF of a paid PDF order (the request body is the file). The customer can download it at once. */
@@ -222,6 +249,7 @@ adminPaymentRoutes.put("/payments/:pid/pdf", async (c) => {
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.byteLength > MAX_PDF_BYTES) return c.json({ error: "too_large" }, 413);
   if (bytes.byteLength < 5 || String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") return c.json({ error: "not_pdf" }, 415);
+  if (p.proof_json && p.proof_state !== "approved") return c.json({ error: "approval_required" }, 409);
   const key = `pdf/${p.card_id}/${p.id}.pdf`;
   await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "application/pdf" } });
   await db.prepare("UPDATE payments SET file_key = ?1, delivered_at = ?2 WHERE id = ?3").bind(key, c.get("now"), p.id).run();
@@ -232,8 +260,8 @@ adminPaymentRoutes.put("/payments/:pid/pdf", async (c) => {
 adminPaymentRoutes.post("/payments/:pid/posted", async (c) => {
   const body = await readJson(c, v.strictObject({ tracking: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(60))) }));
   if (!body) return c.json({ error: "invalid_input" }, 400);
-  const r = await c.env.DB.prepare("UPDATE payments SET tracking = ?1, delivered_at = ?2 WHERE id = ?3 AND kind = 'print' AND status = 'paid'")
+  const r = await c.env.DB.prepare("UPDATE payments SET tracking = ?1, delivered_at = ?2 WHERE id = ?3 AND kind = 'print' AND status = 'paid' AND proof_state = 'approved'")
     .bind(body.tracking || null, c.get("now"), c.req.param("pid")).run();
-  if (!r.meta.changes) return c.json({ error: "not_found" }, 404);
+  if (!r.meta.changes) return c.json({ error: "approval_required" }, 409);
   return c.json({ ok: true });
 });

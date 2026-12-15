@@ -7,6 +7,7 @@ import { t } from "./i18n.js";
 import { selectableThemes } from "./designs.js";
 
 const BASE = "/builder/catalog/";
+export { themeCoverPath as themeCoverUrl } from "@warkah/card-kit";
 
 /** The seven families in the export's order, with their preview background colours. */
 export const FAMILIES = {
@@ -75,6 +76,15 @@ export const familyName = (key) => FAMILIES[key]?.name || key;
 export const toneOf = (d) => FAMILIES[d?.family]?.tone || "#f1ebe3";
 /** "Moden · O14", or just the family when the design has no printed code. */
 export const designLine = (d) => [familyName(d.family), d.code].filter(Boolean).join(" · ");
+
+/** The two A6 faces share the centre of the original 1080 × 1440 poster. */
+export function printArtwork(d, lazy = false) {
+  if (!d?.poster) return d ? artImage(d, { alt: d.name, lazy }) : null;
+  const image = artImage(d, { kind: "poster", alt: t("Depan dan belakang kad {name}", { name: d.name }), lazy });
+  image.classList.add("print-artwork");
+  image.addEventListener("error", () => image.classList.remove("print-artwork"), { once: true });
+  return image;
+}
 
 /** An <img> of a design that falls back to the kit thumbnail, then to an empty paper, when a file is missing. */
 export function artImage(d, { kind = "art", alt = "", lazy = true } = {}) {

@@ -51,6 +51,29 @@ describe("the catalogue", () => {
 });
 
 describe("cards: creating and reading", () => {
+  it("routes missing media and parents to their active steps and keeps both times on one day", async () => {
+    const h = harness();
+    const { cookie } = await signedIn(h);
+    const { card } = await newCard(h, cookie, { tier: "full", theme: "lover" });
+    const first = await h.json(await patch(h, cookie, card.id, 1, {
+      features: { mempelai: true, portraits: true, gallery: false },
+      date: { start: "2027-05-15T11:00:00+08:00", end: "2027-05-16T15:00:00+08:00" }
+    }));
+    const items = first.status.missing;
+    expect(items).toContainEqual(expect.objectContaining({ step: "terbit", path: "meta.ogImage" }));
+    expect(items.filter((x: any) => x.step === "gambar")).toHaveLength(0);
+    expect(items.filter((x: any) => x.step === "gaya" && x.path.endsWith("parentsHtml"))).toHaveLength(2);
+    expect(items.filter((x: any) => x.step === "gaya" && x.path.startsWith("portrait/"))).toHaveLength(2);
+    expect(first.status.problems).toContainEqual(expect.objectContaining({ path: "date.start" }));
+    const second = await h.json(await patch(h, cookie, card.id, first.version, {
+      features: { gallery: true }, date: { end: "2027-05-15T15:00:00+08:00" },
+      couple: { groom: { parentsHtml: "Salim<br>&amp; Zainab" }, bride: { parentsHtml: "Idris<br>&amp; Siti" } }
+    }));
+    expect(second.status.missing.filter((x: any) => x.path.endsWith("parentsHtml"))).toHaveLength(0);
+    expect(second.status.missing).toContainEqual(expect.objectContaining({ path: "gallery", step: "gambar" }));
+    expect(second.status.problems).not.toContainEqual(expect.objectContaining({ path: "date.start" }));
+  });
+
   it("requires sign-in everywhere", async () => {
     const h = harness();
     expect((await h.call("POST", "/api/cards", {})).status).toBe(401);
@@ -85,15 +108,16 @@ describe("cards: creating and reading", () => {
     }
   });
 
-  it("allows three cards per customer, and not a fourth", async () => {
+  it("allows more than ten cards across products for one account", async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
-    for (let i = 0; i < 3; i++) await newCard(h, cookie);
-    const fourth = await h.call("POST", "/api/cards", {}, cookie);
-    expect(fourth.status).toBe(403);
-    expect((await h.json(fourth)).error).toBe("card_limit");
-    const other = await signedIn(h);
-    await newCard(h, other.cookie);
+    const ids = [];
+    for (let i = 0; i < 12; i++) {
+      const { card } = await newCard(h, cookie, { product: ["digital", "pdf", "print"][i % 3] });
+      ids.push(card.id);
+    }
+    expect((await h.json(await h.call("GET", "/api/cards", undefined, cookie))).cards).toHaveLength(12);
+    expect((await h.call("GET", `/api/cards/${ids[11]}`, undefined, cookie)).status).toBe(200);
   });
 
   it("lists only the customer's own cards", async () => {
@@ -547,10 +571,10 @@ describe("cards: uploads", () => {
 });
 
 describe("cards: from empty to ready", () => {
-  it("is ready once the required details, the cover, the portraits and a gallery photo are in", async () => {
+  it("can publish with a design cover, replace it and return to the design without an upload", async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
-    const { card } = await newCard(h, cookie, { theme: "lover", tier: "full" });
+    const { card } = await newCard(h, cookie, { theme: "modern-gingham-letter", tier: "full" });
     const empty = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie));
     expect(empty.status.ready).toBe(false);
 
@@ -564,9 +588,11 @@ describe("cards: from empty to ready", () => {
     });
     const mid = await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie));
     expect(mid.status.problems).toEqual([]);
-    expect(mid.status.missing.map((m: any) => m.path).sort()).toEqual(["gallery", "meta.ogImage", "portrait/bride.webp", "portrait/groom.webp"]);
+    expect(mid.status.missing.map((m: any) => m.path).sort()).toEqual(["gallery", "portrait/bride.webp", "portrait/groom.webp"]);
 
-    await up(h, cookie, card.id, "cover", jpegFile(720, 1280));
+    const custom = await h.json(await up(h, cookie, card.id, "cover", jpegFile(720, 1280)));
+    const removed = await h.json(await h.call("DELETE", `/api/cards/${card.id}/assets/${custom.asset.id}`, undefined, cookie));
+    expect(removed.status.missing.map((m: any) => m.path)).not.toContain("meta.ogImage");
     await up(h, cookie, card.id, "portrait", webpFile(800, 1000), "groom");
     await up(h, cookie, card.id, "portrait", webpFile(800, 1000), "bride");
     const last = await h.json(await up(h, cookie, card.id, "gallery", webpFile(1200, 800)));
@@ -609,7 +635,7 @@ describe("cards: the daily cleanup", () => {
     expect(await env.MEDIA.get(`cards/${fresh.card.id}/cover/og-preview.jpg`)).not.toBeNull();
     expect(await env.MEDIA.get(`cards/${paid.card.id}/cover/og-preview.jpg`)).not.toBeNull();
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM card_assets WHERE card_id = ?").bind(old.card.id).first<{ n: number }>())?.n).toBe(0);
-    // an archived card is gone for its owner, and no longer counts against the three (the clock jumped 200 days, so their session is gone too)
+    // an archived card is gone for its owner, (the clock jumped 200 days, so their session is gone too)
     const again = await h.signIn(email);
     expect((await h.call("GET", `/api/cards/${old.card.id}`, undefined, again)).status).toBe(404);
     expect((await h.call("POST", "/api/cards", {}, again)).status).toBe(201);

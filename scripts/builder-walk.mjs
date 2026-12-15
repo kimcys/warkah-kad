@@ -97,11 +97,11 @@ try {
   check("the design offers the website, the PDF only and printed cards", (await ev(`document.querySelectorAll('dialog[open] .product-opt').length`)) === 3);
   await ev(`document.querySelector('dialog[open] .product-opt.main').click()`);
   check("choosing asks to confirm before anything is created", await waitFor(`location.search.includes('theme=modern-gingham-letter') && location.search.includes('product=digital') && document.body.innerText.includes('Cipta draf')`) && (await serverCards()).length === 0);
-  check("English and Malay can be chosen", await click("English") && await ev(`[...document.querySelectorAll('[role=radio][aria-checked=true]')].some(r=>r.textContent.includes('English'))`));
-  await click("Bahasa Malaysia");
+  check("confirmation skips language selection", await ev(`!document.querySelector('.confirm-form [aria-label="Bahasa kad"]') && !document.querySelector('.confirm-form').textContent.includes('Bahasa kad')`));
   await click("Cipta draf");
   check("confirming creates one draft and opens step 1", await waitFor(`location.pathname.endsWith('/pasangan') && document.querySelector('.cd-form .field')`) && (await serverCards()).length === 1);
   const cardId = await ev(`location.pathname.split('/')[3]`);
+  check("new cards default to Malay", (await serverCard(cardId)).draft.lang === "ms");
   await sleep(1000);
   await shot("step1-empty");
   // on a phone the sample opens as a sheet ("Contoh"); on a laptop it sits beside the form. A design without an instant sample site shows its artwork.

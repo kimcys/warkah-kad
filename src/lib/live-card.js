@@ -108,7 +108,11 @@ export function liveCard() {
           : hint(t("Pilih sehingga lima warna.")));
     }
     if (on("music")) sec("music", t("Lagu latar"), song ? h("p", { class: "lc-body lc-song" }, icon("check"), t("Lagu dimuat naik, dimainkan apabila kad dibuka.")) : hint(t("Muat naik lagu MP3 atau M4A.")));
-    if (on("rsvp")) sec("rsvp", "RSVP", h("p", { class: "lc-body" }, t("Tetamu menjawab terus di kad, sehingga {n} orang setiap jawapan.", { n: e.rsvp?.maxGuests || 5 })), h("span", { class: "lc-btn" }, t("Sahkan kehadiran")));
+    const photo = (src, alt) => h("img", { src, alt, style: "width:100%;max-height:260px;object-fit:contain" });
+    const portraits = Object.entries(last.portraits || {}).filter(([, url]) => url);
+    if (on("portraits") && portraits.length) sec("portrait", t("Potret pengantin"), ...portraits.map(([who, url]) => photo(url, e.couple?.[who]?.short || "")));
+    if (on("gallery") && last.gallery?.length) sec("gallery", t("Galeri"), ...last.gallery.map((g) => photo(g.src, g.alt)));
+    if (on("rsvp")) sec("rsvp", "RSVP", h("p", { class: "lc-body" }, t("Tetamu menjawab terus di kad, sehingga {n} orang setiap jawapan.", { n: e.rsvp?.maxGuests || 2 })), h("span", { class: "lc-btn" }, t("Sahkan kehadiran")));
     const contacts = (e.contacts || []).filter((c) => c.name || c.phone);
     if (contacts.length) sec("contacts", t("Untuk dihubungi"), ...contacts.map((c) => h("p", { class: "lc-body" }, h("b", {}, c.name || "…"), c.role ? ` · ${c.role}` : "", c.phone ? h("br") : null, c.phone || "")));
 
@@ -142,6 +146,8 @@ function sectionFor(path = "") {
   if (/^dressCode/.test(path)) return "dressCode";
   if (/^music/.test(path)) return "music";
   if (/^rsvp/.test(path)) return "rsvp";
+  if (/^portrait/.test(path)) return "portrait";
+  if (/^gallery/.test(path)) return "gallery";
   if (/^contacts/.test(path)) return "contacts";
   return "";
 }

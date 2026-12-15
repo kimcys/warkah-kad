@@ -1,16 +1,16 @@
 // The controls of the invitation builder's form: one function per kind of field in the kit's BUILDER_STEPS.
 // Each returns { node, setError(message) }. `value` is what readValue (card-form.js) gives; `onInput(newValue)` is called on every change,
 // and the screen turns it into a patch and saves it. The words are Malay (t(): the Malay text is the key).
-import { recolourOptionsFor, recolourOutfit } from "@warkah/card-kit";
+import { fromIso, toIso, addHours, recolourOptionsFor, recolourOutfit } from "@warkah/card-kit";
 import { h, icon } from "./dom.js";
 import { t } from "./i18n.js";
-import { listShape } from "./card-form.js";
+import { END_AFTER_HOURS, listShape } from "./card-form.js";
 import { todayMyt } from "./session.js";
 import { progIcon } from "./programme-icons.js";
 import { selectableThemes } from "./designs.js";
 import { AYAT_DEFAULT, AYAT_OPTIONS, DOODLE_DEFAULTS, DOODLE_FACES, DRESS_PALETTES, dabRow, faceArt, MAX_DRESS_COLOURS, openAyatPicker, openColourPicker, openFacePicker, openPalettePicker, openVenuePicker, venueLabel, venueSrc } from "./pickers.js";
 
-const LIMITS = { "couple.groom.name": 60, "couple.bride.name": 60, "couple.groom.full": 120, "couple.bride.full": 120, "couple.groom.short": 30, "couple.bride.short": 30, "couple.hashtag": 40, "venue.name": 80, "venue.area": 80, "music.title": 80, "music.artist": 80 };
+const LIMITS = { "couple.groom.name": 60, "couple.bride.name": 60, "couple.groom.full": 120, "couple.bride.full": 120, "couple.groom.short": 30, "couple.bride.short": 30, "couple.hashtag": 120, "venue.name": 80, "venue.area": 80, "music.title": 80, "music.artist": 80 };
 const PLACEHOLDERS = {
   "couple.groom.full": "Muhammad Aiman Hakim bin Azahari", "couple.groom.short": "Aiman",
   "couple.bride.full": "Nurul Alyana binti Che Aman", "couple.bride.short": "Alyana",
@@ -71,16 +71,36 @@ function select(field, { value, onInput }) {
   return frame(field, control, { hint: field.help });
 }
 
-function datetime(field, { value, onInput }) {
-  const state = { date: value.date, time: value.time };
-  const date = h("input", { type: "date", value: state.date, min: field.path === "date.start" ? todayMyt() : undefined });
-  const time = h("input", { type: "time", value: state.time, step: 300 });
-  const push = () => onInput({ ...state });
-  date.addEventListener("input", () => { state.date = date.value; push(); });
-  time.addEventListener("input", () => { state.time = time.value; push(); });
+// The invitation stores two MYT timestamps. Both are always rebuilt from the same day.
+export function eventSchedule(value, commit) {
+  const start = fromIso(value?.start), end = fromIso(value?.end);
+  const day = h("input", { type: "date", min: todayMyt(), value: start?.date || end?.date || "" });
+  const time = (v) => h("input", { type: "time", value: v || "", step: 60 });
+  const from = time(start?.time), until = time(end?.time);
   const err = h("span", { class: "err", role: "alert" });
-  const node = h("div", { class: "field cd-dt" }, h("span", { class: "lab" }, t(field.label), requiredMark(field)), h("div", { class: "cd-dt-row" }, date, time), err);
-  return { node, setError: (m) => { err.textContent = m || ""; node.classList.toggle("bad", !!m); }, set: (v) => { date.value = v.date; time.value = v.time; Object.assign(state, v); } };
+  let customEnd = !!end;
+  const invalid = () => from.value && until.value && from.value >= until.value;
+  const setError = (msg) => {
+    err.textContent = invalid() ? t("Masa tamat mesti selepas masa mula pada hari yang sama.") : msg || "";
+    until.setCustomValidity(invalid() ? err.textContent : "");
+  };
+  const update = (ev) => {
+    if (ev.target === until) customEnd = true;
+    const first = toIso(day.value, from.value);
+    if (first && !customEnd) {
+      const suggested = fromIso(addHours(first, END_AFTER_HOURS));
+      until.value = suggested.date === day.value ? suggested.time : "";
+    }
+    setError();
+    commit({ date: { start: first || null, end: invalid() ? null : toIso(day.value, until.value) || null } });
+  };
+  const label = (name, input) => {
+    input.required = true;
+    input.addEventListener("input", update);
+    return h("label", { class: "field" }, h("span", { class: "lab" }, t(name), requiredMark({ required: true })), input);
+  };
+  return { node: h("div", { class: "field cd-dt" }, label("Tarikh majlis", day),
+    h("div", { class: "cd-two" }, label("Masa mula", from), label("Masa tamat", until)), err), setError };
 }
 
 /** The rows of a list (the programme, the people to contact): add, remove, move up and down. */
@@ -129,7 +149,7 @@ function list(field, { value, onInput }) {
       h("li", {}, t("Tulis nama acara, contoh: Ketibaan pengantin.")),
       h("li", {}, t("Pilih masanya."))),
     h("p", { class: "muted" }, t("Susun acara mengikut masa. Setiap baris terus dipaparkan dalam pratonton di sebelah."))) : null;
-  const node = h("div", { class: "field list" }, h("span", { class: "lab" }, t(field.label), requiredMark(field)), field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, guide, body, add, err);
+  const node = h("div", { class: "field list" }, field.hideLabel ? null : h("span", { class: "lab" }, t(field.label), requiredMark(field)), field.help ? h("span", { class: "muted cd-hint" }, t(field.help)) : null, guide, body, add, err);
   return { node, setError: (m) => { err.textContent = m || ""; node.classList.toggle("bad", !!m); } };
 }
 
@@ -251,13 +271,13 @@ export function paletteButton({ colors, onPick }) {
     h("small", {}, t("{n} palet sedia ada, atau tambah warna sendiri di bawah.", { n: DRESS_PALETTES.length })));
 }
 
-/** Father and mother as two optional boxes: the hosts (host.parents), or older cards' couple.<who>.parentsHtml. */
+/** Separate father and mother boxes for the hosts and each doodle. */
 function parentsField(field, { value, onInput }) {
   const v = { father: value?.father || "", mother: value?.mother || "" };
   const box = (key, label, placeholder) => {
-    const input = h("input", { type: "text", value: v[key], maxlength: 90, placeholder, autocomplete: "off" });
+    const input = h("input", { type: "text", value: v[key], required: !!field.required, maxlength: 90, placeholder, autocomplete: "off" });
     input.addEventListener("input", () => { v[key] = input.value; onInput({ ...v }); });
-    return h("label", { class: "field" }, h("span", { class: "lab" }, t(label)), input);
+    return h("label", { class: "field" }, h("span", { class: "lab" }, t(label), requiredMark(field)), input);
   };
   const node = h("div", { class: "field cd-parents" },
     h("span", { class: "lab" }, t(field.label)),
@@ -354,7 +374,7 @@ function outfitField(field, { value, onInput, colours, models, figure }) {
   return { node, setError() {}, redraw: () => void show() };
 }
 
-const RENDERERS = { text, url: text, longtext, lines, number, select, datetime, list, palette: paletteField, model: modelField, outfit: outfitField, face: faceField, venueArt: venueArtField, parents: parentsField, dressColors: dressColorsField, song: songField };
+const RENDERERS = { text, url: text, longtext, lines, number, select, list, palette: paletteField, model: modelField, outfit: outfitField, face: faceField, venueArt: venueArtField, parents: parentsField, dressColors: dressColorsField, song: songField };
 
 /** The control for a field, or null for kinds the screen draws itself (theme, toggles, images). */
 export function renderField(field, args) {

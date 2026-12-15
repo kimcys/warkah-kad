@@ -119,8 +119,6 @@ export function writeValue(draft, field, value) {
       if (field.path === "host.parents") {
         const names = [father, mother].filter(Boolean);
         const patch = { host: { parents: names.length ? names : null } };
-        // parents an older form kept per person give way to the hosts (the card then shows them with the person named first)
-        for (const who of ["groom", "bride"]) if (draft?.couple?.[who]?.parentsHtml) setPath(patch, `couple.${who}.parentsHtml`, null);
         return patch;
       }
       const lines = [father, mother && father ? `& ${mother}` : mother].filter(Boolean);
@@ -164,6 +162,8 @@ export const stepFields = (step, features) => step.fields.filter((f) => fieldVis
 
 /** The step a path belongs to (the longest field path that is a prefix of it). */
 export function stepForPath(path) {
+  if (/^portraits?\b|^couple\.(groom|bride)\.parentsHtml/.test(path)) return "gaya";
+  if (/^(cover\b|meta\.ogImage)/.test(path)) return "terbit";
   let best = null;
   for (const step of BUILDER_STEPS) {
     for (const f of step.fields) {
@@ -173,7 +173,7 @@ export function stepForPath(path) {
   if (best) return best.id;
   if (/^couple\.|^host\b/.test(path)) return "pasangan";   // worked out from what is typed there (the name from the full name, the host from the parents)
   if (/^(venue|date|aturcara|contacts|rsvp)\b/.test(path)) return "majlis";
-  if (/^(portrait|gallery|cover)\b|^meta\./.test(path)) return "gambar";
+  if (/^gallery\b/.test(path)) return "gambar";
   if (/^(gifts|duitnow|dressCode|ayat|features)\b/.test(path)) return "tambahan";
   if (/^music\b/.test(path)) return "gaya";
   return "terbit";
@@ -245,7 +245,6 @@ export function cardErrorMessage(err) {
     not_offered: t("Ciri ini tidak ditawarkan buat masa ini."),
     stale: t("Kad ini telah diubah di tempat lain. Muat semula halaman."),
     not_editable: t("Kad ini tidak boleh diubah lagi."),
-    card_limit: t("Anda sudah mempunyai tiga kad. Padam atau siapkan satu dahulu."),
     rate_limited: t("Terlalu banyak permintaan. Cuba sebentar lagi."),
     too_large: t("Fail terlalu besar."),
     unsupported_type: t("Jenis fail ini tidak diterima."),
@@ -254,7 +253,7 @@ export function cardErrorMessage(err) {
     too_many: t("Sudah mencapai bilangan maksimum."),
     invalid_input: t("Maklumat tidak sah. Sila semak semula."),
     not_ready: t("Lengkapkan semua maklumat wajib dahulu."),
-    payment_required: t("Kad ini belum diaktifkan. Hubungi kami untuk mengaktifkan pakej anda."),
+    payment_required: t("Lengkapkan bayaran melalui CHIP di Pautan kad."),
     preview_required: t("Lihat pratonton terkini kad anda dahulu."),
     not_live: t("Kad ini tidak sedang diterbitkan."),
     invalid_slug: t("Alamat tidak sah."),

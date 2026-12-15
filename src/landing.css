@@ -78,8 +78,8 @@
 .mock-saved i { width: 6px; height: 6px; border-radius: 50%; background: var(--wk-ok); }
 .how-art.share { display: grid; place-items: center; padding: 28px; }
 .mock-share { display: grid; width: 100%; max-width: 280px; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 12px 28px -16px rgba(0, 0, 0, .25); }
-.share-thumb { display: block; height: 128px; overflow: hidden; background: var(--wk-soft-2); }
-.share-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.share-thumb { display: grid; place-items: center; height: 128px; overflow: hidden; background: #fff; }
+.share-thumb img { width: min(100%, 156px); height: 128px; object-fit: cover; object-position: 50% 47%; }
 .mock-share > span:last-child { display: grid; gap: 2px; padding: 12px 14px; font: 500 12px var(--wk-sans); color: var(--wk-muted); }
 .mock-share b { font: 600 13px var(--wk-sans); color: var(--wk-ink); overflow-wrap: anywhere; }
 
@@ -364,3 +364,15 @@ img.missing { visibility: hidden; }
 .product-opt-text small { font: var(--wk-small); color: var(--wk-muted); }
 .product-opt-price { display: inline-flex; align-items: center; gap: 6px; flex: none; font: 700 .875rem/1 var(--wk-sans); white-space: nowrap; }
 .product-opt-price svg { width: 16px; height: 16px; }
+
+/* All exported posters use the same 1080 × 1440 sheet. Show y=410…1160, retaining both faces and their shadows. */
+.design-dlg-art:has(.print-artwork) { padding: 0; align-content: center; }
+.design-dlg-art img.print-artwork, img.print-artwork {
+  display: block; width: 100%; height: auto; aspect-ratio: 1080 / 750;
+  object-fit: cover; object-position: 50% 59.42%; max-height: none; box-shadow: none; border-radius: 0;
+}
+.price-table tbody tr { position: relative; }
+.price-table tbody a { color: inherit; text-decoration: none; }
+.price-table tbody a::after { content: ""; position: absolute; inset: 0; }
+.price-table tbody tr:is(:hover, :focus-within) { background: var(--wk-soft-2); }
+.price-table td .ico { margin-left: 12px; vertical-align: middle; }

@@ -205,11 +205,17 @@ html.scrolled .site-bar { border-bottom-color: var(--wk-line); }
 }
 @media (max-width: 699px) {
   .hide-sm { display: none !important; }
-  .site-bar-in.shell { width: min(100% - 32px, var(--wk-wide)); }
+  .site-bar-in.shell { width: min(100% - 2 * var(--wk-edge), var(--wk-wide)); }
 }
 
 /* ---------- the owner's workspace ---------- */
-.ws { width: min(100% - 2 * var(--wk-edge), var(--wk-wrap)); margin: 48px auto 0; display: flex; flex-direction: column; gap: 28px; }
+.ws {
+  --wk-page-end: clamp(48px, 6vw, 80px);
+  width: min(100% - 2 * var(--wk-edge), var(--wk-wrap)); margin: 48px auto 0;
+  display: flex; flex-direction: column; gap: 28px;
+}
+/* In the editor the space belongs above the sticky actions. */
+.ws:not(:has(> .auth, > .editor)) { padding-bottom: calc(var(--wk-page-end) + env(safe-area-inset-bottom, 0px)); }
 .title-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; }
 .title-row h1 { font: var(--wk-title); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .title-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
@@ -347,3 +353,20 @@ dialog.dlg[open] { animation: rise var(--wk-reveal) var(--wk-ease); }
 /* dabs that sit in a labelled wrapper take the alternate shapes from the wrapper's position */
 :is(.palette-dab, .mini-dabs > span):nth-child(2n) .dab { border-radius: 45% 55% 42% 58% / 60% 44% 56% 40%; rotate: 8deg; }
 :is(.palette-dab, .mini-dabs > span):nth-child(3n) .dab { border-radius: 52% 48% 60% 40% / 42% 58% 44% 56%; rotate: -6deg; }
+
+/* Order review, shared by the couple and the staff proof record. */
+.print-brief { padding: clamp(16px, 3vw, 26px); border: 1px solid var(--wk-line); border-radius: var(--wk-r-card); min-width: 0; overflow-wrap: anywhere; }
+.print-brief h3 { font: var(--wk-subheading); letter-spacing: -.03em; margin: 0 0 16px; }
+.brief-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+.brief-title h4 { margin: 0; font: var(--wk-label); }
+.brief-title .btn.slim { min-height: 34px; padding: 6px 12px; font: var(--wk-caption); }
+.brief-section + .brief-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--wk-line); }
+.brief-section dl { display: grid; margin: 0; gap: 14px; }
+.brief-row { display: grid; grid-template-columns: minmax(0, 35%) minmax(0, 1fr); gap: 4px 16px; }
+.brief-row dt, .brief-row dd span { font: var(--wk-small); color: var(--wk-muted); }
+.brief-row dd { margin: 0; white-space: pre-line; font: 550 .9375rem/1.4 var(--wk-sans); }
+.brief-row dd span { display: block; margin-top: 2px; }
+@media (max-width: 540px) { .brief-row { grid-template-columns: minmax(0, 1fr); } }
+
+.auth-art:has(img.print-artwork) { padding: 0; overflow: hidden; }
+.auth-art img.print-artwork { width: 100%; aspect-ratio: 1080 / 750; object-fit: cover; object-position: 50% 59.42%; }

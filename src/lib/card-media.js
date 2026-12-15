@@ -10,10 +10,11 @@ import { blankGift, featureRows, isBlankGift, moveItem } from "./card-form.js";
 const kb = (n) => Math.round(n / 1024);
 
 /** One picture: a thumbnail (or an empty frame), a button to pick or replace it, a button to remove it. */
-export function imageBox({ label, hint, kind, slot, square = false, asset, media, small = false, required = false }) {
+export function imageBox({ label, hint, kind, slot, square = false, asset, media, small = false, required = false, defaultSrc }) {
   const err = h("span", { class: "err", role: "alert" });
   const input = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif", class: "cd-hidden" });
-  const pick = h("button", { type: "button", class: "btn light slim", onclick: () => input.click() }, asset ? t("Tukar gambar") : t("Pilih gambar"));
+  const pickLabel = asset || defaultSrc ? t("Tukar gambar") : t("Pilih gambar");
+  const pick = h("button", { type: "button", class: "btn light slim", onclick: () => input.click() }, pickLabel);
   const busy = (on) => { pick.disabled = on; input.disabled = on; if (on) pick.textContent = t("Memuat naik…"); };
   input.addEventListener("change", async () => {
     const file = input.files?.[0];
@@ -21,12 +22,12 @@ export function imageBox({ label, hint, kind, slot, square = false, asset, media
     if (!file) return;
     err.textContent = ""; busy(true);
     try { await media.upload(kind, file, { slot, square }); }
-    catch (e) { err.textContent = media.message(e); busy(false); pick.textContent = asset ? t("Tukar gambar") : t("Pilih gambar"); }
+    catch (e) { err.textContent = media.message(e); busy(false); pick.textContent = pickLabel; }
   });
-  const thumb = asset
-    ? h("img", { class: "cd-thumb", src: media.url(asset), alt: "", width: asset.width || undefined, height: asset.height || undefined })
+  const thumb = asset || defaultSrc
+    ? h("img", { class: "cd-thumb", src: asset ? media.url(asset) : defaultSrc, alt: "", width: asset?.width || undefined, height: asset?.height || undefined })
     : h("span", { class: "cd-thumb empty" }, t("Belum ada gambar"));
-  const remove = asset ? h("button", { type: "button", class: "linkbtn bad", onclick: async () => { err.textContent = ""; try { await media.remove(asset); } catch (e) { err.textContent = media.message(e); } } }, t("Buang")) : null;
+  const remove = asset ? h("button", { type: "button", class: "linkbtn bad", onclick: async () => { err.textContent = ""; try { await media.remove(asset); } catch (e) { err.textContent = media.message(e); } } }, defaultSrc ? t("Kembali ke gambar asal") : t("Buang")) : null;
   const node = h("div", { class: `field cd-image${small ? " small" : ""}${square ? " square" : ""}` },
     h("span", { class: "lab" }, t(label), required ? h("span", { class: "req", "aria-hidden": "true" }, " *") : null),
     h("div", { class: "cd-image-row" }, thumb,
