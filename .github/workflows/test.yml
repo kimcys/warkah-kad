@@ -1,10 +1,10 @@
 # Tests Warkah Kad on every push and pull request: the Worker's tests and types, then the site build.
-#
-# Kad is deployed from the engine repository, not from here (warkah-engine docs/KAD-DEPLOYMENT.md): a push to Engine main tests the
-# Kad source pinned there, deploys it to staging, verifies it and promotes the same release to production.
+# A push to main (or Run workflow on main) then releases Kad through the engine repository (warkah-engine docs/KAD-DEPLOYMENT.md):
+# Kad's source is copied onto the engine's kad-deployment-source branch, the engine's KAD_DEPLOY_REF variable is set to that snapshot
+# and the engine's Test workflow is started. That workflow deploys to staging, verifies it, then promotes the same release to production.
 #
 # Needs, as a repository secret (Settings > Secrets and variables > Actions):
-#   ENGINE_DEPLOY_KEY   the private half of a read-only deploy key of the private warkah-engine repository
+#   ENGINE_TOKEN   a fine-grained GitHub token for kimcys/warkah-engine only, with Contents, Variables and Actions set to read and write
 # The engine sits next to this repo, as it does on a laptop, because the card kit is a `file:../warkah-engine/kit` dependency.
 name: Test
 
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kimcys/warkah-engine
-          ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+          token: ${{ secrets.ENGINE_TOKEN }}
           path: warkah-engine
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -54,3 +54,56 @@ jobs:
         run: |
           npm ci
           npm run build
+
+  release:
+    name: Release to the engine's Kad deploy
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: warkah-kad-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.ENGINE_TOKEN }}
+      ENGINE: kimcys/warkah-engine
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: warkah-kad
+          persist-credentials: false
+      - name: Stop if main has moved on
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then echo "A newer Kad main commit will release instead."; echo "SKIP=1" >> "$GITHUB_ENV"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v4
+        if: env.SKIP != '1'
+        with:
+          repository: kimcys/warkah-engine
+          ref: kad-deployment-source
+          token: ${{ secrets.ENGINE_TOKEN }}
+          path: snapshot
+      - name: Update the snapshot branch
+        if: env.SKIP != '1'
+        run: |
+          short=$(git -C warkah-kad rev-parse --short HEAD)
+          cd snapshot
+          git ls-files -z | xargs -0 git rm -q --
+          (cd ../warkah-kad && git ls-files -z | grep -zv '^\.github/') | rsync -a --from0 --files-from=- ../warkah-kad/ ./
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The snapshot already matches Kad $short."
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898099+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Snapshot Kad $short" -m "Source of warkah-kad main at $GITHUB_SHA."
+            git push origin HEAD:kad-deployment-source
+          fi
+          echo "SNAPSHOT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Pin the snapshot and start the engine's deploy
+        if: env.SKIP != '1'
+        run: |
+          gh variable set KAD_DEPLOY_REF --repo "$ENGINE" --body "$SNAPSHOT"
+          gh workflow run test.yml --repo "$ENGINE" --ref main
+          echo "Released snapshot $SNAPSHOT. Follow the deploy at https://github.com/$ENGINE/actions/workflows/test.yml"
