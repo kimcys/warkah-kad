@@ -133,8 +133,10 @@ export function senderFromEnv(env: Cloudflare.Env): EmailSender {
   if (env.RESEND_API_KEY || env.EMAIL_FROM) {
     const from = parseSender(env.EMAIL_FROM);
     if (env.RESEND_API_KEY && from) {
-      const replyTo = parseSender(env.EMAIL_REPLY_TO) ?? undefined;
-      return new ResendSender({ apiKey: env.RESEND_API_KEY, from, replyTo });
+      // Keep the verified mailbox even when the environment supplies a different display name.
+      const kadSender = (value: string) => `Warkah Kad <${value.match(/<([^>]+)>$/)?.[1] ?? value}>`;
+      const replyTo = parseSender(env.EMAIL_REPLY_TO);
+      return new ResendSender({ apiKey: env.RESEND_API_KEY, from: kadSender(from), replyTo: replyTo ? kadSender(replyTo) : undefined });
     }
     console.error("[email] RESEND_API_KEY and a valid EMAIL_FROM (address or 'Name <address>') are both required");
   }

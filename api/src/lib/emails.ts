@@ -1,5 +1,8 @@
 import type { EmailMessage } from "./email";
 
+// The emails we send. Each returns the message without a recipient. Text first, HTML second; every value that comes from a user
+// (couple names, event names) goes through escapeHtml in the HTML and oneLine in subjects.
+
 export const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -8,28 +11,81 @@ export const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 type Content = Omit<EmailMessage, "to">;
 
-const SERIF = "Georgia,'Times New Roman',Times,serif";
+/** Where the brand pictures live. They are public files of the site (public/brand), so any inbox can fetch them. */
+export const BRAND_ORIGIN = "https://kad.warkah.com.my";
+const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const INK = "#1F1A17";
+const MUTED = "#756B65";
+const LINE = "#ECE7E2";
 
-/** The sign-in code email. Malay first, English second; tables and inline styles because that is what mail programs render reliably. */
+/**
+ * The look every email shares: a plain white page, the Warkah wax seal at the top, the message in one clean sans-serif, and a quiet footer.
+ * Built with tables and inline styles because that is what mail programs render reliably. The seal has alt text, so the message reads the
+ * same with images switched off.
+ */
+function layout(preheader: string, body: string): string {
+  const base = BRAND_ORIGIN;
+  return (
+    `<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Warkah Kad</title></head>` +
+    `<body style="margin:0;padding:0;background:#FFFFFF">` +
+    `<span style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}</span>` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FFFFFF"><tr><td align="center" style="padding:40px 20px 32px">` +
+    `<table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:480px">` +
+    `<tr><td align="center" style="padding:0 0 32px"><img src="${base}/brand/email-seal.png" width="76" height="76" alt="Warkah Kad" style="display:block;margin:0 auto;border:0"></td></tr>` +
+    `<tr><td style="font-family:${SANS};font-size:15px;line-height:24px;color:${INK}">${body}` +
+    `<p style="margin:28px 0 0;font-family:${SANS};font-size:15px;line-height:22px;color:${INK}">Yang benar,<br><span style="color:${MUTED}">Pasukan Warkah Kad</span></p></td></tr>` +
+    `<tr><td align="center" style="padding:36px 0 0"><div style="height:1px;line-height:1px;font-size:1px;background:${LINE}">&nbsp;</div></td></tr>` +
+    `<tr><td align="center" style="padding:20px 0 0;font-family:${SANS};font-size:12px;line-height:19px;color:${MUTED}">` +
+    `<a href="mailto:hello@warkah.com.my" style="color:${MUTED};text-decoration:underline">hello@warkah.com.my</a> &middot; <a href="${base}" style="color:${MUTED};text-decoration:underline">${escapeHtml(base.replace(/^https?:\/\//, ""))}</a><br>` +
+    `E-mel ini dihantar secara automatik oleh Warkah Kad.<br>This email was sent automatically by Warkah Kad.` +
+    `</td></tr></table></td></tr></table></body></html>`
+  );
+}
+
+const rule = `<div style="height:1px;line-height:1px;font-size:1px;background:${LINE};margin:26px 0">&nbsp;</div>`;
+const heading = (t: string) => `<p style="margin:0 0 18px;font-family:${SANS};font-size:21px;line-height:28px;font-weight:600;color:${INK}">${t}</p>`;
+const para = (t: string, style = "") => `<p style="margin:0 0 14px;${style}">${t}</p>`;
+const small = (t: string) => `<p style="margin:0 0 10px;font-size:13px;line-height:20px;color:${MUTED}">${t}</p>`;
+const label = (t: string) => `<p style="margin:0 0 8px;font-size:11px;line-height:16px;letter-spacing:1.5px;text-transform:uppercase;color:${MUTED}">${t}</p>`;
 export function otpEmail(code: string, minutes: number): Content {
   const subject = `Kod log masuk Warkah Kad: ${code}`;
   const text =
     `Salam sejahtera,\n\n` +
     `Kami menerima permintaan log masuk ke akaun Warkah Kad anda. Kod pengesahan anda: ${code}\nSah selama ${minutes} minit. Jangan kongsi kod ini.\n\n` +
-    `Your sign-in code: ${code}\nValid for ${minutes} minutes. Do not share it.\n\n` +
+    `Your Warkah Kad sign-in code: ${code}\nValid for ${minutes} minutes. Do not share it.\n\n` +
     `Jika anda tidak memintanya, abaikan e-mel ini. / If you did not request this, ignore this email.\n\n` +
-    `Yang benar,\nPasukan Warkah Kad`;
-  const html =
-    `<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Warkah Kad</title></head>` +
-    `<body style="margin:0;padding:0;background:#EFE7DA"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:32px 12px">` +
-    `<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;background:#FFFFFF;border:1px solid #E0D4C0"><tr><td style="padding:32px 28px;font-family:${SERIF};color:#2B211C">` +
-    `<p style="margin:0 0 4px;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:#6B5A50">Warkah Kad</p>` +
-    `<h1 style="margin:0 0 18px;font-size:22px;color:#6B2119">Kod pengesahan log masuk</h1>` +
-    `<p style="margin:0 0 14px;font-size:16px;line-height:24px">Salam sejahtera, sila masukkan kod di bawah untuk log masuk ke akaun Warkah Kad anda.</p>` +
-    `<div style="margin:6px 0 18px;padding:18px 12px;text-align:center;background:#FBF7F0;border:1px solid #B98A3E;font-size:36px;letter-spacing:12px;font-weight:bold;color:#6B2119">${escapeHtml(code)}</div>` +
-    `<p style="margin:0 0 14px;font-size:15px;line-height:23px">Sah selama ${minutes} minit. Jangan kongsi kod ini dengan sesiapa.</p>` +
-    `<p style="margin:0 0 18px;font-size:13px;line-height:20px;color:#6B5A50">Jika anda tidak memintanya, abaikan e-mel ini.</p>` +
-    `<p style="margin:0;font-size:14px;line-height:22px;font-style:italic;color:#6B2119">In English: your sign-in code is shown above. Valid for ${minutes} minutes. Do not share it.</p>` +
-    `</td></tr></table></td></tr></table></body></html>`;
+    `Yang benar,\nPasukan Warkah Kad\nhello@warkah.com.my`;
+  const codeBox =
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 20px"><tr><td align="center" style="border:1px solid ${LINE};border-radius:8px;padding:22px 12px">` +
+    `<div style="font-family:${SANS};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTED};margin-bottom:10px">Kod pengesahan / Verification code</div>` +
+    `<div style="font-family:${SANS};font-size:36px;line-height:42px;letter-spacing:10px;font-weight:600;color:${INK};padding-left:10px">${escapeHtml(code)}</div></td></tr></table>`;
+  const html = layout(
+    `Kod Warkah Kad: ${code}`,
+    heading("Kod pengesahan log masuk") +
+      para("Salam sejahtera,") +
+      para("Kami menerima permintaan log masuk ke akaun Warkah Kad anda. Sila masukkan kod di bawah untuk meneruskan.") +
+      codeBox +
+      para(`Sah selama ${minutes} minit. Jangan kongsi kod ini dengan sesiapa, termasuk pihak yang mengaku mewakili Warkah.`) +
+      small("Jika anda tidak memintanya, abaikan e-mel ini.") +
+      rule +
+      label("In English") +
+      para(`Your Warkah Kad sign-in code is shown above. Valid for ${minutes} minutes. Do not share it with anyone.`, "font-size:14px;line-height:22px;") +
+      small("If you did not request this, you can ignore this email.")
+  );
   return { subject, text, html, tags: [{ name: "kind", value: "otp" }] };
+}
+
+export function signInAlert(now: number): Content {
+  const time = new Intl.DateTimeFormat("en-MY", {
+    timeZone: "Asia/Kuala_Lumpur", dateStyle: "medium", timeStyle: "short"
+  }).format(now) + " (MYT)";
+  const subject = "Warkah Kad · Log masuk baharu / New sign-in";
+  const ms = "Kami mengesan log masuk baharu ke akaun Warkah Kad anda.";
+  const action = "Jika ini bukan anda, lindungi akaun e-mel anda dan pilih Log keluar semua peranti dalam menu Keselamatan.";
+  const en = "We detected a new sign-in to your Warkah Kad account. If this was not you, secure your email account and log out everywhere in Security.";
+  return {
+    subject,
+    text: [ms, time, action, en, "Pasukan Warkah Kad", BRAND_ORIGIN].join("\n\n"),
+    html: layout(ms, heading("Log masuk baharu") + para(ms) + para(escapeHtml(time)) + para(action) + rule + label("In English") + para(en))
+  };
 }

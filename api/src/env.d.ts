@@ -14,6 +14,9 @@ declare namespace Cloudflare {
     GUEST_KEYS?: string;
     REQUIRE_GUEST_KEYS?: string;
     OTP_PEPPER: string;
+    /** "Continue with Google" (lib/google.ts): the OAuth client's id and secret from Google Cloud. Secrets. Without both the button is hidden. */
+    GOOGLE_CLIENT_ID?: string;
+    GOOGLE_CLIENT_SECRET?: string;
     /** Worker secret. JSON object mapping admin user IDs to individual base32 authenticator seeds. */
     ADMIN_TOTP_KEYS?: string;
     /** Shared secret of the build server (it sends it as a Bearer token to /api/build/*). Without it those routes answer 503. */

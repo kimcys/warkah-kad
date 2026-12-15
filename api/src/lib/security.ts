@@ -36,7 +36,8 @@ export const audit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const route = c.req.routePath || "";
   if (!route.startsWith("/api/auth/") && !route.startsWith("/api/admin/") && !actor) return;
   if (route === "/api/auth/me" || route.endsWith("/security")) return;
-  if (c.req.method === "GET" && actor?.role !== "admin" && !/guests|export|download|media|zip/.test(route)) return;
+  // A finished Google sign-in is a GET (Google sends the browser back), and is recorded like an emailed-code sign-in.
+  if (c.req.method === "GET" && actor?.role !== "admin" && !/guests|export|download|media|zip/.test(route) && route !== "/api/auth/google/callback") return;
   const resource = c.req.param("id") || c.req.param("pid") || c.req.param("eventId") || c.req.param("weddingId");
   const id = resource && /^[a-f0-9-]{36}$/i.test(resource) ? resource : null;
   await c.env.DB.prepare("INSERT INTO security_events(occurred_at, actor_id, action, resource_id, status) VALUES (?,?,?,?,?)")

@@ -56,8 +56,23 @@ export function account({ go, path = [] }) {
     show(page(signInView({
       eyebrow: creating ? t("Langkah seterusnya") : t("Kad saya"),
       title: creating ? t("Log masuk untuk mula membina") : t("Log masuk ke Kad saya"),
-      emailCode: api.emailCode, onDone: start, aside: chosenAside()
+      emailCode: api.emailCode, google: api.google, error: googleProblem(), onDone: start, aside: chosenAside()
     })));
+  }
+
+  /** A Google sign-in that did not finish comes back with ?google=<reason>: say why once, and take it out of the address. */
+  function googleProblem() {
+    const url = new URL(location.href);
+    const reason = url.searchParams.get("google");
+    if (!reason) return "";
+    url.searchParams.delete("google");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    return {
+      cancelled: t("Log masuk Google dibatalkan. Cuba lagi atau guna e-mel."),
+      staff: t("Akaun kakitangan log masuk dengan kod e-mel dan aplikasi pengesah."),
+      unavailable: t("Log masuk Google tidak tersedia sekarang. Guna e-mel."),
+      rate_limited: t("Terlalu banyak percubaan. Cuba lagi nanti.")
+    }[reason] || t("Log masuk Google tidak berjaya. Cuba lagi atau guna e-mel.");
   }
 
   async function start() {

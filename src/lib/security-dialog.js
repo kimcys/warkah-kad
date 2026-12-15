@@ -20,7 +20,7 @@ export async function securityDialog(api) {
   };
   try {
     const { sessions, events } = await api.security();
-    const times = events.filter(e => e.action === "POST /api/auth/otp/verify" && e.status === 200);
+    const times = events.filter(e => (e.action === "POST /api/auth/otp/verify" && e.status === 200) || e.action === "GET /api/auth/google/callback");
     const date = ms => new Date(ms).toLocaleString(en ? "en-MY" : "ms-MY");
     const rows = sessions.map(session => {
       const end = h("button", { type: "button", class: "btn wk-btn" }, label("Tamatkan", "End session"));
