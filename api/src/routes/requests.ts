@@ -1,3 +1,5 @@
+import { recentAdmin } from "../lib/session";
+import { maskEmail } from "../lib/security";
 // Existing Reka Khas requests are retained for the customer and staff.
 import { Hono } from "hono";
 import * as v from "valibot";
@@ -41,7 +43,7 @@ adminRequestRoutes.get("/requests", async (c) => {
   ).bind(status).all<RequestRow & { owner_email: string; card_slug: string | null }>();
   return c.json({
     statuses: STATUSES,
-    requests: rows.results.map((r) => ({ ...mine(r), phone: r.phone, whatsapp: `https://wa.me/${r.phone}`, ownerEmail: r.owner_email, cardSlug: r.card_slug, adminNote: r.admin_note, updatedAt: r.updated_at }))
+    requests: rows.results.map((r) => ({ ...mine(r), phone: "***" + r.phone.slice(-4), ownerEmail: maskEmail(r.owner_email), cardSlug: r.card_slug, adminNote: r.admin_note, updatedAt: r.updated_at }))
   });
 });
 
@@ -52,4 +54,10 @@ adminRequestRoutes.patch("/requests/:id", async (c) => {
     .bind(body.status ?? null, body.adminNote ?? null, c.get("now"), c.req.param("id")).run();
   if (!result.meta.changes) return c.json({ error: "not_found" }, 404);
   return c.json({ ok: true });
+});
+
+adminRequestRoutes.post("/requests/:id/contact", recentAdmin, async (c) => {
+  const row = await c.env.DB.prepare("SELECT phone FROM custom_requests WHERE id = ?").bind(c.req.param("id")).first<{ phone: string }>();
+  if (!row) return c.json({ error: "not_found" }, 404);
+  return c.json({ phone: row.phone });
 });

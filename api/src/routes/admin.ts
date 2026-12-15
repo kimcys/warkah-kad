@@ -1,3 +1,4 @@
+import { maskEmail } from "../lib/security";
 import { Hono } from "hono";
 import * as v from "valibot";
 import { ADDONS, ADDON_KEYS, TIERS } from "@warkah/card-kit";
@@ -28,7 +29,7 @@ adminRoutes.get("/cards", async (c) => {
   const cards = await Promise.all(
     rows.results.map(async (row) => {
       const draft = parseDraft(row);
-      return { ...cardView(row, draft, statusOf(row, draft, await assetsOf(db, row.id))), ownerEmail: row.owner_email };
+      return { ...cardView(row, draft, statusOf(row, draft, await assetsOf(db, row.id))), ownerEmail: maskEmail(row.owner_email) };
     })
   );
   return c.json({ cards, tiers: TIERS.map((t) => ({ id: t.id, label: t.label, priceRM: t.priceRM })), addons: ADDONS.map((a) => ({ key: a.key, label: a.label, priceRM: a.priceRM })) });

@@ -2,11 +2,12 @@ import "../landing.css";
 import { h } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 import { siteFooter, siteHeader, navLink } from "../lib/chrome.js";
-import { LEGAL, LEGAL_UPDATED_LABEL } from "../lib/legal-content.js";
+import { LEGAL, LEGAL_UPDATED_LABEL, PRIVACY_UPDATED } from "../lib/legal-content.js";
 
 // /privasi (privacy notice) and /terma (terms of service). The text lives in src/lib/legal-content.js.
 function legalPage({ go }, kind) {
-  const doc = LEGAL[kind];
+  const en = kind === "privacy" && new URLSearchParams(location.search).get("lang") === "en";
+  const doc = en ? LEGAL.privacyEn : LEGAL[kind];
   const other = kind === "privacy" ? "/terma" : "/privasi";
   document.title = `${doc.title} · Warkah Kad`;
   const numbered = doc.sections.filter((s) => s.h);
@@ -14,12 +15,13 @@ function legalPage({ go }, kind) {
   return h("div", { class: "site" },
     siteHeader({ go, links: [["/#koleksi", t("Koleksi")], ["/#pakej", t("Pakej")]], actions: [navLink(go, "/app/cards", t("Log masuk"), { class: "btn quiet slim" })] }),
     h("main", { class: "legal" }, h("div", { class: "legal-wrap" },
-      h("article", { class: "legal-paper" },
+      h("article", { class: "legal-paper", lang: en ? "en" : "ms" },
         h("img", { class: "legal-seal", src: "/brand/seal.webp", alt: "", width: 72, height: 72 }),
         h("h1", {}, doc.title),
-        h("p", { class: "legal-date" }, `${t("Dikemas kini")}: ${LEGAL_UPDATED_LABEL}`),
+        kind === "privacy" ? h("a", { href: en ? "/privasi" : "/privasi?lang=en", lang: en ? "ms" : "en" }, en ? "Bahasa Melayu" : "English") : null,
+        h("p", { class: "legal-date" }, en ? "Updated " + PRIVACY_UPDATED : "Dikemas kini pada " + (kind === "privacy" ? "15 Disember 2026" : LEGAL_UPDATED_LABEL)),
         h("p", { class: "legal-intro" }, doc.intro),
-        h("nav", { class: "legal-toc", "aria-label": t("Kandungan") }, h("ol", {}, numbered.map((s) => h("li", {}, h("a", { href: `#${s.id}`, onclick: (e) => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, s.h))))),
+        h("nav", { class: "legal-toc", "aria-label": en ? "Contents" : t("Kandungan") }, h("ol", {}, numbered.map((s) => h("li", {}, h("a", { href: `#${s.id}`, onclick: (e) => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, s.h))))),
         ...doc.sections.map((s) => h("section", { id: s.id },
           s.h ? h("h2", {}, s.h) : null,
           ...(s.p || []).map((text) => h("p", {}, text)),

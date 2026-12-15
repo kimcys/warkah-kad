@@ -1,3 +1,5 @@
+import { sha256Hex } from "../lib/crypto";
+import { guestKeys } from "../lib/guest-privacy";
 // What guests do on a published card, at /api/g/<slug>/...: send an RSVP or a wish, claim a gift, and read the wishes, the gift claims and the RSVP counts the
 // card shows. No account: anyone who has the card can. Everything is rate limited, checked, and written to the card's own rows. The customer reads it all
 // (with names) in their account (routes/cards.ts, /:id/guests); the counts here are public, like the card's own "guests coming" figure.
@@ -14,14 +16,15 @@ const GROUP_MIN_PRICE = 500;             // RM: gifts above this can be shared (
 const MAX_WISHES_PAGE = 50;
 
 const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
-const WishSchema = v.strictObject({ name: text(80), message: text(180) });
+const noticeVersion = v.optional(v.literal("2026-12-15"));
+const WishSchema = v.strictObject({ noticeVersion, name: text(80), message: text(180) });
 const RsvpSchema = v.strictObject({
-  name: text(80),
+  noticeVersion, name: text(80),
   attendance: v.picklist(["Hadir", "Tidak Hadir"]),
   guests: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(50)),
   side: v.optional(v.picklist(["Lelaki", "Perempuan"]))   // the guest's family; cards published before it existed do not send it
 });
-const GiftSchema = v.strictObject({ giftId: v.pipe(v.string(), v.regex(/^g\d{1,3}$/)), name: text(80) });
+const GiftSchema = v.strictObject({ noticeVersion, giftId: v.pipe(v.string(), v.regex(/^g\d{1,3}$/)), name: text(80) });
 
 export const guestRoutes = new Hono<AppEnv>();
 
@@ -51,7 +54,7 @@ async function liveCard(db: D1Database, slug: string): Promise<CardRow | null> {
 /** Per visitor and per card, so one phone cannot fill a card and one card cannot use up the database. */
 async function throttle(c: { env: Cloudflare.Env; req: { raw: Request } }, card: CardRow, kind: string, perVisitor: number, perCardPerDay: number, now: number) {
   const db = c.env.DB;
-  if (!(await allow(db, `g:${kind}:${card.id}:${clientIp(c.req.raw)}`, perVisitor, HOUR, now))) return false;
+  if (!(await allow(db, `g:${kind}:${card.id}:${await sha256Hex(c.env.OTP_PEPPER + ":" + clientIp(c.req.raw))}`, perVisitor, HOUR, now))) return false;
   return allow(db, `g:${kind}:${card.id}`, perCardPerDay, DAY, now);
 }
 
@@ -65,7 +68,7 @@ guestRoutes.post("/:slug/wishes", async (c) => {
   if (!body) return c.json({ error: "invalid_input" }, 400);
   const now = c.get("now");
   if (!(await throttle(c, card, "wish", 10, 500, now))) return c.json({ error: "rate_limited" }, 429);
-  await db.prepare("INSERT INTO wishes (id, card_id, name, message, created_at) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.name, body.message, now).run();
+  await db.prepare("INSERT INTO wishes (id, card_id, name, message, created_at, notice_version) VALUES (?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.name, body.message, now, body.noticeVersion ?? null).run();
   return c.json({ ok: true }, 201);
 });
 
@@ -99,7 +102,9 @@ guestRoutes.post("/:slug/rsvps", async (c) => {
   // Not coming = 0 guests; coming = at least 1 and at most what the card allows for one RSVP (the customer's own setting, 2 by default).
   const max = Math.min(Math.max(Number(settings.rsvp?.maxGuests) || 2, 1), 50);
   const guests = body.attendance === "Tidak Hadir" ? 0 : Math.min(Math.max(body.guests, 1), max);
-  await db.prepare("INSERT INTO rsvps (id, card_id, name, attendance, guests, side, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.name, body.attendance, guests, body.side ?? null, now).run();
+  const id = crypto.randomUUID();
+  const sealed = await guestKeys(c.env).seal("rsvps", card.id, id, body.name);
+  await db.prepare("INSERT INTO rsvps (id, card_id, name, attendance, guests, side, created_at, key_id, notice_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, card.id, sealed.name, body.attendance, guests, body.side ?? null, now, sealed.keyId, body.noticeVersion ?? null).run();
   return c.json({ ok: true }, 201);
 });
 
@@ -129,9 +134,10 @@ guestRoutes.get("/:slug/gifts", async (c) => {
   if (!card) return c.json({ error: "not_found" }, 404);
   const settings = liveGuestSettings(card);
   if (settings.features?.gifts === false) return c.json({ error: "not_found" }, 404);
-  const rows = await db.prepare("SELECT gift_id, name, created_at FROM gift_claims WHERE card_id = ? ORDER BY created_at, rowid").bind(card.id).all<{ gift_id: string; name: string; created_at: number }>();
-  const claims: Record<string, { name: string; createdAt: string }[]> = {};
-  for (const r of rows.results) (claims[r.gift_id] ||= []).push({ name: r.name, createdAt: new Date(r.created_at).toISOString() });
+  // Preserve the array shape for older published cards, without names or claim timestamps.
+  const rows = await db.prepare("SELECT gift_id FROM gift_claims WHERE card_id = ?").bind(card.id).all<{ gift_id: string }>();
+  const claims: Record<string, { name: string }[]> = {};
+  for (const r of rows.results) (claims[r.gift_id] ||= []).push({ name: "Tetamu" });
   return c.json({ claims });
 });
 
@@ -151,7 +157,9 @@ guestRoutes.post("/:slug/gifts", async (c) => {
   const limit = Number(settings.gifts?.groupMinPrice) || GROUP_MIN_PRICE;
   const shared = Number.parseFloat(String(gift.price ?? "").replace(/[^\d.]/g, "")) > limit ? 1 : 0;
   try {
-    await db.prepare("INSERT INTO gift_claims (id, card_id, gift_id, name, shared, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), card.id, body.giftId, body.name, shared, now).run();
+    const id = crypto.randomUUID();
+    const sealed = await guestKeys(c.env).seal("gift_claims", card.id, id, body.name);
+    await db.prepare("INSERT INTO gift_claims (id, card_id, gift_id, name, shared, created_at, key_id, notice_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, card.id, body.giftId, sealed.name, shared, now, sealed.keyId, body.noticeVersion ?? null).run();
   } catch (err) {
     if (String((err as Error).message).includes("UNIQUE")) return c.json({ error: "taken" }, 409);   // a single gift, already claimed (also when two guests tap at once)
     throw err;

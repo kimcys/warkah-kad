@@ -1,43 +1,48 @@
-// The text of the privacy notice (/privasi) and the terms (/terma), in Bahasa Malaysia. English comes later with the rest of the English text
-// (Malaysia's PDPA expects a privacy notice in both languages, so add it before launch).
-// Each page is { title, intro, sections: [{ id, h, p?: string[], ul?: string[] }] }. It describes what Warkah Kad really does.
-//
-// DRAFT: written from how the product works, not by a lawyer. The owner must confirm the points marked CONFIRM below and have the text reviewed
-// before the service is opened to the public.
-//   CONFIRM: how long guests' RSVPs, wishes and gift claims are kept (today: until the card owner asks for them to be removed); the company details to
-//            show; the refund rule; the prices (none are stated here).
-
+// Review business identity, vendors, retention and legal wording before publication.
 export const LEGAL_UPDATED_LABEL = "7 November 2026";
+export const PRIVACY_UPDATED = "15 December 2026";
+
+const sections = [
+  ["kami", "Siapa kami", "Who we are",
+    "Warkah di Malaysia mengendalikan Warkah Kad untuk pasangan dan tetamu. Untuk pertanyaan, aduan atau permintaan privasi, hubungi kami melalui WhatsApp +60 17-265 5375 dalam Bahasa Melayu atau Inggeris.",
+    "Warkah in Malaysia operates Warkah Kad for couples and guests. Contact us on WhatsApp at +60 17-265 5375 in Malay or English with questions, complaints or privacy requests."],
+  ["akaun", "Akaun dan keselamatan", "Accounts and security",
+    "Kami memerlukan e-mel anda untuk menghantar kod log masuk dan mesej keselamatan. Tanpanya anda tidak boleh mengurus kad. Kami memproses alamat IP, kuki sesi, masa akses, ID akaun dan rekod tindakan untuk mengehadkan penyalahgunaan, menyiasat insiden dan melindungi akaun. Kami tidak menggunakan kuki pengiklanan.",
+    "We require your email for sign-in codes and security messages. Without it you cannot manage a card. We process IP addresses, session cookies, access times, account IDs and activity records to limit abuse, investigate incidents and protect accounts. We do not use advertising cookies."],
+  ["kad", "Maklumat kad dan orang lain", "Invitation content and other people",
+    "Pemilik memberikan nama, tarikh, tempat, alamat dan butiran majlis untuk membina kad. Maklumat pilihan termasuk nombor telefon, gambar, muzik, pautan peta, hadiah dan kod QR DuitNow. Dapatkan kebenaran sebelum berkongsi data orang lain, termasuk kebenaran ibu bapa atau penjaga untuk kanak-kanak. Jangan masukkan maklumat yang anda mahu rahsiakan.",
+    "Owners supply names, dates, venue, address and event details to create the invitation. Optional content includes phone numbers, photos, music, map links, gifts and DuitNow QR codes. Obtain permission before sharing other people’s information, including parental or guardian permission for children. Leave out information you want to keep private."],
+  ["akses", "Siapa yang boleh melihatnya", "Who can see it",
+    "Pemilik dan pentadbir yang diberi kuasa boleh mengakses draf serta rekod tetamu untuk urusan perkhidmatan, bantuan dan keselamatan. Sesiapa yang menerima pautan pratonton atau kad terbitan boleh melihat serta berkongsi kandungannya. Pemilik boleh menarik balik kad. Salinan yang telah disimpan oleh penerima mungkin kekal.",
+    "Owners and authorised administrators can access drafts and guest records for service operations, support and security. Anyone with a preview or published invitation link can view and share its content. Owners can withdraw the card. Copies saved by recipients may remain."],
+  ["tetamu", "Pilihan tetamu", "Guest choices",
+    "Anda boleh melihat kad tanpa menjawab. Untuk RSVP, berikan nama, kehadiran dan bilangan tetamu yang berkenaan supaya penganjur boleh merancang majlis. Pihak keluarga boleh dipilih jika ditawarkan. Untuk menempah hadiah, nama dan pilihan diperlukan. Orang lain melihat jumlah kehadiran dan status hadiah. Jika anda menulis ucapan, nama dan ucapan anda dipaparkan kepada sesiapa yang mempunyai pautan. Kosongkan ruangan ucapan untuk mengelakkannya.",
+    "You can view a card without responding. To RSVP, provide your name, attendance and applicable party size so the organiser can plan the event. You can indicate a family side where offered. Reserving a gift requires your name and choice. Other visitors see attendance totals and gift availability. If you add a wish, anyone with the link can see your name and message. Leave the message blank to avoid publication."],
+  ["pesanan", "Bayaran, cetakan dan penghantaran", "Payments, printing and delivery",
+    "Kami menggunakan e-mel, maklumat pesanan, amaun, rujukan dan status pembayaran untuk mengurus pesanan dan pertikaian. Pesanan tertentu memerlukan nombor WhatsApp, nama penerima atau alamat penghantaran. Tanpa butiran yang diperlukan kami tidak dapat menyiapkan pesanan tersebut. Kami juga memproses maklumat dan fail yang anda berikan untuk bantuan.",
+    "We use email, order details, amounts, references and payment status to fulfil orders and handle disputes. Some orders require a WhatsApp number, recipient name or delivery address. Missing required details prevents fulfilment. We also process information and files you provide for support."],
+  ["pihak", "Penyedia perkhidmatan dan pemindahan", "Providers and transfers",
+    "Cloudflare menyediakan pengehosan, pangkalan data dan storan. Resend menghantar e-mel. CHIP memproses bayaran dalam talian apabila digunakan. WhatsApp, pencetak dan kurier menerima butiran yang diperlukan untuk bantuan atau penghantaran. Google Fonts boleh menerima IP dan sesetengah kad lama menggunakan Firebase. Penyedia mungkin memproses data di luar Malaysia. Kami tidak menjual data anda. Kami boleh mendedahkan maklumat apabila diwajibkan undang-undang.",
+    "Cloudflare provides hosting, databases and storage. Resend delivers email. CHIP handles online payments where used. WhatsApp, printers and couriers receive details needed for support or fulfilment. Google Fonts can receive IP addresses and some older cards use Firebase. Providers may process information outside Malaysia. We do not sell your information. We may disclose information where legally required."],
+  ["simpan", "Tempoh simpanan", "Retention",
+    "Sesi pelanggan bertahan sehingga 30 hari. Kod tamat selepas 10 minit. Pembersihan harian menyasarkan kod yang telah tamat lebih sehari, rekod had penggunaan selepas dua hari, log e-mel kod selepas 30 hari dan log keselamatan selepas 365 hari. Pratonton tamat selepas tujuh hari. Draf tidak berbayar yang tidak aktif selama 90 hari diarkibkan dan kandungannya dipadam.",
+    "Customer sessions last up to 30 days. Codes expire after 10 minutes. Daily cleanup targets codes expired for over a day, rate counters after two days, code delivery logs after 30 days and security logs after 365 days. Previews expire after seven days. Unpaid drafts idle for 90 days are archived and their contents removed."],
+  ["rekod", "Kad dan rekod tetamu", "Cards and guest records",
+    "Kad kekal diterbitkan sehingga ditarik balik. Menarik balik kad tidak memadamkan semua jawapan. Rekod tetamu tiada tarikh luput automatik. Pemilik boleh mengeksport dan memadam rekod individu. Hubungi kami apabila rekod tidak lagi diperlukan. Rekod transaksi dan pertikaian mungkin perlu disimpan untuk tujuan undang-undang dan perakaunan.",
+    "Cards remain published until withdrawn. Withdrawal does not erase every response. Guest records have no automatic expiry. Owners can export and remove individual records. Contact us when information is no longer needed. Transaction and dispute records may need to be retained for legal and accounting purposes."],
+  ["hak", "Hak dan pilihan anda", "Your rights and choices",
+    "Hubungi WhatsApp +60 17-265 5375 dengan pautan kad dan butiran permintaan untuk akses, pembetulan, salinan mudah alih jika berkenaan, pemadaman, mengehadkan pemprosesan atau menarik balik persetujuan. Kami mungkin perlu mengesahkan identiti anda. Jangan hantar kod log masuk. Sesetengah permintaan boleh mengehadkan perkhidmatan. Anda juga boleh menghubungi Jabatan Perlindungan Data Peribadi Malaysia.",
+    "Contact WhatsApp +60 17-265 5375 with the card link and request details for access, correction, a portable copy where applicable, deletion, restrictions on processing or withdrawal of consent. We may verify your identity. Never share a sign-in code. Some requests may limit the service. You can also contact Malaysia’s Personal Data Protection Department."]
+];
+const privacy = (en) => ({
+  title: en ? "Privacy Notice" : "Notis Privasi",
+  intro: en ? "How Warkah Kad uses your personal data and how to exercise your choices." : "Cara Warkah Kad menggunakan data peribadi anda dan cara membuat pilihan.",
+  sections: sections.map(([id, ms, english, bm, text], i) => ({ id, h: `${i + 1}. ${en ? english : ms}`, p: [en ? text : bm] }))
+});
 
 export const LEGAL = {
-  privacy: {
-    title: "Notis Privasi",
-    intro: "Notis ini menerangkan data peribadi yang dikumpul oleh Warkah Kad, kenapa kami mengumpulnya, dan apa yang anda boleh lakukan mengenainya. Ia diberikan menurut Akta Perlindungan Data Peribadi 2010 (PDPA) Malaysia.",
-    sections: [
-      { id: "kami", h: "1. Siapa kami", p: ["Warkah Kad ialah perkhidmatan untuk membina kad kahwin digital, dikendalikan oleh Warkah (pengasas: Aiman Hakim), Malaysia. Untuk soalan atau permintaan mengenai data anda, hubungi kami di WhatsApp 017-265 5375."] },
-      { id: "kumpul", h: "2. Data yang kami kumpul", p: ["Daripada pelanggan (pembina kad):"],
-        ul: ["E-mel anda, untuk log masuk (kami menghantar kod 6 digit, tiada kata laluan).",
-          "Apa yang anda taip dan muat naik ke dalam kad: nama pengantin dan ibu bapa, tarikh, tempat dan alamat majlis, pautan peta, nama dan nombor telefon orang untuk dihubungi, atur cara, senarai hadiah, ayat, gambar (muka depan, potret, galeri, hadiah), kod QR DuitNow, dan lagu latar.",
-          "Pilihan anda: tema, warna, model pengantin, warna pakaian, pakej, dan alamat kad.", "Jika anda meminta Reka Khas: nama, nombor WhatsApp, tarikh majlis (pilihan), huraian reka bentuk dan pautan contoh yang anda berikan. Ia dilihat oleh pasukan Warkah untuk menghubungi anda."] },
-      { id: "tetamu", h: "", p: ["Daripada tetamu yang membuka kad yang diterbitkan (tanpa akaun):"],
-        ul: ["Apa yang mereka pilih untuk hantar melalui kad: nama, RSVP (hadir atau tidak, dan bilangan tetamu), ucapan, dan hadiah yang mereka pilih. Ini disimpan dalam pangkalan data Warkah Kad dan hanya pemilik kad boleh melihat senarai penuh bersama nama. Ucapan yang dipaparkan di kad dan jumlah tetamu yang hadir boleh dilihat oleh sesiapa yang membuka kad."] },
-      { id: "teknikal", h: "", p: ["Data teknikal:"],
-        ul: ["Alamat IP anda, digunakan seketika untuk menghalang penyalahgunaan (had kekerapan). Rekod ini dipadam dalam masa 2 hari.",
-          "Halaman ini memuatkan fon daripada Google Fonts, jadi Google menerima alamat IP anda semasa memuatkannya.",
-          "Kami tidak menggunakan kuki pengiklanan atau penjejakan."] },
-      { id: "guna", h: "3. Kenapa kami menggunakannya", ul: ["Menyediakan perkhidmatan: log masuk, menyimpan draf anda, membina pratonton dan kad yang diterbitkan.", "Menghantar kod log masuk.", "Mengaktifkan kad selepas pembayaran diterima, dan menjawab pertanyaan anda.", "Menghalang penyalahgunaan dan menjaga keselamatan perkhidmatan."] },
-      { id: "siapa", h: "4. Siapa boleh melihat kad anda", ul: ["Draf anda hanya boleh dilihat oleh anda.", "Pratonton boleh dilihat oleh sesiapa yang mempunyai pautan pratonton, sehingga tujuh hari selepas dibina. Pautan itu tidak muncul di Google.", "Kad yang diterbitkan boleh dilihat oleh sesiapa yang mempunyai pautannya. Ia tidak dimasukkan dalam carian Google, tetapi sesiapa yang menerima pautan boleh berkongsinya. Anda boleh menarik balik kad pada bila-bila masa."] },
-      { id: "pihak", h: "5. Pendedahan kepada pihak lain", p: ["Kami tidak menjual data anda. Kami menggunakan penyedia perkhidmatan untuk menjalankan perkhidmatan ini:"],
-        ul: ["Cloudflare: pengehosan, pangkalan data dan storan fail.", "Resend: penghantaran e-mel (kod log masuk).", "Google Fonts: fon halaman.", "Pihak berkuasa, jika dikehendaki oleh undang-undang."] },
-      { id: "luar", h: "", p: ["Penyedia ini mungkin memproses data di luar Malaysia. Kami hanya menggunakan penyedia yang menyediakan perlindungan yang munasabah."] },
-      { id: "kuki", h: "6. Kuki dan storan pada peranti", ul: ["Kuki sesi (__Host-session): hanya untuk pelanggan yang log masuk, bertahan sehingga 30 hari, digunakan untuk mengekalkan log masuk anda."] },
-      { id: "simpan", h: "7. Berapa lama kami menyimpannya", ul: ["Draf yang tidak disentuh selama 90 hari diarkibkan, dan butiran serta fail di dalamnya dipadam.", "Pratonton dipadam tujuh hari selepas dibina.", "Kad yang diterbitkan kekal sehingga anda menarik baliknya atau meminta ia dipadam. Apabila ditarik balik, failnya dipadam serta-merta.", "RSVP, ucapan dan pilihan hadiah daripada tetamu disimpan untuk pemilik kad sehingga pemilik meminta ia dipadam (pemilik boleh memadam ucapan sendiri). Alamat IP tetamu tidak disimpan bersama jawapan mereka.", "Kod log masuk dipadam dalam masa sehari selepas tamat tempoh; sesi tamat selepas 30 hari."] },
-      { id: "selamat", h: "8. Keselamatan", p: ["Sambungan menggunakan HTTPS. Akses kepada draf disemak oleh pelayan, kuki sesi tidak boleh dibaca oleh skrip halaman, dan kod log masuk disimpan dalam bentuk yang tidak boleh dibaca semula. Tiada sistem yang selamat sepenuhnya, tetapi kami mengambil langkah yang munasabah."] },
-      { id: "hak", h: "9. Hak anda", p: ["Anda boleh meminta untuk mengakses, membetulkan atau memadam data peribadi anda, atau menarik balik persetujuan. Hubungi kami di WhatsApp 017-265 5375 dan nyatakan e-mel akaun serta alamat kad anda. Kami mungkin perlu mengesahkan identiti anda."] },
-      { id: "orang", h: "10. Data orang lain dalam kad anda", p: ["Kad anda mengandungi nama, gambar dan nombor telefon orang lain (keluarga, orang untuk dihubungi). Anda bertanggungjawab mendapatkan kebenaran mereka sebelum memasukkannya. Perkhidmatan ini tidak ditujukan kepada kanak-kanak; jika anda memasukkan gambar atau butiran kanak-kanak, dapatkan kebenaran ibu bapa atau penjaga."] },
-      { id: "ubah", h: "11. Perubahan notis ini", p: ["Kami boleh mengemas kini notis ini. Tarikh kemas kini terkini ditunjukkan di atas."] }
-    ]
-  },
+  privacy: privacy(false),
+  privacyEn: privacy(true),
   terms: {
     title: "Terma Perkhidmatan",
     intro: "Terma ini terpakai apabila anda menggunakan Warkah Kad. Dengan menggunakan perkhidmatan ini anda bersetuju dengan terma ini dan Notis Privasi kami.",

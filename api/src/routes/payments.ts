@@ -1,3 +1,5 @@
+import { recentAdmin } from "../lib/session";
+import { maskEmail } from "../lib/security";
 // Online payment (CHIP). Three groups of routes:
 //   /api/cards/:id/...        the owner: start a checkout, follow it, download a delivered PDF
 //   /api/payments/...         CHIP's callback (no session: it is checked against CHIP's API), and the pretend payment page (PAYMENT_MODE=fake)
@@ -218,7 +220,7 @@ adminPaymentRoutes.get("/payments", async (c) => {
     let names = "";
     const proof = p.proof_json ? JSON.parse(p.proof_json) : null;
     try { const d = proof || JSON.parse(p.draft_json); names = [d?.couple?.groom?.short, d?.couple?.bride?.short].filter(Boolean).join(" & "); } catch { /* not readable */ }
-    return { ...paymentView(p), proof, cardId: p.card_id, slug: p.slug, names, email: p.email, provider: p.provider };
+    return { ...paymentView(p), delivery: null, checkoutUrl: null, hasProof: !!proof, cardId: p.card_id, slug: p.slug, names, email: maskEmail(p.email), provider: p.provider };
   }) });
 });
 
@@ -264,4 +266,12 @@ adminPaymentRoutes.post("/payments/:pid/posted", async (c) => {
     .bind(body.tracking || null, c.get("now"), c.req.param("pid")).run();
   if (!r.meta.changes) return c.json({ error: "approval_required" }, 409);
   return c.json({ ok: true });
+});
+
+// Only an explicit staff action on one paid order returns fulfilment details.
+adminPaymentRoutes.post("/payments/:pid/details", recentAdmin, async (c) => {
+  const row = await c.env.DB.prepare("SELECT * FROM payments WHERE id = ? AND status = 'paid' AND kind IN ('pdf','print')")
+    .bind(c.req.param("pid")).first<PaymentRow>();
+  if (!row) return c.json({ error: "not_found" }, 404);
+  return c.json({ proof: row.proof_json ? JSON.parse(row.proof_json) : null, delivery: paymentView(row).delivery });
 });

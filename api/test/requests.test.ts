@@ -1,3 +1,4 @@
+import { grantTestAdmin } from "./helpers";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { harness, uniq } from "./helpers";
@@ -24,7 +25,7 @@ describe("existing Reka Khas requests", () => {
   it("keeps existing requests visible to their owner and lets staff follow up", async () => {
     const h = harness();
     const owner = await customer(h), other = await customer(h), staff = await customer(h);
-    await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(staff.email).run();
+    await grantTestAdmin(staff.email);
     const id = `req-${uniq()}`;
     await env.DB.prepare(
       "INSERT INTO custom_requests (id, owner_user_id, name, phone, brief, created_at, updated_at) SELECT ?, id, 'Dina', '60123456789', 'Tema pantai', 1, 1 FROM users WHERE email = ?"
@@ -36,6 +37,13 @@ describe("existing Reka Khas requests", () => {
     expect(own).toMatchObject({ id, name: "Dina", status: "talking" });
     expect(own).not.toHaveProperty("adminNote");
     const staffList = await h.json(await h.call("GET", "/api/admin/requests?status=talking", undefined, staff.cookie));
+    expect(JSON.stringify(staffList)).not.toContain("60123456789");
+    const contact = () => h.call("POST", `/api/admin/requests/${id}/contact`, {}, staff.cookie);
+    expect(await h.json(await contact())).toEqual({ phone: "60123456789" });
+    h.clock.now += 600000;
+    await h.call("GET", "/api/auth/me", undefined, staff.cookie);
+    h.clock.now += 360000;
+    expect((await contact()).status).toBe(401);
     expect(staffList.requests).toContainEqual(expect.objectContaining({ id, adminNote: "Telefon Isnin" }));
   });
 });

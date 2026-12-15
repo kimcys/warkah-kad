@@ -1,3 +1,5 @@
+import { migrateGuestNames } from "./lib/guest-privacy";
+import { audit } from "./lib/security";
 import { Hono } from "hono";
 import { senderFromEnv, type EmailSender } from "./lib/email";
 import { buildsPending, wakeBuilder } from "./builder";
@@ -29,6 +31,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     await next();
   });
   app.use("*", cardSite);   // a published card, on the card host
+  app.use("*", audit);
   app.use("/api/*", sameOriginOnly);
   // API answers carry sessions and private data: shared caches must not keep them unless a route says otherwise.
   app.use("/api/*", async (c, next) => {
@@ -74,7 +77,10 @@ export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
     // Every minute: keep the builder awake while there is work. Daily (20:00 UTC = 04:00 Malaysia): cleanup.
-    if (controller.cron === DAILY) ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now()));
+    if (controller.cron === DAILY) {
+      ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now()));
+      if (env.MIGRATE_GUEST_NAMES === "true") ctx.waitUntil(migrateGuestNames(env));
+    }
     else ctx.waitUntil((async () => { if (await buildsPending(env.DB)) await wakeBuilder(env); })().catch((e) => console.error("wake builder failed", e)));
   }
 } satisfies ExportedHandler<Cloudflare.Env>;

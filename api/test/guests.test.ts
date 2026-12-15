@@ -1,3 +1,4 @@
+import { grantTestAdmin } from "./helpers";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { harness } from "./helpers";
@@ -29,7 +30,7 @@ async function liveCard(h: H) {
 }
 const guest = (h: H, slug: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
   h.app.request(`https://kad.test/api/g/${slug}${path}`, { method, headers: { "Content-Type": "application/json", "cf-connecting-ip": h.ip, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }, env);
-const admin = async (h: H) => { const email = `admin-${Math.random().toString(36).slice(2)}@example.com`; const cookie = await h.signIn(email); await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(email).run(); return cookie; };
+const admin = async (h: H) => { const email = `admin-${Math.random().toString(36).slice(2)}@example.com`; const cookie = await h.signIn(email); await grantTestAdmin(email); return cookie; };
 
 describe("guests of a published card", () => {
   it("send an RSVP and a wish, and the card reads the counts and the wishes back", async () => {
@@ -56,7 +57,10 @@ describe("guests of a published card", () => {
     const card = await liveCard(h);
     await guest(h, card.slug, "POST", "/rsvps", { name: "Ramai", attendance: "Hadir", guests: 9 });
     await guest(h, card.slug, "POST", "/rsvps", { name: "Tiada", attendance: "Tidak Hadir", guests: 3 });
-    const rows = (await env.DB.prepare("SELECT name, guests FROM rsvps WHERE card_id = ? ORDER BY name").bind(card.id).all<{ name: string; guests: number }>()).results;
+    const raw = await env.DB.prepare("SELECT name, key_id FROM rsvps WHERE card_id = ?").bind(card.id).all();
+    expect(raw.results.every(r => r.key_id === "test" && String(r.name).length > 32)).toBe(true);
+    const data = await h.json(await h.call("GET", `/api/cards/${card.id}/guests`, undefined, card.cookie));
+    const rows = data.rsvps.map((r: any) => ({ name: r.name, guests: r.guests })).sort((a: any,b: any) => a.name.localeCompare(b.name));
     expect(rows).toEqual([{ name: "Ramai", guests: 2 }, { name: "Tiada", guests: 0 }]);
     for (const bad of [{ name: "", attendance: "Hadir", guests: 1 }, { name: "A", attendance: "Mungkin", guests: 1 }, { name: "A", attendance: "Hadir", guests: "2" }, { name: "A", attendance: "Hadir", guests: 1, extra: 1 }, { name: "x".repeat(81), attendance: "Hadir", guests: 1 }]) {
       expect((await guest(h, card.slug, "POST", "/rsvps", bad)).status).toBe(400);
@@ -70,7 +74,10 @@ describe("guests of a published card", () => {
     expect((await guest(h, card.slug, "POST", "/rsvps", { name: "Lelaki", attendance: "Hadir", guests: 2, side: "Lelaki" })).status).toBe(201);
     expect((await guest(h, card.slug, "POST", "/rsvps", { name: "Perempuan", attendance: "Tidak Hadir", guests: 0, side: "Perempuan" })).status).toBe(201);
     expect((await guest(h, card.slug, "POST", "/rsvps", { name: "Lama", attendance: "Hadir", guests: 1 })).status).toBe(201);   // a card published before sides existed
-    const rows = (await env.DB.prepare("SELECT name, side FROM rsvps WHERE card_id = ? ORDER BY name").bind(card.id).all<{ name: string; side: string | null }>()).results;
+    const raw = await env.DB.prepare("SELECT name, key_id FROM rsvps WHERE card_id = ?").bind(card.id).all();
+    expect(raw.results.every(r => r.key_id === "test" && String(r.name).length > 32)).toBe(true);
+    const data = await h.json(await h.call("GET", `/api/cards/${card.id}/guests`, undefined, card.cookie));
+    const rows = data.rsvps.map((r: any) => ({ name: r.name, side: r.side })).sort((a: any,b: any) => a.name.localeCompare(b.name));
     expect(rows).toEqual([{ name: "Lama", side: null }, { name: "Lelaki", side: "Lelaki" }, { name: "Perempuan", side: "Perempuan" }]);
     expect(await h.json(await guest(h, card.slug, "GET", "/rsvp-stats"))).toEqual({ guests: 3, attending: 2, notAttending: 1 });   // sides do not change the counts
     for (const side of ["lelaki", "Pengantin Lelaki", "", null, 1]) {
@@ -113,8 +120,8 @@ describe("guests of a published card", () => {
     expect((await guest(h, card.slug, "POST", "/gifts", { giftId: "g9", name: "Ali" })).status).toBe(404);       // not in the list
     expect((await guest(h, card.slug, "POST", "/gifts", { giftId: "../x", name: "Ali" })).status).toBe(400);
     const claims = (await h.json(await guest(h, card.slug, "GET", "/gifts"))).claims;
-    expect(claims.g1.map((k: { name: string }) => k.name)).toEqual(["Aisyah"]);
-    expect(claims.g2.map((k: { name: string }) => k.name).sort()).toEqual(["Abu", "Ali"]);
+    expect(claims).toEqual({ g1: [{ name: "Tetamu" }], g2: [{ name: "Tetamu" }, { name: "Tetamu" }] });
+
   });
 
   it("find nothing at an address with no live card", async () => {
@@ -171,6 +178,12 @@ describe("the customer's view of their guests", () => {
     expect((await h.call("GET", `/api/cards/${card.id}/guests`, undefined, await admin(h))).status).toBe(200);
     await h.call("POST", `/api/cards/${card.id}/unpublish`, {}, card.cookie);
     expect((await h.json(await h.call("GET", `/api/cards/${card.id}/guests`, undefined, card.cookie))).rsvps).toHaveLength(1);   // taken down, but their answers stay theirs
+    for (const [kind, entry] of [["rsvps", mine.rsvps[0]], ["gifts", mine.gifts[0].claims[0]]]) {
+      const path = `/api/cards/${card.id}/guests/${kind}/${entry.id}`;
+      expect((await h.call("DELETE", path, undefined, other)).status).toBe(404);
+      expect((await h.call("DELETE", path, undefined, card.cookie)).status).toBe(200);
+      expect((await h.call("DELETE", path, undefined, card.cookie)).status).toBe(404);
+    }
   });
 
   it("exports each list as a spreadsheet file that cannot run a guest's text as a formula", async () => {
@@ -206,4 +219,25 @@ describe("the customer's view of their guests", () => {
     expect((await h.call("DELETE", `/api/cards/${card.id}/wishes/${wish.id}`, undefined, card.cookie)).status).toBe(404);
     expect((await h.json(await guest(h, card.slug, "GET", "/wishes"))).wishes).toEqual([]);
   });
+});
+
+it("migrates legacy names, rotates the key and refuses cross-card ciphertext", async () => {
+  const { migrateGuestNames, guestKeys } = await import("../src/lib/guest-privacy");
+  const card = await liveCard(harness());
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO rsvps (id, card_id, name, attendance, guests, created_at) VALUES (?, ?, 'Aina', 'Hadir', 1, 1)").bind(id, card.id).run();
+  const read = () => env.DB.prepare("SELECT id, name, key_id FROM rsvps WHERE id = ?").bind(id).first<{id: string; name: string; key_id: string | null}>();
+  await migrateGuestNames(env);
+  const old = (await read())!;
+  expect(old.key_id).toBe("test");
+  expect(old.name).not.toBe("Aina");
+  await expect(guestKeys(env).open("rsvps", "another-card", old)).rejects.toThrow();
+  const rotated = { ...env, GUEST_KEYS: JSON.stringify({ active: "next", keys: { test: btoa("x".repeat(32)), next: btoa("z".repeat(32)) } }) };
+  await migrateGuestNames(rotated);
+  const row = (await read())!;
+  expect(row.key_id).toBe("next");
+  expect(await guestKeys(rotated).open("rsvps", card.id, row)).toBe("Aina");
+  await migrateGuestNames(rotated);
+  expect(await read()).toEqual(row);
+  expect(() => guestKeys({ ...env, GUEST_KEYS: "" })).toThrow("guest_keys_required");
 });

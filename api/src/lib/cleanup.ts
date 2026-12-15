@@ -38,9 +38,10 @@ async function purgeExpiredPreviews(env: Cloudflare.Env, now: number): Promise<n
 /** Daily job: prunes counters, one-time codes and sessions that can no longer matter, archives idle drafts and removes expired previews. */
 export async function cleanup(env: Cloudflare.Env, now: number): Promise<{ files: number }> {
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM security_events WHERE occurred_at < ?").bind(now - 365 * DAY),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(now - 2 * DAY),
     env.DB.prepare("DELETE FROM otp_codes WHERE expires_at < ?").bind(now - DAY),
-    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
+    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ? OR (mfa_at IS NOT NULL AND last_seen <= ?)").bind(now, now - 900000),
     env.DB.prepare("DELETE FROM email_log WHERE kind = 'otp' AND sent_at < ?").bind(now - 30 * DAY)
   ]);
   const files = (await purgeIdleCards(env, now)) + (await purgeExpiredPreviews(env, now));

@@ -60,3 +60,10 @@ export const png = (size = 64) => new File([withHeader([0x89, ...ascii("PNG"), 0
 export const mp4 = (type: string, size = 64) => new File([withHeader([0, 0, 0, 0x20, ...ascii("ftypisom")], size)], "a.mp4", { type });
 export const webm = (type: string, size = 64) => new File([withHeader([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0], size)], "a.webm", { type });
 export const ogg = (size = 64) => new File([withHeader([...ascii("OggS"), 0, 0, 0, 0, 0, 0, 0, 0], size)], "a.ogg", { type: "audio/ogg" });
+
+// Existing route fixtures simulate an already authenticated staff session.
+// The sign-in flow itself is tested independently in security.test.ts.
+export async function grantTestAdmin(email: string) {
+  await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(email).run();
+  await env.DB.prepare("UPDATE sessions SET mfa_at = created_at, last_seen = created_at WHERE user_id IN (SELECT id FROM users WHERE email = ?)").bind(email).run();
+}

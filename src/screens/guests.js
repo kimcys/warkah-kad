@@ -35,18 +35,27 @@ export async function guestsView(ctx, id) {
   // Which family the guest is from; RSVPs from cards published before this have none, and show nothing.
   const sideLabel = (side) => side === "Lelaki" ? t("Pihak Lelaki") : side === "Perempuan" ? t("Pihak Perempuan") : "";
   const row = (title, sub, extra) => h("div", { class: "gst-row" }, h("div", { class: "gst-main" }, h("strong", {}, title), sub ? h("span", { class: "quiet" }, sub) : null), extra || null);
+  const remove = (kind, entry) => h("button", { type: "button", class: "linkbtn", onclick: async () => {
+    const gift = kind === "gifts";
+    if (!(await confirmDialog({ title: gift ? t("Padam pilihan hadiah?") : t("Padam RSVP?"),
+      text: entry.name + " · " + (gift ? t("Hadiah ini boleh dipilih semula. Tindakan ini kekal.") : t("Jumlah tetamu akan berubah. Tindakan ini kekal.")),
+      confirmLabel: t("Padam"), danger: true }))) return;
+    try { await api.deleteGuest(id, kind, entry.id); await guestsView(ctx, id); }
+    catch (e) { if (isSignedOut(e)) return signIn(); toast(t("Tidak dapat memadam. Cuba lagi."), "alert"); }
+  } }, t("Padam"), giftName(kind, entry));
+  function giftName(kind, entry) { return kind === "gifts" ? " · " + entry.name : ""; }
   const draw = () => {
     for (const b of tabs.children) { b.setAttribute("aria-pressed", String(b.dataset.tab === tab)); b.setAttribute("aria-selected", String(b.dataset.tab === tab)); }
     csv.href = `/api/cards/${encodeURIComponent(id)}/guests.csv?kind=${tab}`;
     let rows = [];
-    if (tab === "rsvps") rows = data.rsvps.filter((r) => match(r.name, r.attendance, sideLabel(r.side))).map((r) => row(r.name, `${r.attendance === "Hadir" ? t("Hadir") : t("Tidak hadir")}${r.attendance === "Hadir" ? ` · ${t("{n} tetamu", { n: r.guests })}` : ""}${r.side ? ` · ${sideLabel(r.side)}` : ""} · ${when(r.createdAt)}`));
+    if (tab === "rsvps") rows = data.rsvps.filter((r) => match(r.name, r.attendance, sideLabel(r.side))).map((r) => row(r.name, `${r.attendance === "Hadir" ? t("Hadir") : t("Tidak hadir")}${r.attendance === "Hadir" ? ` · ${t("{n} tetamu", { n: r.guests })}` : ""}${r.side ? ` · ${sideLabel(r.side)}` : ""} · ${when(r.createdAt)}`, remove("rsvps", r)));
     if (tab === "wishes") rows = data.wishes.filter((w) => match(w.name, w.message)).map((w) => row(w.name, `${w.message} · ${when(w.createdAt)}`,
       h("button", { type: "button", class: "linkbtn", "aria-label": t("Padam ucapan daripada {name}", { name: w.name }), onclick: async () => {
         if (!(await confirmDialog({ title: t("Padam ucapan ini?"), text: `${w.name}: ${w.message}`, confirmLabel: t("Padam"), danger: true }))) return;
         try { await api.deleteWish(id, w.id); data.wishes = data.wishes.filter((x) => x.id !== w.id); drawStats(); draw(); toast(t("Ucapan dipadam")); }
         catch (e) { if (isSignedOut(e)) return signIn(); toast(t("Tidak dapat memadam. Cuba lagi."), "alert"); }
       } }, t("Padam"))));
-    if (tab === "gifts") rows = data.gifts.filter((g) => match(g.title, ...g.claims.map((k) => k.name))).map((g) => row(g.title, g.claims.length ? g.claims.map((k) => k.name).join(", ") : t("Belum dipilih")));
+    if (tab === "gifts") rows = data.gifts.filter((g) => match(g.title, ...g.claims.map((k) => k.name))).map((g) => row(g.title, g.claims.length ? g.claims.map((k) => k.name).join(", ") : t("Belum dipilih"), h("div", { class: "actions" }, ...g.claims.map(k => remove("gifts", k)))));
     const none = term
       ? h("div", { class: "empty" }, h("strong", {}, t("Tiada padanan untuk “{q}”.", { q: term })), h("button", { type: "button", class: "btn light slim", onclick: () => { search.value = ""; term = ""; draw(); } }, t("Kosongkan carian")))
       : h("div", { class: "empty" }, h("strong", {}, tab === "wishes" ? t("Belum ada ucapan.") : tab === "gifts" ? t("Belum ada hadiah dipilih.") : t("Belum ada RSVP.")),

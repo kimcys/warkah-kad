@@ -38,8 +38,8 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     /* ----- sign-in: a code sent by email ----- */
     emailCode: {
       request: (email) => api("/api/auth/otp/request", { method: "POST", json: { email } }),
-      async verify(email, code) {
-        user = (await api("/api/auth/otp/verify", { method: "POST", json: { email, code } })).user;
+      async verify(email, code, authenticator) {
+        user = (await api("/api/auth/otp/verify", { method: "POST", json: { email, code, authenticator } })).user;
         return user;
       }
     },
@@ -51,6 +51,12 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
       return user;
     },
     get user() { return user; },
+    endSession: (id) => api(`/api/auth/sessions/${enc(id)}`, { method: "DELETE" }),
+    security() { return api("/api/auth/security"); },
+    async signOutAll() {
+      await api("/api/auth/logout-all", { method: "POST", json: {} });
+      user = null;
+    },
     async signOut() {
       await api("/api/auth/logout", { method: "POST", json: {} }).catch(() => {});
       user = null;
@@ -75,6 +81,7 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     unpublishCard: (id) => api(`/api/cards/${enc(id)}/unpublish`, { method: "POST", json: {} }),
     /* ----- what guests sent from the published card (the owner only) ----- */
     getGuests: (id) => api(`/api/cards/${enc(id)}/guests`, { fresh: true }),
+    deleteGuest: (id, kind, entry) => api(`/api/cards/${enc(id)}/guests/${kind}/${enc(entry)}`, { method: "DELETE" }),
     deleteWish: (id, wishId) => api(`/api/cards/${enc(id)}/wishes/${enc(wishId)}`, { method: "DELETE" }),
     /** kind: cover | portrait | gallery | gift | qr | music; slot: groom / bride for portraits, g1.. for gift photos. */
     uploadCardAsset(id, kind, file, slot) {
@@ -101,6 +108,8 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     checkout: (id, body) => api(`/api/cards/${enc(id)}/checkout`, { method: "POST", json: body }),
     getPayment: (id, pid) => api(`/api/cards/${enc(id)}/payments/${enc(pid)}`, { fresh: true }),
     paymentPdfUrl: (id, pid) => `${base}/api/cards/${enc(id)}/payments/${enc(pid)}/pdf`,
+    orderDetails: (id) => api(`/api/admin/payments/${enc(id)}/details`, { method: "POST" }),
+    requestContact: (id) => api(`/api/admin/requests/${enc(id)}/contact`, { method: "POST" }),
     adminPayments: (query = "") => api(`/api/admin/payments${query}`, { fresh: true }),
     adminProof: (pid, action, round) => api(`/api/admin/payments/${enc(pid)}/proof`, { method: "POST", json: { action, round } }),
     adminMarkPosted: (pid, tracking) => api(`/api/admin/payments/${enc(pid)}/posted`, { method: "POST", json: { tracking } }),

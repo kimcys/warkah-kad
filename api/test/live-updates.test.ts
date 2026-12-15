@@ -1,3 +1,4 @@
+import { grantTestAdmin } from "./helpers";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { harness } from "./helpers";
@@ -10,7 +11,7 @@ const clearQueue = () => env.DB.prepare("UPDATE card_jobs SET state = 'ready' WH
 const admin = async (h: H) => {
   const email = `admin-${Math.random().toString(36).slice(2)}@example.com`;
   const cookie = await h.signIn(email);
-  await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(email).run();
+  await grantTestAdmin(email);
   return cookie;
 };
 /** The build server's calls, with the engine version it builds with. */

@@ -10,7 +10,12 @@ declare namespace Cloudflare {
     /** WhatsApp number (digits, with country code) customers contact to activate their card while online payment is off. */
     CONTACT_WHATSAPP?: string;
     /** Secret mixed into one-time code hashes. Required. */
+    MIGRATE_GUEST_NAMES?: string;
+    GUEST_KEYS?: string;
+    REQUIRE_GUEST_KEYS?: string;
     OTP_PEPPER: string;
+    /** Worker secret. JSON object mapping admin user IDs to individual base32 authenticator seeds. */
+    ADMIN_TOTP_KEYS?: string;
     /** Shared secret of the build server (it sends it as a Bearer token to /api/build/*). Without it those routes answer 503. */
     BUILD_SECRET?: string;
     /** Resend credentials. Both are secrets; without them email fails closed unless EMAIL_MODE is "fake". */

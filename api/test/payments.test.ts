@@ -1,3 +1,4 @@
+import { grantTestAdmin } from "./helpers";
 import { PRINT_CARDS, MY_STATES, printPriceSen } from "../../shared/print-prices.js";
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -197,7 +198,7 @@ describe("payments: the PDF", () => {
     // staff: the open PDF orders, and the upload (only a PDF)
     const staff = `adm-${uniq()}@example.com`;
     const sc = await h.signIn(staff);
-    await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(staff).run();
+    await grantTestAdmin(staff);
     expect((await call(h, chipEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, cookie)).status).toBe(403);
     const list = await h.json(await call(h, chipEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, sc));
     expect(list.payments.map((p: any) => p.id)).toContain(out.payment.id);
@@ -312,13 +313,17 @@ describe("payments: printed cards and the products", () => {
 
     const staff = `adm-${uniq()}@example.com`;
     const sc = await h.signIn(staff);
-    await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(staff).run();
+    await grantTestAdmin(staff);
     const list = await h.json(await call(h, chipEnv, "GET", "/api/admin/payments?kind=print&open=1", undefined, sc));
     expect(list.payments.map((p: any) => p.id)).toEqual([out.payment.id]);
     expect((await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, { tracking: "EP123456789MY" }, cookie)).status).toBe(403);
     const proof = async (action: string, round: number, user = sc) =>
       (await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round }, user)).status;
-    expect(list.payments.find((x: any) => x.id === out.payment.id).proof).toMatchObject({ whatsapp: delivery.phone, venue: { address: "Melaka" } });
+    expect(list.payments[0].proof).toBeUndefined();
+    expect(list.payments[0].delivery).toBeNull();
+    const details = `/api/admin/payments/${out.payment.id}/details`;
+    expect((await call(h, chipEnv, "POST", details, {}, cookie)).status).toBe(403);
+    expect((await h.json(await call(h, chipEnv, "POST", details, {}, sc))).proof).toMatchObject({ whatsapp: delivery.phone, venue: { address: "Melaka" } });
     expect(await proof("sent", 0, cookie)).toBe(403);
     expect(await proof("approve", 0)).toBe(409);
     expect((await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, {}, sc)).status).toBe(409);

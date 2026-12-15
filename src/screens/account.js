@@ -1,3 +1,4 @@
+import { securityDialog } from "../lib/security-dialog.js";
 import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
 import { getApi } from "../lib/api.js";
@@ -17,7 +18,7 @@ export function account({ go, path = [] }) {
   const signOut = h("button", { type: "button", class: "btn quiet slim", onclick: async () => { await api.signOut(); signIn(); } }, t("Log keluar"));
   const bar = () => siteHeader({ go, home: currentUser ? "/app/cards" : "/",
     links: currentUser ? [["/app/cards", t("Kad saya"), location.pathname.startsWith("/app/cards")], ["/app/koleksi", t("Koleksi"), location.pathname.startsWith("/app/koleksi")]] : [["/#koleksi", t("Koleksi")], ["/#pakej", t("Pakej")]],
-    actions: [currentUser?.role === "admin" ? navLink(go, "/app/admin", "Admin", { class: "btn quiet slim" }) : null, currentUser ? signOut : null].filter(Boolean) });
+    actions: [currentUser?.role === "admin" ? navLink(go, "/app/admin", "Admin", { class: "btn quiet slim" }) : null, currentUser ? h("button", { class: "btn quiet slim", type: "button", onclick: () => securityDialog(api) }, t("Keselamatan")) : null, currentUser ? signOut : null].filter(Boolean) });
   const page = (...nodes) => h("div", { class: "page" }, bar(), h("main", { class: "ws", id: "main" }, ...nodes));
   // Kept for the screens that ask for it: every owner page now uses the workspace width (1120 px), forms stay a reading column inside it.
   const wide = (el) => (el.classList.add("wide"), el);

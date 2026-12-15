@@ -1,3 +1,4 @@
+import { grantTestAdmin } from "./helpers";
 import catalogue from "@warkah/card-kit/catalogue.json";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
@@ -25,7 +26,7 @@ async function signedIn(h: H, tag = "c") {
 }
 async function admin(h: H) {
   const a = await signedIn(h, "admin");
-  await env.DB.prepare("UPDATE users SET role = 'admin' WHERE email = ?").bind(a.email).run();
+  await grantTestAdmin(a.email);
   return a;
 }
 async function newCard(h: H, cookie: string, body: object = {}) {
@@ -393,7 +394,7 @@ describe("cards: the package (tier)", () => {
     const { card } = await newCard(h, customer.cookie);
     const byEmail = await h.json(await h.call("GET", `/api/admin/cards?q=${encodeURIComponent(customer.email)}`, undefined, staff.cookie));
     expect(byEmail.cards.map((c: any) => c.id)).toContain(card.id);
-    expect(byEmail.cards[0].ownerEmail).toBe(customer.email);
+    expect(byEmail.cards[0].ownerEmail).toBe(customer.email[0] + "***@example.com");
     const bySlug = await h.json(await h.call("GET", `/api/admin/cards?q=${card.slug}`, undefined, staff.cookie));
     expect(bySlug.cards.map((c: any) => c.id)).toContain(card.id);
     expect(byEmail.tiers.map((t: any) => t.id)).toEqual(["basic", "full"]);

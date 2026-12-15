@@ -50,6 +50,7 @@ function codeForm({ request, verify }, onDone, fail, clear, onStep) {
     h("label", { class: "lab", for: "sign-email" }, t("E-mel")), emailBox, emailErr, send);
   const step2 = h("div", { class: "signstep", hidden: true }, sentTo, code, confirm, h("div", { class: "auth-alt" }, resend, change));
 
+  let emailOtp = "";
   let timer = 0;
   let needNew = false; // after five wrong tries the code is gone: the only way on is a new one
   const countdown = () => {
@@ -71,6 +72,7 @@ function codeForm({ request, verify }, onDone, fail, clear, onStep) {
     busy(send, true, "");
     try {
       await request(to);
+      emailOtp = "";
       needNew = false;
       sentTo.replaceChildren(t("Kod dihantar ke "), h("b", {}, to), t(". Ia sah selama 10 minit. Semak juga folder spam."));
       step1.hidden = true; step2.hidden = false; onStep(2); code.value = ""; code.classList.remove("bad"); code.focus(); countdown();
@@ -86,10 +88,19 @@ function codeForm({ request, verify }, onDone, fail, clear, onStep) {
   }
   async function check() {
     clear(); code.classList.remove("bad");
-    if (code.value.trim().length < 6) return;
+    if (confirm.disabled || code.value.trim().length < 6) return;
     busy(confirm, true, "");
-    try { await verify(emailBox.value.trim(), code.value.trim()); await onDone(); return; } catch (e) {
+    try { await verify(emailBox.value.trim(), emailOtp || code.value.trim(), emailOtp ? code.value.trim() : undefined); await onDone(); return; } catch (e) {
       console.error(e);
+      if (e.code === "authenticator_required") {
+        if (emailOtp) fail(t("Semak kod aplikasi pengesah dan cuba lagi."));
+        emailOtp ||= code.value.trim();
+        sentTo.textContent = t("Masukkan kod 6 digit daripada aplikasi pengesah pentadbir.");
+        code.value = "";
+        busy(confirm, false, t("Log masuk"));
+        code.focus();
+        return;
+      }
       code.classList.add("bad");
       if (isOffline(e)) fail(t("Tiada sambungan internet"), t("Semak sambungan anda dan cuba lagi."));
       else if (e.code === "too_many_attempts") { needNew = true; fail(t("Kod baharu diperlukan"), t("Terlalu banyak cubaan dengan kod ini. Minta kod baharu.")); countdown(); }

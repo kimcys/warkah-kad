@@ -135,13 +135,30 @@ export async function staffView(ctx) {
         return h("article", { class: "stf-req" },
           h("div", { class: "stf-req-top" }, h("strong", {}, x.name), h("span", { class: "muted" }, `${x.ownerEmail}${x.cardSlug ? ` · /${x.cardSlug}` : ""}`)),
           h("p", {}, x.brief), x.links ? h("p", { class: "muted" }, x.links) : null,
-          h("div", { class: "cd-pv-acts" }, h("a", { class: "btn light slim", href: x.whatsapp, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("WhatsApp {n}", { n: x.phone })), select, note, save));
+          h("div", { class: "cd-pv-acts" }, h("button", { type: "button", class: "btn light slim", onclick: async (event) => {
+            const button = event.currentTarget;
+            try {
+              const { phone } = await api.requestContact(x.id);
+              button.replaceWith(h("a", { class: button.className, href: "https://wa.me/" + phone.replace(/\D/g, ""), target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), phone));
+            } catch (e) { if (isSignedOut(e)) return signIn(); toast(t("Tidak dapat memuatkan nombor."), "alert"); }
+          } }, t("Lihat WhatsApp {n}", { n: x.phone })), select, note, save));
       }) : [h("p", { class: "muted" }, t("Belum ada permintaan."))]));
   }
   // Staff send the PDF and record requests and approval from WhatsApp before dispatch.
   const pdfBox = h("section", { class: "stf-reqs" });
   const printBox = h("section", { class: "stf-reqs" });
   function proofActions(x, redraw) {
+    if (!x.revealed) return h("button", { class: "btn light slim", type: "button", onclick: async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const details = await api.orderDetails(x.id);
+        const d = details.delivery;
+        button.replaceWith(h("div", {},
+          d ? h("p", {}, [d.name, d.phone, d.address, d.postcode, d.city, d.state].filter(Boolean).join(", ")) : null,
+          proofActions({ ...x, ...details, revealed: true }, redraw)));
+      } catch (e) { if (isSignedOut(e)) return signIn(); button.disabled = false; toast(t("Tidak dapat memuatkan butiran."), "alert"); }
+    } }, t("Lihat butiran tempahan"));
     const number = (x.proof?.whatsapp || x.delivery?.phone || "").replace(/\D/g, "").replace(/^0/, "60");
     const err = h("p", { role: "alert", class: "err" });
     const action = (key, label) => h("button", { class: "btn light slim", type: "button", onclick: async (event) => {
@@ -171,7 +188,6 @@ export async function staffView(ctx) {
     const open = list.filter((x) => !x.delivered);
     printBox.replaceChildren(h("h3", {}, t("Tempahan kad fizikal"), " ", h("span", { class: "badge" }, String(open.length))),
       ...(list.length ? list.slice(0, 30).map((x) => {
-        const d = x.delivery || {};
         const track = h("input", { type: "text", value: x.tracking || "", placeholder: t("No. penjejakan (pilihan)"), maxlength: 60, "aria-label": t("No. penjejakan") });
         const err = h("span", { class: "err", role: "alert" });
         const posted = async () => {
@@ -181,8 +197,6 @@ export async function staffView(ctx) {
         };
         return h("div", { class: "stf-req" },
           h("p", {}, h("b", {}, x.names || x.slug), ` · ${x.quantity} × ${x.size} · RM${x.amountRM}${x.test ? " · " + t("ujian") : ""}`),
-          h("p", {}, `${d.name || ""} · ${d.phone || ""}`),
-          h("p", { class: "muted" }, [d.address, `${d.postcode || ""} ${d.city || ""}`.trim(), d.state].filter(Boolean).join(", ")),
           h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}`),
           proofActions(x, drawPrints),
           x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
@@ -208,7 +222,7 @@ export async function staffView(ctx) {
           h("p", {}, h("b", {}, x.names || x.slug), ` · PDF ${x.size} · RM${x.amountRM} · /${x.slug}`),
           h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.test ? " · " + t("ujian") : ""}`),
           proofActions(x, drawPdfs),
-          x.proof && x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
+          x.hasProof && x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
             x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null,
             h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasPdf ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
       }) : [h("p", { class: "muted" }, t("Belum ada tempahan PDF."))]));
