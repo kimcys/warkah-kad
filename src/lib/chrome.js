@@ -1,6 +1,6 @@
 // Warkah Kad's own frame around every non-invitation page: the header (seal + wordmark, discovery, account) and the footer
 // (support, privacy, terms). The couple's invitation and its Papan RSVP keep their own theme and never use this.
-import { h } from "./dom.js";
+import { h, icon } from "./dom.js";
 import { t, langSwitch } from "./i18n.js";
 import { brandLock } from "./brand.js";
 import { BUSINESS } from "./business.js";
@@ -16,6 +16,24 @@ const SOCIAL = { instagram, threads, tiktok };
 
 export const WHATSAPP = BUSINESS.whatsapp;   // the same number the API reports as CONTACT_WHATSAPP; shown here so the page needs no request
 export const wa = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
+
+/**
+ * A gold pen underline under a headline, as on Warkah Kenang: drawn on like ink the first time it scrolls into view; simply there
+ * with reduced motion. The line is an SVG laid under the text, so the text itself never changes.
+ */
+export function pen(text) {
+  const el = h("span", { class: "pen" }, text);
+  el.insertAdjacentHTML("beforeend", '<svg aria-hidden="true" viewBox="0 0 200 12" preserveAspectRatio="none"><path pathLength="1" vector-effect="non-scaling-stroke" d="M2 7 C40 3 78 10 118 6 S176 4 198 7"/></svg>');
+  if (typeof window !== "undefined" && window.IntersectionObserver && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.classList.add("ink-wait");
+    const io = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; io.disconnect(); el.classList.remove("ink-wait"); }, { threshold: 0.6 });
+    requestAnimationFrame(() => io.observe(el));
+  }
+  return el;
+}
+
+/** The public pages' header links, the same on the landing page and the policy pages. */
+export const PUBLIC_LINKS = (current = "") => [["/#rekaan", t("Koleksi"), current === "rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#soalan", t("Soalan lazim")]];
 
 /** A link that stays in the app (pushState) but is still a real link: new tab, copy address and keyboard all work. */
 export function navLink(go, href, label, props = {}) {
@@ -39,22 +57,89 @@ let watching = false;
 function watchScroll() {
   if (watching || typeof window === "undefined") return;
   watching = true;
-  const set = () => document.documentElement.classList.toggle("scrolled", window.scrollY > 8);
-  window.addEventListener("scroll", set, { passive: true });
+  let frame = 0;
+  const set = () => {
+    frame = 0;
+    const root = document.documentElement, max = root.scrollHeight - window.innerHeight;
+    root.classList.toggle("scrolled", window.scrollY > 8);
+    root.style.setProperty("--wk-read", String(max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0));   // the reading line
+  };
+  const later = () => { if (!frame) frame = requestAnimationFrame(set); };
+  window.addEventListener("scroll", later, { passive: true });
+  window.addEventListener("resize", later, { passive: true });
   set();
 }
 
-/** home: where the brand goes. Signed in, that is the customer's cards (Kad saya), not the marketing page. */
-export function siteHeader({ go, links = [], actions = [], home = "/" }) {
+/** home: where the brand goes. Signed in, that is the customer's cards (Kad saya), not the marketing page.
+ *  On a phone (899 px and below), as on Warkah Kenang: the bar keeps the brand, BM | EN and a menu button; the links and the account
+ *  buttons move into a panel that drops from the bar. The panel's buttons stand in for the bar's own, so each keeps its one handler. */
+export function siteHeader({ go, links = [], actions = [], home = "/", progress = false }) {
   watchScroll();
-  return h("header", { class: "site-bar" },
+  const burger = h("button", { type: "button", class: "site-burger", "aria-label": t("Menu"), "aria-expanded": "false", "aria-controls": "site-menu" }, h("i"), h("i"), h("i"));
+  const menu = h("div", { class: "site-menu", id: "site-menu", hidden: true });
+  let header;
+  const close = () => {
+    if (!header?.classList.contains("menu-open")) return;
+    burger.setAttribute("aria-expanded", "false"); header.classList.remove("menu-open"); document.documentElement.classList.remove("menu-lock");
+    setTimeout(() => { if (!header.classList.contains("menu-open")) menu.hidden = true; }, 260);
+  };
+  const open = () => { menu.hidden = false; void menu.offsetWidth; burger.setAttribute("aria-expanded", "true"); header.classList.add("menu-open"); document.documentElement.classList.add("menu-lock"); };
+  burger.addEventListener("click", () => (header.classList.contains("menu-open") ? close() : open()));
+  const stand = (orig, k) => {
+    const copy = orig.cloneNode(true);
+    copy.removeAttribute("id"); copy.classList.remove("hide-sm", "slim", "quiet", "light");
+    copy.classList.add(orig.classList.contains("primary") ? "sm-cta" : "sm-btn");
+    copy.style.setProperty("--i", String(k));
+    copy.addEventListener("click", (e) => { e.preventDefault(); close(); orig.click(); });
+    return copy;
+  };
+  menu.append(
+    ...links.map(([href, label, on], k) => { const a = navLink(go, href, label, { class: "sm-link", "aria-current": on ? "page" : null }); a.style.setProperty("--i", String(k)); a.addEventListener("click", close, true); return a; }),
+    ...actions.map((a, k) => stand(a, links.length + k)));
+  header = h("header", { class: "site-bar" },
     h("div", { class: "shell site-bar-in" },
       navLink(go, home, brandLock("maroon", "Warkah Kad"), { class: "brand", "aria-label": home === "/" ? t("Warkah Kad, laman utama") : t("Warkah Kad, kad saya") }),
       links.length ? h("nav", { class: "site-nav", "aria-label": t("Navigasi utama") }, ...links.map(([href, label, on]) => navLink(go, href, label, { "aria-current": on ? "page" : null }))) : null,
-      h("div", { class: "site-actions" }, h("span", { class: "site-lang" }, langSwitch()), ...actions)));
+      h("div", { class: "site-actions" }, h("span", { class: "site-lang" }, langSwitch()), ...actions),
+      links.length || actions.length ? burger : null),
+    progress ? h("i", { class: "site-prog", "aria-hidden": "true" }) : null,
+    menu);
+  header.addEventListener("keydown", (e) => { if (e.key === "Escape" && header.classList.contains("menu-open")) { close(); burger.focus(); } });
+  document.documentElement.classList.remove("menu-lock");   // a new page never starts locked
+  return header;
 }
 
 /** The footer, as on Warkah Kenang: the brand, Laman, Terma & Polisi and Hubungi kami, then the business line. */
+/**
+ * The floating help button, as on Warkah Kenang: the wax seal at the bottom right of the public pages opens a small panel with
+ * WhatsApp and e-mail. Nothing is sent until the visitor chooses to; a click outside the panel or Escape closes it.
+ */
+function floatingContact() {
+  const option = (svg, channel, value, href, newTab) => h("a", { class: "fc-link", href, ...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {}), "aria-label": `${channel}: ${value}` },
+    h("span", { class: "fc-icon", "aria-hidden": "true", html: svg }), h("span", { class: "fc-value" }, h("small", {}, channel), h("span", {}, value)));
+  const dialog = h("dialog", { class: "fc-dialog", "aria-labelledby": "fc-title", "aria-describedby": "fc-desc" },
+    h("div", { class: "fc-head" },
+      h("h2", { id: "fc-title", tabindex: "-1" }, t("Hubungi Warkah")),
+      h("button", { type: "button", class: "fc-close", "aria-label": t("Tutup"), title: t("Tutup"), onclick: () => dialog.close() }, icon("close"))),
+    h("p", { id: "fc-desc", class: "fc-desc" }, t("Ada soalan? Hubungi kami melalui WhatsApp atau e-mel.")),
+    h("div", { class: "fc-options" },
+      option(whatsappSvg, "WhatsApp", BUSINESS.phoneLabel, `https://wa.me/${BUSINESS.whatsapp}`, true),
+      option(emailSvg, t("E-mel Warkah"), BUSINESS.email, `mailto:${BUSINESS.email}`, false)));
+  const button = h("button", { type: "button", class: "fc-launch", "aria-label": t("Hubungi Warkah"), title: t("Hubungi Warkah"), "aria-haspopup": "dialog", "aria-expanded": "false",
+    onclick: () => {
+      if (dialog.open) return dialog.close();
+      if (typeof dialog.showModal !== "function") return location.assign(`https://wa.me/${BUSINESS.whatsapp}`);
+      dialog.showModal(); dialog.querySelector("#fc-title").focus(); button.setAttribute("aria-expanded", "true");
+    } }, h("img", { src: "/brand/seal-w.webp", alt: "", width: 64, height: 64, draggable: "false" }));
+  dialog.addEventListener("close", () => { button.setAttribute("aria-expanded", "false"); if (button.isConnected) button.focus(); });
+  dialog.addEventListener("click", (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+  });
+  return [button, dialog];
+}
+
 export function siteFooter({ go }) {
   const col = (label, ...links) => h("nav", { "aria-label": label }, h("strong", {}, label), ...links);
   const contactIcon = (svg) => h("span", { class: "foot-ic", "aria-hidden": "true", html: svg });
@@ -72,5 +157,6 @@ export function siteFooter({ go }) {
         h("a", { href: `mailto:${BUSINESS.email}`, "aria-label": `${t("E-mel")}: ${BUSINESS.email}` }, contactIcon(emailSvg), BUSINESS.email),
         h("p", { class: "foot-place" }, contactIcon(locationSvg), h("span", {}, BUSINESS.address))),
       h("div", { class: "site-foot-small" },
-        h("p", {}, `© ${new Date().getFullYear()} Warkah · ${BUSINESS.name} (${BUSINESS.registration} / ${BUSINESS.registrationAlternate})`))));
+        h("p", {}, `© ${new Date().getFullYear()} Warkah · ${BUSINESS.name} (${BUSINESS.registration} / ${BUSINESS.registrationAlternate})`))),
+    ...floatingContact());
 }

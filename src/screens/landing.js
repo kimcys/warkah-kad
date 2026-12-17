@@ -3,7 +3,9 @@ import "../landing.css";
 import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
-import { siteFooter, siteHeader, navLink, wa } from "../lib/chrome.js";
+import { siteFooter, siteHeader, navLink, wa, PUBLIC_LINKS, pen } from "../lib/chrome.js";
+import { scrollMotion } from "../lib/scroll-motion.js";
+import { homeSeo } from "../lib/seo-site.js";
 import { getApi } from "../lib/api.js";
 import { FAMILIES, artImage, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
 import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS } from "../lib/print-prices.js";
@@ -120,8 +122,8 @@ export function landing({ go }) {
   const root = h("div", { class: "site" });
   const main = h("main", { id: "main" });
   let signedIn = !!getApi().user;
-  const header = () => siteHeader({ go, home: signedIn ? "/app/cards" : "/",
-    links: [["/#rekaan", t("Koleksi"), location.hash === "#koleksi" || location.hash === "#rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#soalan", t("Soalan lazim")]],
+  const header = () => siteHeader({ go, progress: true, home: signedIn ? "/app/cards" : "/",
+    links: PUBLIC_LINKS(location.hash === "#koleksi" || location.hash === "#rekaan" ? "rekaan" : ""),
     actions: [navLink(go, "/app/cards", signedIn ? t("Kad saya") : t("Log masuk"), { class: "btn quiet slim" }), navLink(go, "/#koleksi", t("Mula percuma"), { class: "btn primary slim hide-sm" })] });
   let bar = header();
   // signed in already (a session cookie): the brand and the header lead to the customer's cards
@@ -135,18 +137,27 @@ export function landing({ go }) {
   };
   const detail = (d) => openDesign(d, { onUse: useDesign, note: chosenTier() ? t("Pakej dipilih: {tier}. Anda boleh tukar sebelum draf dicipta.", { tier: tierLabel(chosenTier()) }) : "" });
 
+  // the scroll motion of the home page (src/lib/scroll-motion.js, shared with Warkah Kenang): headings and panels rise in, rows of
+  // cards come in one after another, the step pictures and the venue drawing drift a little
+  let stopMotion = () => {};
   function draw() {
     if (!root.isConnected && main.childElementCount) return;   // left the page
+    stopMotion();
     releaseTiles(main);
     const fresh = header(); bar.replaceWith(fresh); bar = fresh;
-    if (location.hash === "#koleksi") { main.replaceChildren(catalogView({ go, detail })); document.title = t("Koleksi reka bentuk") + " · Warkah Kad"; return; }
-    document.title = "Warkah Kad · " + t("Kad kahwin digital");
+    if (location.hash === "#koleksi") { main.replaceChildren(catalogView({ go, detail })); homeSeo([], t); document.title = t("Koleksi reka bentuk") + " · Warkah Kad"; return; }
     main.replaceChildren(home({ go, detail }));
+    homeSeo(main.querySelectorAll(".faq details"), t);
+    stopMotion = scrollMotion(main, {
+      blocks: ".band > .two-tone, .band-head, .show-card, .adm-win, .adm-copy, .print > *, .plans-foot, .band > .btn, .final > *, .privacy-notice",
+      groups: ".stats, .how, .fam-row, .diff, .plans, .faq, .privacy-grid",
+      drift: ".how-art, .vs-stage, .cs-art"
+    });
     const target = location.hash && document.getElementById(location.hash.slice(1));
     if (target) requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
   }
   const onHash = () => {
-    if (!root.isConnected) return window.removeEventListener("hashchange", onHash);
+    if (!root.isConnected) { stopMotion(); return window.removeEventListener("hashchange", onHash); }
     const wasCatalog = main.querySelector(".catalog");
     // a section of the home page (Koleksi, Ciri, Pakej...) while the home page is showing: just glide to it
     const target = !wasCatalog && location.hash !== "#koleksi" && location.hash && document.getElementById(location.hash.slice(1));
@@ -198,7 +209,9 @@ function rotateTiles(tiles, list, shown) {
 
 function home({ go, detail }) {
   const tiles = [inlineTile(1), inlineTile(2), inlineTile(3)];
+  // the small first line says what this is in the words people search for ("kad kahwin digital"), inside the heading so it counts as one
   const title = h("h1", { class: "hero-title" },
+    h("span", { class: "hero-kicker" }, t("Kad kahwin digital dengan RSVP")),
     word(t("Kad kahwin"), 0), " ", tiles[0], " ", word(t("yang"), 1), h("br", { class: "hero-br" }), " ",
     word(t("terasa"), 2), " ", tiles[1], " ", word(t("peribadi"), 3), h("br", { class: "hero-br" }), " ",
     word(t("untuk"), 4), " ", tiles[2], " ", word(t("anda."), 5));
@@ -500,7 +513,7 @@ function home({ go, detail }) {
     stats,
 
     h("section", { class: "band shell", id: "cara" },
-      h("h2", { class: "two-tone" }, h("span", {}, t("Cara ia berfungsi")), t("Tiga langkah, satu pautan.")),
+      h("h2", { class: "two-tone" }, h("span", {}, t("Cara ia berfungsi")), pen(t("Tiga langkah, satu pautan."))),
       h("div", { class: "how" },
         h("article", { class: "how-card" }, stepArt,
           h("div", { class: "how-copy" }, h("small", {}, t("Langkah 1")), h("h3", {}, t("Pilih rekaan")), h("p", {}, t("Lihat setiap rekaan bergerak, buka poster penuhnya, kemudian pilih yang paling dekat dengan majlis anda.")))),
@@ -539,7 +552,7 @@ function home({ go, detail }) {
       h("div", { class: "faq" }, ...FAQ.map(([q, a]) => h("details", {}, h("summary", {}, q, icon("plus")), h("p", {}, a))))),
 
     h("section", { class: "band shell final" },
-      h("h2", { class: "two-tone" }, h("span", {}, t("Jemputan anda,")), t("siap dalam satu petang.")),
+      h("h2", { class: "two-tone" }, h("span", {}, t("Jemputan anda,")), pen(t("siap dalam satu petang."))),
       h("p", { class: "lede" }, t("Percuma untuk membina dan melihat pratonton.")),
       h("div", { class: "actions centered" },
         h("a", { class: "btn primary", href: "/#koleksi" }, t("Pilih rekaan")),

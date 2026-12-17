@@ -50,9 +50,11 @@ jobs:
           npm test
           npm run typecheck
       - name: Site - install and build
+        # The build saves the public pages with headless Chromium (scripts/prerender.mjs), so it needs Playwright's Chromium.
         working-directory: warkah-kad
         run: |
           npm ci
+          npx playwright install --with-deps chromium
           npm run build
 
   release:

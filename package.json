@@ -8,7 +8,7 @@
     "predev": "npm run sync:builder",
     "dev": "vite",
     "prebuild": "npm run sync:builder",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender.mjs / /terma /privasi /terma/bayaran-balik",
     "preview": "vite preview",
     "dev:edge": "npm run build && npm --prefix api run dev",
     "deploy": "npm run build && npm --prefix api run deploy",
@@ -19,6 +19,7 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "playwright": "^1.66.0",
     "vite": "^7.0.0"
   },
   "engines": {

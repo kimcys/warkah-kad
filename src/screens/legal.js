@@ -1,7 +1,8 @@
+import { policySeo } from "../lib/seo-site.js";
 import "../landing.css";
 import { h, icon } from "../lib/dom.js";
 import { t, getLang } from "../lib/i18n.js";
-import { siteFooter, siteHeader, navLink } from "../lib/chrome.js";
+import { siteFooter, siteHeader, navLink, PUBLIC_LINKS } from "../lib/chrome.js";
 import { LEGAL, LEGAL_UPDATED_LABEL, POLICY_ROUTES } from "../lib/legal-content.js";
 
 // /privasi, /terma and /terma/bayaran-balik: the three policies, laid out as on Warkah Kenang. The text, in both languages, lives in
@@ -11,7 +12,7 @@ const ICONS = ["user", "lock", "frame", "eye", "heart", "envelope", "share", "cl
 function policyPage({ go }, kind) {
   const lang = getLang() === "en" || new URLSearchParams(location.search).get("lang") === "en" ? "en" : "ms";
   const doc = LEGAL[kind][lang];
-  document.title = `${doc.title} · Warkah Kad`;
+  policySeo(location.pathname.replace(/\/$/, "") || "/", doc.title, doc.intro);
   const labels = { privacy: t("Notis Privasi"), terms: t("Terma & Syarat"), refund: t("Polisi Bayaran Balik") };
   // Notis Privasi | Terma & Syarat | Polisi Bayaran Balik: one tab each, the open one in black
   const tabs = h("nav", { class: "legal-tabs", "aria-label": t("Polisi Warkah") },
@@ -20,7 +21,7 @@ function policyPage({ go }, kind) {
   const toc = h("nav", { class: "legal-toc", "aria-label": t("Kandungan") },
     h("ol", {}, ...doc.sections.map((s, i) => h("li", {}, h("a", { href: `#${s.id}`, onclick: toSection(s.id) }, icon(ICONS[i % ICONS.length]), h("span", {}, s.h))))));
   return h("div", { class: "site" },
-    siteHeader({ go, links: [["/#koleksi", t("Koleksi")], ["/#pakej", t("Pakej")]], actions: [navLink(go, "/app/cards", t("Log masuk"), { class: "btn quiet slim" })] }),
+    siteHeader({ go, progress: true, links: PUBLIC_LINKS(), actions: [navLink(go, "/app/cards", t("Log masuk"), { class: "btn quiet slim" }), navLink(go, "/#koleksi", t("Mula percuma"), { class: "btn primary slim hide-sm" })] }),
     h("main", { class: "legal" }, h("div", { class: "legal-wrap" },
       h("article", { class: "legal-paper", lang },
         h("img", { class: "legal-seal", src: "/brand/seal.webp", alt: "", width: 72, height: 72 }),

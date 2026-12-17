@@ -1,6 +1,7 @@
 import "./style.css";
 import { h } from "./lib/dom.js";
 import { t } from "./lib/i18n.js";
+import { privatePage } from "./lib/seo.js";
 
 // Routes:  /  the landing page     /privasi  /terma  /terma/bayaran-balik  the privacy notice, terms and refund policy     /app  the customer's pages (sign-in, then /app/cards: the builder)
 // Anything else is a card address (served by the Worker before this app ever loads) or not found.
@@ -27,24 +28,26 @@ async function render() {
   renderedPath = location.pathname + location.search;
   const path = location.pathname;
   const [slug = ""] = path.split("/").filter(Boolean);
-  app.replaceChildren();
-  document.title = "Warkah Kad";
+  // a public page swaps in for what is on screen (perhaps the build's saved copy of it) only once it is ready: no blank moment
+  const isPublic = slug === "" || slug === "privasi" || slug === "terma";
+  if (!isPublic) app.replaceChildren();
+  privatePage("Warkah Kad");   // until a public page (the landing page, a policy) says otherwise
   if (slug === "") {
     const { landing } = await import("./screens/landing.js");
     if (token !== renderToken) return;
-    app.append(landing({ go }));
+    app.replaceChildren(landing({ go }));
     return;
   }
   if (slug === "privasi" || slug === "terma") {
     const { privacyPage, termsPage, refundPage } = await import("./screens/legal.js");
     if (token !== renderToken) return;
     const page = slug === "privasi" ? privacyPage : path.replace(/\/$/, "") === "/terma/bayaran-balik" ? refundPage : termsPage;
-    app.append(page({ go }));
+    app.replaceChildren(page({ go }));
     window.scrollTo(0, 0);
     return;
   }
   if (slug === "app") {
-    document.title = t("Kad saya") + " · Warkah Kad";
+    privatePage(t("Kad saya") + " · Warkah Kad");
     const { account } = await import("./screens/account.js");
     if (token !== renderToken) return;
     app.append(account({ go, path: path.split("/").filter(Boolean).slice(1) }));

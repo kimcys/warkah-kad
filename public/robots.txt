@@ -2,3 +2,6 @@ User-agent: *
 Disallow: /app
 Disallow: /api/
 Disallow: /p/
+Disallow: /_pre/
+
+Sitemap: https://kad.warkah.com.my/sitemap.xml

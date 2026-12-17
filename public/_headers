@@ -4,7 +4,8 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-# Only / (the landing page) is for search engines. Every other path is sent noindex: the builder, the API.
+# Only the public pages are for search engines; the Worker serves those itself (api/src/routes/site-pages.ts) and sets their
+# headers. Every other file path is sent noindex.
 # /:a matches any one-segment path and /:a/* anything deeper, so the root path never gets the header; the rest are detached below.
 /:a
   X-Robots-Tag: noindex
@@ -15,6 +16,8 @@
 /terma
   ! X-Robots-Tag
 /robots.txt
+  ! X-Robots-Tag
+/sitemap.xml
   ! X-Robots-Tag
 /index.html
   ! X-Robots-Tag

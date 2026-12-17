@@ -8,6 +8,7 @@ import { sameOriginOnly, type AppEnv } from "./lib/session";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { buildRoutes } from "./routes/build";
+import { sitePage } from "./routes/site-pages";
 import { cardSite } from "./routes/card-site";
 import { cardGuestRoutes } from "./routes/card-guests";
 import { cardRoutes, catalogueRoute } from "./routes/cards";
@@ -60,7 +61,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.route("/p", previewSite);
 
   // The Worker answers first for almost every path (so /<slug>/ can be a card); what it does not own is the site's own files (landing page and builder).
-  app.notFound((c) => (new URL(c.req.url).pathname.startsWith("/api/") ? c.json({ error: "not_found" }, 404) : c.env.ASSETS.fetch(c.req.raw)));
+  // The public pages come from the build's saved copies; the rest is the app's shell (routes/site-pages.ts).
+  app.notFound(sitePage);
   app.onError((err, c) => {
     console.error(err);
     return c.json({ error: err.message === "email_not_configured" ? err.message : "internal" }, 500);
