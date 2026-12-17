@@ -52,4 +52,7 @@ async function render() {
   app.append(h("main", { class: "not-found" }, h("img", { src: "/brand/seal.webp", alt: "", width: 72, height: 72 }), h("h1", {}, t("Halaman tidak dijumpai")), h("p", { class: "quiet" }, t("Alamat ini tiada kad yang diterbitkan.")), h("a", { class: "btn light", href: "/" }, t("Ke laman utama"))));
 }
 
+// BM | EN: the open page is drawn again in the new language, where it is (the account pages keep their place from the address)
+window.addEventListener("kad:lang", () => { const y = window.scrollY; render().then(() => window.scrollTo(0, y)); });
+
 render();

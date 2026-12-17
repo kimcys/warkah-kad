@@ -1,7 +1,7 @@
 // Warkah Kad's own frame around every non-invitation page: the header (seal + wordmark, discovery, account) and the footer
 // (support, privacy, terms). The couple's invitation and its Papan RSVP keep their own theme and never use this.
 import { h } from "./dom.js";
-import { t } from "./i18n.js";
+import { t, langSwitch } from "./i18n.js";
 import { brandLock } from "./brand.js";
 
 export const WHATSAPP = "60172655375";   // the same number the API reports as CONTACT_WHATSAPP; shown here so the page needs no request
@@ -21,7 +21,8 @@ export function navLink(go, href, label, props = {}) {
 
 /**
  * The header. `links` are [href, label, current?] for the middle; `actions` are nodes for the right (Log masuk, Kad saya, Log keluar).
- * On a phone the middle links scroll sideways under the brand.
+ * BM | EN sits first on the right, before the account buttons, as in Warkah Kenang. On a phone the middle links scroll sideways
+ * under the brand.
  */
 let watching = false;
 /** The header's hairline shows once the page has scrolled (Kenang), so the hero starts on clean white. */
@@ -40,7 +41,7 @@ export function siteHeader({ go, links = [], actions = [], home = "/" }) {
     h("div", { class: "shell site-bar-in" },
       navLink(go, home, brandLock("maroon", "Warkah Kad"), { class: "brand", "aria-label": home === "/" ? t("Warkah Kad, laman utama") : t("Warkah Kad, kad saya") }),
       links.length ? h("nav", { class: "site-nav", "aria-label": t("Navigasi utama") }, ...links.map(([href, label, on]) => navLink(go, href, label, { "aria-current": on ? "page" : null }))) : null,
-      h("div", { class: "site-actions" }, ...actions)));
+      h("div", { class: "site-actions" }, h("span", { class: "site-lang" }, langSwitch()), ...actions)));
 }
 
 export function siteFooter({ go }) {
@@ -53,6 +54,6 @@ export function siteFooter({ go }) {
         navLink(go, "/#pakej", t("Pakej")),
         navLink(go, "/terma", t("Terma")),
         navLink(go, "/privasi", t("Privasi")),
-        h("a", { href: wa("Salam, saya ada pertanyaan tentang Warkah Kad."), target: "_blank", rel: "noopener noreferrer" }, t("Hubungi kami di WhatsApp"))),
+        h("a", { href: wa(t("Salam, saya ada pertanyaan tentang Warkah Kad.")), target: "_blank", rel: "noopener noreferrer" }, t("Hubungi kami di WhatsApp"))),
       h("p", { class: "site-foot-small" }, `© ${new Date().getFullYear()} Warkah`)));
 }

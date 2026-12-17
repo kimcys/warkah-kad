@@ -3,22 +3,35 @@
 // design falls back to the kit's own theme thumbnail, so the catalogue, the picker and the editor keep working, just without motion.
 import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "./dom.js";
-import { t } from "./i18n.js";
+import { t, pick } from "./i18n.js";
 import { selectableThemes } from "./designs.js";
 
 const BASE = "/builder/catalog/";
 export { themeCoverPath as themeCoverUrl } from "@warkah/card-kit";
 
 /** The seven families in the export's order, with their preview background colours. */
+// name follows the BM | EN switch each time it is read
+const family = (ms, tone) => ({ ms, tone, get name() { return t(ms); } });
 export const FAMILIES = {
-  Flower: { name: "Bunga", tone: "#f3e8e5" },
-  Modern: { name: "Moden", tone: "#eeeae5" },
-  Minimalist: { name: "Minimalis", tone: "#ebece6" },
-  Watercolor: { name: "Cat Air", tone: "#e7ede7" },
-  Cute: { name: "Comel", tone: "#f4ebe0" },
-  Vintage: { name: "Vintaj", tone: "#eee6d5" },
-  Batik: { name: "Batik", tone: "#eee6db" }
+  Flower: family("Bunga", "#f3e8e5"),
+  Modern: family("Moden", "#eeeae5"),
+  Minimalist: family("Minimalis", "#ebece6"),
+  Watercolor: family("Cat Air", "#e7ede7"),
+  Cute: family("Comel", "#f4ebe0"),
+  Vintage: family("Vintaj", "#eee6d5"),
+  Batik: family("Batik", "#eee6db")
 };
+/** A design's name and description in the chosen language: the kit writes both in Malay and English. Read when shown, so the
+ *  catalogue loaded once still follows the BM | EN switch. */
+function localised(d, th) {
+  const msName = th?.label?.ms || d.name;
+  return Object.defineProperties(d, {
+    name: { get: () => pick(msName, th?.label?.en), enumerable: true },
+    label: { get: () => pick(msName, th?.label?.en), enumerable: true },
+    description: { get: () => pick(th?.description?.ms || "", th?.description?.en), enumerable: true },
+    names: { value: [msName, th?.label?.en].filter(Boolean).join(" ") }
+  });
+}
 const PREFIX = { flower: "Flower", modern: "Modern", minimal: "Minimalist", watercolor: "Watercolor", cute: "Cute", vintage: "Vintage", batik: "Batik" };
 
 const themeOf = (key) => kit.themes.find((x) => x.key === key);
@@ -29,24 +42,23 @@ const familyOf = (key) => PREFIX[String(key).split("-")[0]] || "Modern";
 
 function withMedia(d) {
   const th = themeOf(d.theme);
-  return {
-    ...d,
-    label: th?.label?.ms || d.name,
-    description: th?.description?.ms || "",
+  const { name, label, description, ...rest } = d;
+  return localised({
+    ...rest,
     still: `${BASE}screens/${d.theme}.jpg`,
     loop: `${BASE}screens/${d.theme}.mp4`,
     art: `${BASE}media/${d.theme}.jpg`,
     mini: `${BASE}media/${d.theme}-poster.webp`,
     poster: `${BASE}posters/${d.code}.jpg`,
     motion: true
-  };
+  }, th || { label: { ms: name } });
 }
 
 function fromKit() {
-  return selectableThemes(kit.themes).map((th) => ({
-    code: "", name: th.label?.ms || th.name, family: familyOf(th.key), theme: th.key, label: th.label?.ms || th.name, description: th.description?.ms || "",
+  return selectableThemes(kit.themes).map((th) => localised({
+    code: "", family: familyOf(th.key), theme: th.key,
     still: kitThumb(th.key), loop: "", art: kitThumb(th.key), mini: "", poster: "", motion: false
-  }));
+  }, { ...th, label: { ms: th.label?.ms || th.name, en: th.label?.en } }));
 }
 
 let loading = null;
@@ -69,7 +81,7 @@ export function designFor(list, key) {
   const found = list?.find((d) => d.theme === key);
   if (found) return found;
   const th = themeOf(key);
-  return th ? { code: "", name: th.label?.ms || th.name, family: familyOf(key), theme: key, label: th.label?.ms || th.name, description: th.description?.ms || "", still: kitThumb(key), art: kitThumb(key), loop: "", mini: "", poster: "", motion: false } : null;
+  return th ? localised({ code: "", family: familyOf(key), theme: key, still: kitThumb(key), art: kitThumb(key), loop: "", mini: "", poster: "", motion: false }, { ...th, label: { ms: th.label?.ms || th.name, en: th.label?.en } }) : null;
 }
 
 export const familyName = (key) => FAMILIES[key]?.name || key;
@@ -172,6 +184,6 @@ export function matches(d, query, family) {
   const terms = fold(query).trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
   const n = d.code ? d.code.slice(1).padStart(3, "0") : "";
-  const hay = fold([d.name, d.label, d.code, familyName(d.family), d.family, n, d.code ? d.code[0] + n : "", d.theme].join(" "));
+  const hay = fold([d.names || d.name, d.code, FAMILIES[d.family]?.ms, d.family, n, d.code ? d.code[0] + n : "", d.theme].join(" "));
   return terms.every((x) => hay.includes(x));
 }

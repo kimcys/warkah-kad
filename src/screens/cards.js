@@ -187,7 +187,7 @@ async function newCard(ctx) {
       err.hidden = false;
     }
   });
-  const tierOptions = catalogue.tiers.map((x) => ({ id: x.id, label: `${x.label} · RM${x.priceRM}`, sub: x.note }));
+  const tierOptions = catalogue.tiers.map((x) => ({ id: x.id, label: `${t(x.label)} · RM${x.priceRM}`, sub: x.note && t(x.note) }));
   const { PRODUCT_CHOICES } = await import("./landing.js");
   const productOptions = PRODUCT_CHOICES().map((p) => ({ id: p.id, label: `${p.title} · ${p.price}`, sub: p.sub }));
   const tierBox = h("fieldset", { class: "group", hidden: product !== "digital" }, h("legend", {}, t("Pakej")), radios(t("Pakej"), tierOptions, tier, (v) => { tier = v; setQuery({ tier: v }); }),
@@ -289,7 +289,7 @@ async function cardOverview(ctx, id) {
               h("p", { class: "quiet" }, progressText(status))),
         h("nav", { class: "tasks", "aria-label": t("Urus kad") }, ...tasks),
         printed ? orderPanel({ api, card, ready: !!card.printReady, product: card.product }) : pdfPanel({ api, card, ready: !!card.printReady }),
-        h("p", { class: "quiet" }, printed ? (card.product === "pdf" ? t("PDF sahaja") : t("Kad fizikal")) : t("Pakej {tier} · Alamat /{slug}", { tier: card.tier === "custom" ? "Reka Khas" : (card.tier === "full" ? "Premium" : "Asas"), slug: card.slug }))))));
+        h("p", { class: "quiet" }, printed ? (card.product === "pdf" ? t("PDF sahaja") : t("Kad fizikal")) : t("Pakej {tier} · Alamat /{slug}", { tier: t(card.tier === "custom" ? "Reka Khas" : (card.tier === "full" ? "Premium" : "Asas")), slug: card.slug }))))));
 }
 // The print brief uses only copy that can appear on the artwork.
 function editorSteps(all, printed, features) {
@@ -726,7 +726,7 @@ async function cardEditor(ctx, id, stepId) {
       h("section", { class: "group" }, h("h3", { class: "sec" }, t("Pratonton kad anda")), previewPanel()),
       h("section", { class: "group publish" }, h("h3", { class: "sec" }, live ? t("Kongsi dan urus") : t("Terbitkan")), publishPanel()),
       h("section", { class: "group" }, h("h3", { class: "sec" }, t("Pakej")),
-        h("p", {}, h("strong", {}, tierEntry()?.label || ""), " ", culturePill(themeEntry()?.culture || "modern")),
+        h("p", {}, h("strong", {}, t(tierEntry()?.label || "")), " ", culturePill(themeEntry()?.culture || "modern")),
         tierEntry()?.priceRM ? h("p", { class: "quiet" }, h("s", {}, `RM${tierEntry().regularPriceRM}`), ` RM${tierEntry().priceRM} · `, t("bayaran sekali")) : null)
     ].filter(Boolean));
   }

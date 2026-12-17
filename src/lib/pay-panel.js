@@ -85,8 +85,8 @@ export function packagePanel({ api, card, tiers }) {
       kids.push(h("h4", { class: "pay-title" }, t("Pilih pakej dan bayar")),
         h("div", { class: "pay-tiers", role: "radiogroup", "aria-label": t("Pakej") }, ...tiers.filter((x) => x.id === "basic" || x.id === "full").map((x) =>
           h("button", { type: "button", role: "radio", class: "pay-tier", "aria-checked": String(chosen === x.id), onclick: () => { chosen = x.id; paint(); } },
-            h("span", { class: "pay-tier-top" }, h("b", {}, x.label), h("span", { class: "pay-price" }, RM((info.prices[x.id] ?? x.priceRM * 100) / 100))),
-            x.note ? h("small", {}, x.note) : null))),
+            h("span", { class: "pay-tier-top" }, h("b", {}, t(x.label)), h("span", { class: "pay-price" }, RM((info.prices[x.id] ?? x.priceRM * 100) / 100))),
+            x.note ? h("small", {}, t(x.note)) : null))),
         h("button", { type: "button", class: "btn primary pay-go", disabled: busy, onclick: () => pay({ kind: "card", tier: chosen }) },
           busy ? t("Membuka halaman bayaran…") : t("Bayar {rm} dan aktifkan", { rm: RM((info.prices[chosen] ?? 0) / 100) })),
         METHODS());

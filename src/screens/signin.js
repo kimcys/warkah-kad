@@ -61,7 +61,7 @@ const isOffline = (e) => e instanceof TypeError || e?.name === "TypeError" || e?
 const RESEND_SECONDS = 60;
 
 function codeForm({ request, verify }, onDone, fail, clear, onStep) {
-  const emailBox = h("input", { class: "input", id: "sign-email", type: "email", inputmode: "email", autocomplete: "email", placeholder: "nama@contoh.com" });
+  const emailBox = h("input", { class: "input", id: "sign-email", type: "email", inputmode: "email", autocomplete: "email", placeholder: t("nama@contoh.com") });
   const emailErr = h("span", { class: "field-err", role: "alert", hidden: true });
   const code = h("input", { class: "input code", id: "sign-code", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "••••••", "aria-label": t("Kod 6 digit") });
   const send = h("button", { class: "btn primary", type: "button" }, t("Hantar kod"));

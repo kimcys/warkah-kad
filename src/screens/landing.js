@@ -267,9 +267,9 @@ function home({ go, detail }) {
     const included = offered.filter((f) => plan.features === "all" || plan.features.includes(f.key));
     const featured = plan.id === "full";
     return h("article", { class: `plan${featured ? " featured" : ""}` },
-      h("div", { class: "plan-top" }, h("h3", {}, plan.label), featured ? h("span", { class: "plan-flag" }, t("Paling lengkap")) : null),
+      h("div", { class: "plan-top" }, h("h3", {}, t(plan.label)), featured ? h("span", { class: "plan-flag" }, t("Paling lengkap")) : null),
       priceLine(plan),
-      h("p", { class: "plan-note" }, plan.note),
+      h("p", { class: "plan-note" }, t(plan.note)),
       h("a", { class: `btn ${featured ? "primary" : "light"}`, href: "/#koleksi", onclick: (e) => { e.preventDefault(); rememberTier(plan.id); location.hash = "#koleksi"; } }, t("Pilih {plan}", { plan: plan.label })),
       h("ul", { class: "ticks" }, ...included.map((f) => h("li", {}, icon("check"), t(f.label)))));
   });
@@ -529,7 +529,7 @@ function home({ go, detail }) {
       h("h2", { class: "two-tone" }, h("span", {}, t("Pakej")), t("Satu bayaran. Tiada langganan.")),
       h("div", { class: "plans" }, ...plans),
       h("p", { class: "plans-foot" }, t("Bina draf dan pratonton tanpa bayaran. Apabila sedia, bayar dalam talian dan butang Terbitkan terus dibuka."), " ",
-        h("a", { href: wa("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?"), target: "_blank", rel: "noopener noreferrer" }, t("Tanya di WhatsApp")))),
+        h("a", { href: wa(t("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?")), target: "_blank", rel: "noopener noreferrer" }, t("Tanya di WhatsApp")))),
 
     print,
     privacySection(),
