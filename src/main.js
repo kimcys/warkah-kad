@@ -2,7 +2,7 @@ import "./style.css";
 import { h } from "./lib/dom.js";
 import { t } from "./lib/i18n.js";
 
-// Routes:  /  the landing page     /privasi  /terma  the privacy notice and the terms     /app  the customer's pages (sign-in, then /app/cards: the builder)
+// Routes:  /  the landing page     /privasi  /terma  /terma/bayaran-balik  the privacy notice, terms and refund policy     /app  the customer's pages (sign-in, then /app/cards: the builder)
 // Anything else is a card address (served by the Worker before this app ever loads) or not found.
 const app = document.getElementById("app");
 let renderToken = 0;
@@ -36,9 +36,10 @@ async function render() {
     return;
   }
   if (slug === "privasi" || slug === "terma") {
-    const { privacyPage, termsPage } = await import("./screens/legal.js");
+    const { privacyPage, termsPage, refundPage } = await import("./screens/legal.js");
     if (token !== renderToken) return;
-    app.append((slug === "privasi" ? privacyPage : termsPage)({ go }));
+    const page = slug === "privasi" ? privacyPage : path.replace(/\/$/, "") === "/terma/bayaran-balik" ? refundPage : termsPage;
+    app.append(page({ go }));
     window.scrollTo(0, 0);
     return;
   }

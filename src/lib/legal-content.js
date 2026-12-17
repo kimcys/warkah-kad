@@ -1,64 +1,153 @@
-// Review business identity, vendors, retention and legal wording before publication.
-export const LEGAL_UPDATED_LABEL = "7 November 2026";
-export const PRIVACY_UPDATED = "15 December 2026";
+// Warkah Kad's three public policies, in Bahasa Malaysia and English, in the same shape as Warkah Kenang's (src/lib/legal-content.js
+// there): LEGAL[kind][lang] = { title, intro, sections: [{ id, h, p | ul }] }. Review the wording before publishing a change.
+import { BUSINESS } from "./business.js";
 
-const sections = [
-  ["kami", "Siapa kami", "Who we are",
-    "Warkah di Malaysia mengendalikan Warkah Kad untuk pasangan dan tetamu. Untuk pertanyaan, aduan atau permintaan privasi, hubungi kami melalui WhatsApp +60 17-265 5375 dalam Bahasa Melayu atau Inggeris.",
-    "Warkah in Malaysia operates Warkah Kad for couples and guests. Contact us on WhatsApp at +60 17-265 5375 in Malay or English with questions, complaints or privacy requests."],
-  ["akaun", "Akaun dan keselamatan", "Accounts and security",
-    "Kami memerlukan e-mel anda untuk menghantar kod log masuk dan mesej keselamatan. Tanpanya anda tidak boleh mengurus kad. Kami memproses alamat IP, kuki sesi, masa akses, ID akaun dan rekod tindakan untuk mengehadkan penyalahgunaan, menyiasat insiden dan melindungi akaun. Kami tidak menggunakan kuki pengiklanan.",
-    "We require your email for sign-in codes and security messages. Without it you cannot manage a card. We process IP addresses, session cookies, access times, account IDs and activity records to limit abuse, investigate incidents and protect accounts. We do not use advertising cookies."],
-  ["kad", "Maklumat kad dan orang lain", "Invitation content and other people",
-    "Pemilik memberikan nama, tarikh, tempat, alamat dan butiran majlis untuk membina kad. Maklumat pilihan termasuk nombor telefon, gambar, muzik, pautan peta, hadiah dan kod QR DuitNow. Dapatkan kebenaran sebelum berkongsi data orang lain, termasuk kebenaran ibu bapa atau penjaga untuk kanak-kanak. Jangan masukkan maklumat yang anda mahu rahsiakan.",
-    "Owners supply names, dates, venue, address and event details to create the invitation. Optional content includes phone numbers, photos, music, map links, gifts and DuitNow QR codes. Obtain permission before sharing other people’s information, including parental or guardian permission for children. Leave out information you want to keep private."],
-  ["akses", "Siapa yang boleh melihatnya", "Who can see it",
-    "Pemilik dan pentadbir yang diberi kuasa boleh mengakses draf serta rekod tetamu untuk urusan perkhidmatan, bantuan dan keselamatan. Sesiapa yang menerima pautan pratonton atau kad terbitan boleh melihat serta berkongsi kandungannya. Pemilik boleh menarik balik kad. Salinan yang telah disimpan oleh penerima mungkin kekal.",
-    "Owners and authorised administrators can access drafts and guest records for service operations, support and security. Anyone with a preview or published invitation link can view and share its content. Owners can withdraw the card. Copies saved by recipients may remain."],
-  ["tetamu", "Pilihan tetamu", "Guest choices",
-    "Anda boleh melihat kad tanpa menjawab. Untuk RSVP, berikan nama, kehadiran dan bilangan tetamu yang berkenaan supaya penganjur boleh merancang majlis. Pihak keluarga boleh dipilih jika ditawarkan. Untuk menempah hadiah, nama dan pilihan diperlukan. Orang lain melihat jumlah kehadiran dan status hadiah. Jika anda menulis ucapan, nama dan ucapan anda dipaparkan kepada sesiapa yang mempunyai pautan. Kosongkan ruangan ucapan untuk mengelakkannya.",
-    "You can view a card without responding. To RSVP, provide your name, attendance and applicable party size so the organiser can plan the event. You can indicate a family side where offered. Reserving a gift requires your name and choice. Other visitors see attendance totals and gift availability. If you add a wish, anyone with the link can see your name and message. Leave the message blank to avoid publication."],
-  ["pesanan", "Bayaran, cetakan dan penghantaran", "Payments, printing and delivery",
-    "Kami menggunakan e-mel, maklumat pesanan, amaun, rujukan dan status pembayaran untuk mengurus pesanan dan pertikaian. Pesanan tertentu memerlukan nombor WhatsApp, nama penerima atau alamat penghantaran. Tanpa butiran yang diperlukan kami tidak dapat menyiapkan pesanan tersebut. Kami juga memproses maklumat dan fail yang anda berikan untuk bantuan.",
-    "We use email, order details, amounts, references and payment status to fulfil orders and handle disputes. Some orders require a WhatsApp number, recipient name or delivery address. Missing required details prevents fulfilment. We also process information and files you provide for support."],
-  ["pihak", "Penyedia perkhidmatan dan pemindahan", "Providers and transfers",
-    "Cloudflare menyediakan pengehosan, pangkalan data dan storan. Resend menghantar e-mel. CHIP memproses bayaran dalam talian apabila digunakan. WhatsApp, pencetak dan kurier menerima butiran yang diperlukan untuk bantuan atau penghantaran. Google Fonts boleh menerima IP dan sesetengah kad lama menggunakan Firebase. Penyedia mungkin memproses data di luar Malaysia. Kami tidak menjual data anda. Kami boleh mendedahkan maklumat apabila diwajibkan undang-undang.",
-    "Cloudflare provides hosting, databases and storage. Resend delivers email. CHIP handles online payments where used. WhatsApp, printers and couriers receive details needed for support or fulfilment. Google Fonts can receive IP addresses and some older cards use Firebase. Providers may process information outside Malaysia. We do not sell your information. We may disclose information where legally required."],
-  ["simpan", "Tempoh simpanan", "Retention",
-    "Sesi pelanggan bertahan sehingga 30 hari. Kod tamat selepas 10 minit. Pembersihan harian menyasarkan kod yang telah tamat lebih sehari, rekod had penggunaan selepas dua hari, log e-mel kod selepas 30 hari dan log keselamatan selepas 365 hari. Pratonton tamat selepas tujuh hari. Draf tidak berbayar yang tidak aktif selama 90 hari diarkibkan dan kandungannya dipadam.",
-    "Customer sessions last up to 30 days. Codes expire after 10 minutes. Daily cleanup targets codes expired for over a day, rate counters after two days, code delivery logs after 30 days and security logs after 365 days. Previews expire after seven days. Unpaid drafts idle for 90 days are archived and their contents removed."],
-  ["rekod", "Kad dan rekod tetamu", "Cards and guest records",
-    "Kad kekal diterbitkan sehingga ditarik balik. Menarik balik kad tidak memadamkan semua jawapan. Rekod tetamu tiada tarikh luput automatik. Pemilik boleh mengeksport dan memadam rekod individu. Hubungi kami apabila rekod tidak lagi diperlukan. Rekod transaksi dan pertikaian mungkin perlu disimpan untuk tujuan undang-undang dan perakaunan.",
-    "Cards remain published until withdrawn. Withdrawal does not erase every response. Guest records have no automatic expiry. Owners can export and remove individual records. Contact us when information is no longer needed. Transaction and dispute records may need to be retained for legal and accounting purposes."],
-  ["hak", "Hak dan pilihan anda", "Your rights and choices",
-    "Hubungi WhatsApp +60 17-265 5375 dengan pautan kad dan butiran permintaan untuk akses, pembetulan, salinan mudah alih jika berkenaan, pemadaman, mengehadkan pemprosesan atau menarik balik persetujuan. Kami mungkin perlu mengesahkan identiti anda. Jangan hantar kod log masuk. Sesetengah permintaan boleh mengehadkan perkhidmatan. Anda juga boleh menghubungi Jabatan Perlindungan Data Peribadi Malaysia.",
-    "Contact WhatsApp +60 17-265 5375 with the card link and request details for access, correction, a portable copy where applicable, deletion, restrictions on processing or withdrawal of consent. We may verify your identity. Never share a sign-in code. Some requests may limit the service. You can also contact Malaysia’s Personal Data Protection Department."]
-];
-const privacy = (en) => ({
-  title: en ? "Privacy Notice" : "Notis Privasi",
-  intro: en ? "How Warkah Kad uses your personal data and how to exercise your choices." : "Cara Warkah Kad menggunakan data peribadi anda dan cara membuat pilihan.",
-  sections: sections.map(([id, ms, english, bm, text], i) => ({ id, h: `${i + 1}. ${en ? english : ms}`, p: [en ? text : bm] }))
-});
+export const LEGAL_UPDATED = "2026-12-17";
+export const LEGAL_UPDATED_LABEL = { ms: "17 Disember 2026", en: "17 December 2026" };
+export const POLICY_ROUTES = { privacy: "/privasi", terms: "/terma", refund: "/terma/bayaran-balik" };
+
+const company = `${BUSINESS.name} (${BUSINESS.registration} / ${BUSINESS.registrationAlternate})`;
+const contact = `${BUSINESS.email} · WhatsApp ${BUSINESS.phoneLabel}`;
+const section = (id, ms, en, msText, enText, kind = "p") => ({ id, ms: { h: ms, [kind]: msText }, en: { h: en, [kind]: enText } });
+const doc = (ms, en, msIntro, enIntro, sections) => Object.fromEntries(["ms", "en"].map((lang) => [lang, {
+  title: lang === "ms" ? ms : en, intro: lang === "ms" ? msIntro : enIntro, sections: sections.map((s) => ({ id: s.id, ...s[lang] }))
+}]));
+
+const identityMS = `Warkah Kad ialah perkhidmatan kad kahwin digital yang dikendalikan oleh ${company}, ${BUSINESS.address}. Hubungi kami melalui ${contact}. Polisi ini meliputi Warkah Kad di ${BUSINESS.origin}.`;
+const identityEN = `Warkah Kad is a digital wedding card service operated by ${company}, ${BUSINESS.address}. Contact us at ${contact}. This policy covers Warkah Kad at ${BUSINESS.origin}.`;
+const rightsMS = "Tiada apa-apa dalam polisi ini mengehadkan hak pengguna atau tanggungjawab kami yang tidak boleh diketepikan di bawah undang-undang Malaysia.";
+const rightsEN = "Nothing in this policy limits consumer rights or our obligations that cannot be excluded under Malaysian law.";
 
 export const LEGAL = {
-  privacy: privacy(false),
-  privacyEn: privacy(true),
-  terms: {
-    title: "Terma Perkhidmatan",
-    intro: "Terma ini terpakai apabila anda menggunakan Warkah Kad. Dengan menggunakan perkhidmatan ini anda bersetuju dengan terma ini dan Notis Privasi kami.",
-    sections: [
-      { id: "khidmat", h: "1. Perkhidmatan", p: ["Warkah Kad membolehkan anda membina kad kahwin digital: memilih tema, mengisi butiran, melihat pratonton kad anda sendiri, dan menerbitkannya pada satu alamat web yang boleh dikongsi. Ciri bergantung pada pakej yang anda pilih."] },
-      { id: "akaun", h: "2. Akaun anda", ul: ["Log masuk menggunakan kod yang dihantar ke e-mel anda. Anda bertanggungjawab ke atas e-mel dan peranti anda.", "Berikan maklumat yang betul.", "Akaun adalah untuk anda sahaja dan tidak boleh dikongsi atau dipindahkan tanpa kebenaran kami."] },
-      { id: "kandungan", h: "3. Kandungan anda", ul: ["Anda kekal memiliki kandungan yang anda muat naik dan taip. Anda memberi Warkah kebenaran untuk menyimpan, memprosesnya, membina kad anda, dan memaparkannya di alamat kad anda, hanya bagi menjalankan perkhidmatan ini.", "Anda memastikan anda berhak menggunakan setiap gambar, lagu dan teks yang anda masukkan, dan mendapat kebenaran orang yang disebut atau kelihatan dalam kad anda.", "Jangan memasukkan kandungan yang menyalahi undang-undang, mengelirukan, menyinggung atau menyalahgunakan hak orang lain. Kami boleh mengalih keluar kandungan atau kad yang melanggar terma ini."] },
-      { id: "terbit", h: "4. Pratonton dan menerbitkan", ul: ["Anda mesti melihat pratonton kad anda sendiri sebelum menerbitkannya. Menerbitkan membuat kad boleh dilihat oleh sesiapa yang mempunyai pautannya.", "Anda boleh menarik balik kad pada bila-bila masa. Selepas itu alamatnya tidak lagi menunjukkan kad dan failnya dipadam.", "Anda boleh mengubah kad yang diterbitkan dan menerbitkannya semula; alamat kad kekal sama. Alamat tidak boleh diubah selepas diterbitkan."] },
-      { id: "harga", h: "5. Pakej dan bayaran", ul: ["Membina dan melihat pratonton tidak dikenakan bayaran. Bayaran dikenakan untuk menerbitkan, mengikut pakej yang anda pilih.", "Buat masa ini bayaran dibuat melalui WhatsApp dan pindahan bank. Kami mengaktifkan kad anda selepas bayaran diterima.", "Harga dimaklumkan oleh kami sebelum anda membayar."] },
-      { id: "bayar", h: "6. Bayaran balik", p: ["Jika ada masalah dengan pesanan anda, hubungi kami. Kami menilai setiap permintaan bayaran balik secara adil mengikut keadaan, termasuk sama ada kad telah diterbitkan."] },
-      { id: "guna", h: "7. Penggunaan yang dibenarkan", p: ["Jangan mengganggu atau cuba merosakkan perkhidmatan, mengakses data orang lain, menggunakan perkhidmatan secara automatik atau berlebihan, atau menyalahgunakan alamat dan pautan. Kami boleh mengehadkan atau menggantung akses yang menyalahgunakan perkhidmatan."] },
-      { id: "sedia", h: "8. Ketersediaan", p: ["Kami berusaha agar perkhidmatan berjalan dengan baik, tetapi ia disediakan sebagaimana adanya dan tanpa jaminan tiada gangguan atau ralat. Ciri boleh diubah atau ditambah. Simpan salinan gambar dan teks asal anda sendiri."] },
-      { id: "liabiliti", h: "9. Had liabiliti", p: ["Setakat yang dibenarkan oleh undang-undang, Warkah tidak bertanggungjawab atas kerugian tidak langsung atau berbangkit. Jumlah tanggungjawab kami berkaitan sesuatu kad tidak melebihi jumlah yang anda bayar untuk kad itu."] },
-      { id: "tamat", h: "10. Penamatan", p: ["Anda boleh berhenti menggunakan perkhidmatan pada bila-bila masa dan meminta akaun dipadam. Kami boleh menggantung atau menamatkan akses jika terma ini dilanggar."] },
-      { id: "undang", h: "11. Undang-undang", p: ["Terma ini ditadbir oleh undang-undang Malaysia dan mahkamah Malaysia mempunyai bidang kuasa."] },
-      { id: "ubah", h: "12. Perubahan dan hubungi kami", p: ["Kami boleh mengemas kini terma ini; tarikh terkini ditunjukkan di atas dan penggunaan berterusan bermaksud anda bersetuju. Hubungi kami di WhatsApp 017-265 5375."] }
-    ]
-  }
+  privacy: doc("Notis Privasi", "Privacy Notice",
+    "Notis ini menerangkan maklumat yang Warkah Kad kumpul, cara kami menggunakannya dan pilihan anda, untuk pemilik kad, tetamu dan orang yang menghubungi kami.",
+    "This notice explains the information Warkah Kad collects, how we use it and your choices, for card owners, guests and people who contact us.", [
+    section("kami", "1. Siapa kami", "1. Who we are", [identityMS + " Untuk pertanyaan, aduan atau permintaan privasi, hubungi kami dalam Bahasa Melayu atau Inggeris."],
+      [identityEN + " Contact us in Malay or English with questions, complaints or privacy requests."]),
+    section("akaun", "2. Akaun dan keselamatan", "2. Accounts and security",
+      ["Kami memerlukan e-mel anda untuk menghantar kod log masuk dan mesej keselamatan. Tanpanya anda tidak boleh mengurus kad. Jika anda log masuk dengan Google, kami menerima alamat e-mel yang disahkan oleh Google sahaja. Kami memproses alamat IP, kuki sesi, masa akses, ID akaun dan rekod tindakan untuk mengehadkan penyalahgunaan, menyiasat insiden dan melindungi akaun. Kami tidak menggunakan kuki pengiklanan."],
+      ["We require your email for sign-in codes and security messages. Without it you cannot manage a card. If you sign in with Google, we receive only the email address Google has verified. We process IP addresses, session cookies, access times, account IDs and activity records to limit abuse, investigate incidents and protect accounts. We do not use advertising cookies."]),
+    section("kad", "3. Maklumat kad dan orang lain", "3. Invitation content and other people",
+      ["Pemilik memberikan nama, tarikh, tempat, alamat dan butiran majlis untuk membina kad. Maklumat pilihan termasuk nombor telefon, gambar, muzik, pautan peta, hadiah dan kod QR DuitNow. Dapatkan kebenaran sebelum berkongsi data orang lain, termasuk kebenaran ibu bapa atau penjaga untuk kanak-kanak. Jangan masukkan maklumat yang anda mahu rahsiakan."],
+      ["Owners supply names, dates, venue, address and event details to create the invitation. Optional content includes phone numbers, photos, music, map links, gifts and DuitNow QR codes. Obtain permission before sharing other people’s information, including parental or guardian permission for children. Leave out information you want to keep private."]),
+    section("akses", "4. Siapa yang boleh melihatnya", "4. Who can see it",
+      ["Pemilik dan pentadbir yang diberi kuasa boleh mengakses draf serta rekod tetamu untuk urusan perkhidmatan, bantuan dan keselamatan. Sesiapa yang menerima pautan pratonton atau kad terbitan boleh melihat serta berkongsi kandungannya. Pemilik boleh menarik balik kad. Salinan yang telah disimpan oleh penerima mungkin kekal."],
+      ["Owners and authorised administrators can access drafts and guest records for service operations, support and security. Anyone with a preview or published invitation link can view and share its content. Owners can withdraw the card. Copies saved by recipients may remain."]),
+    section("tetamu", "5. Pilihan tetamu", "5. Guest choices",
+      ["Anda boleh melihat kad tanpa menjawab. Untuk RSVP, berikan nama, kehadiran dan bilangan tetamu supaya penganjur boleh merancang majlis. Untuk menempah hadiah, nama dan pilihan diperlukan. Orang lain melihat jumlah kehadiran dan status hadiah. Jika anda menulis ucapan, nama dan ucapan anda dipaparkan kepada sesiapa yang mempunyai pautan kad."],
+      ["You can view a card without responding. To RSVP, provide your name, attendance and party size so the organiser can plan the event. Reserving a gift requires your name and choice. Other visitors see attendance totals and gift availability. If you add a wish, anyone with the card link can see your name and message."]),
+    section("pesanan", "6. Bayaran, cetakan dan penghantaran", "6. Payments, printing and delivery",
+      ["Kami menggunakan e-mel, maklumat pesanan, amaun, rujukan dan status pembayaran untuk mengurus pesanan, bayaran balik dan pertikaian. Butiran kad bayaran atau perbankan anda dimasukkan di halaman CHIP, bukan di Warkah Kad. Pesanan cetakan memerlukan nombor WhatsApp untuk semakan draf, nama penerima dan alamat penghantaran."],
+      ["We use email, order details, amounts, references and payment status to fulfil orders and handle refunds and disputes. Your card or banking details are entered on CHIP’s page, not on Warkah Kad. Print orders require a WhatsApp number for proof review, a recipient name and a delivery address."]),
+    section("pihak", "7. Penyedia perkhidmatan dan pemindahan", "7. Providers and transfers",
+      ["Cloudflare menyediakan pengehosan, pangkalan data dan storan. Resend menghantar e-mel. CHIP memproses bayaran dalam talian. Google mengesahkan log masuk jika anda memilihnya. WhatsApp, pencetak dan kurier menerima butiran yang diperlukan untuk bantuan atau penghantaran. Penyedia mungkin memproses data di luar Malaysia. Kami tidak menjual data anda. Kami boleh mendedahkan maklumat apabila dikehendaki oleh undang-undang."],
+      ["Cloudflare provides hosting, databases and storage. Resend delivers email. CHIP handles online payments. Google verifies sign-in if you choose it. WhatsApp, printers and couriers receive details needed for support or delivery. Providers may process information outside Malaysia. We do not sell your information. We may disclose information where the law requires it."]),
+    section("simpan", "8. Tempoh simpanan", "8. Retention",
+      ["Sesi pelanggan bertahan sehingga 30 hari. Kod tamat selepas 10 minit. Log e-mel kod dipadam selepas 30 hari dan log keselamatan selepas 365 hari. Pratonton tamat selepas tujuh hari. Draf tidak berbayar yang tidak aktif selama 90 hari diarkibkan dan kandungannya dipadam. Kad kekal diterbitkan sehingga ditarik balik. Rekod transaksi mungkin perlu disimpan untuk tujuan undang-undang dan perakaunan."],
+      ["Customer sessions last up to 30 days. Codes expire after 10 minutes. Code delivery logs are removed after 30 days and security logs after 365 days. Previews expire after seven days. Unpaid drafts idle for 90 days are archived and their contents removed. Cards stay published until withdrawn. Transaction records may need to be kept for legal and accounting purposes."]),
+    section("hak", "9. Hak dan pilihan anda", "9. Your rights and choices",
+      [`Hubungi ${contact} dengan pautan kad dan butiran permintaan untuk akses, pembetulan, pemadaman atau menarik balik persetujuan. Kami mungkin perlu mengesahkan identiti anda. Jangan sekali-kali hantar kod log masuk. Anda juga boleh menghubungi Jabatan Perlindungan Data Peribadi Malaysia.`],
+      [`Contact ${contact} with the card link and request details for access, correction, deletion or withdrawal of consent. We may verify your identity. Never share a sign-in code. You can also contact Malaysia’s Personal Data Protection Department.`])
+  ]),
+
+  terms: doc("Terma & Syarat", "Terms & Conditions",
+    "Terma ini terpakai apabila anda menggunakan Warkah Kad. Dengan menggunakan perkhidmatan ini anda bersetuju dengan terma ini, Notis Privasi dan Polisi Bayaran Balik kami.",
+    "These terms apply when you use Warkah Kad. By using the service you agree to these terms, our Privacy Notice and our Refund Policy.", [
+    section("pengendali", "1. Pengendali dan skop", "1. Operator and scope", [identityMS], [identityEN]),
+    section("khidmat", "2. Perkhidmatan", "2. The service",
+      ["Warkah Kad membolehkan anda membina kad kahwin digital: memilih rekaan, mengisi butiran, melihat pratonton dan menerbitkannya pada satu pautan untuk jemputan, RSVP dan ucapan. Anda juga boleh menempah PDF atau kad bercetak. Ciri bergantung pada pakej yang dipilih."],
+      ["Warkah Kad lets you build a digital wedding card: choose a design, fill in the details, preview it and publish it at one link for the invitation, RSVPs and wishes. You can also order a PDF or printed cards. Features depend on the package you choose."]),
+    section("akaun", "3. Akaun anda", "3. Your account", [
+      "Log masuk dengan kod yang dihantar ke e-mel anda atau dengan akaun Google. Anda bertanggungjawab ke atas e-mel dan peranti anda.",
+      "Berikan maklumat yang betul. Satu akaun boleh mempunyai sehingga lima kad.",
+      "Akaun adalah untuk anda sahaja dan tidak boleh dikongsi atau dipindahkan tanpa kebenaran kami."
+    ], [
+      "Sign in with a code sent to your email or with a Google account. You are responsible for your email and devices.",
+      "Give accurate information. One account can hold up to five cards.",
+      "The account is for you alone and may not be shared or transferred without our permission."
+    ], "ul"),
+    section("kandungan", "4. Kandungan anda", "4. Your content", [
+      "Anda kekal memiliki kandungan yang anda muat naik dan taip. Anda memberi kami kebenaran untuk menyimpan, memproses dan memaparkannya di pautan kad anda, hanya untuk menjalankan perkhidmatan.",
+      "Pastikan anda berhak menggunakan setiap gambar, lagu dan teks yang dimasukkan, dan mendapat kebenaran orang yang dinamakan atau ditunjukkan.",
+      "Rekaan, lukisan, wajah doodle dan fon Warkah kekal milik Warkah atau pemberi lesennya dan hanya boleh digunakan dalam kad anda."
+    ], [
+      "You keep ownership of the content you upload and type. You let us store, process and display it at your card’s link, only to run the service.",
+      "Make sure you have the right to use every photo, song and text you add, and the permission of the people named or shown.",
+      "Warkah’s designs, drawings, doodle faces and fonts remain the property of Warkah or its licensors and may be used only in your card."
+    ], "ul"),
+    section("terbit", "5. Pratonton dan menerbitkan", "5. Preview and publishing", [
+      "Membina dan melihat pratonton adalah percuma. Semak pratonton anda sebelum menerbitkan; menerbitkan menjadikan kad boleh dilihat oleh sesiapa yang mempunyai pautannya.",
+      "Anda boleh mengubah kad yang diterbitkan dan menerbitkannya semula pada pautan yang sama, atau menarik balik kad pada bila-bila masa."
+    ], [
+      "Building and previewing are free. Check your preview before publishing; publishing makes the card visible to anyone with its link.",
+      "You can change a published card and publish it again at the same link, or withdraw the card at any time."
+    ], "ul"),
+    section("harga", "6. Pakej, harga dan bayaran", "6. Packages, prices and payment", [
+      "Setiap kad memerlukan satu bayaran sekali untuk diterbitkan, mengikut pakej yang dipilih (Asas atau Premium). Tiada langganan. Harga ditunjukkan sebelum anda membayar.",
+      "Bayaran dibuat dalam talian melalui CHIP (FPX, kad, DuitNow QR atau e-dompet). Pakej aktif sebaik sahaja CHIP mengesahkan bayaran.",
+      "Pakej adalah untuk satu kad dan tidak boleh dipindahkan ke kad lain."
+    ], [
+      "Each card needs one one-off payment to publish, according to the package you choose (Basic or Premium). There is no subscription. Prices are shown before you pay.",
+      "Payment is made online through CHIP (FPX, card, DuitNow QR or e-wallet). The package activates as soon as CHIP confirms the payment.",
+      "A package belongs to one card and cannot be moved to another card."
+    ], "ul"),
+    section("cetak", "7. PDF dan kad bercetak", "7. PDF and printed cards", [
+      "Kami menghantar draf melalui WhatsApp untuk semakan, dengan sehingga tiga pusingan pindaan. Cetakan hanya bermula selepas anda mengesahkan draf akhir.",
+      "Anda bertanggungjawab menyemak ejaan, nama, tarikh dan butiran dalam draf sebelum mengesahkannya.",
+      "Kos penghantaran bergantung pada negeri. Masa penghantaran ialah anggaran kurier dan boleh berbeza."
+    ], [
+      "We send a proof over WhatsApp for review, with up to three rounds of revisions. Printing starts only after you confirm the final proof.",
+      "You are responsible for checking spelling, names, dates and details in the proof before confirming it.",
+      "Delivery cost depends on the state. Delivery times are the courier’s estimate and may vary."
+    ], "ul"),
+    section("refund", "8. Bayaran balik", "8. Refunds",
+      ["Semua bayaran adalah muktamad dan tidak dikembalikan, kecuali seperti yang dinyatakan dalam Polisi Bayaran Balik kami."],
+      ["All payments are final and non-refundable, except as set out in our Refund Policy."]),
+    section("guna", "9. Penggunaan yang dibenarkan", "9. Acceptable use",
+      ["Jangan mengganggu atau cuba merosakkan perkhidmatan, mengakses data orang lain, menggunakan perkhidmatan secara automatik atau berlebihan, atau menyiarkan kandungan yang menyalahi undang-undang. Kami boleh mengehadkan, menggantung atau menarik balik kad atau akaun yang menyalahgunakan perkhidmatan."],
+      ["Do not disrupt or try to damage the service, access other people’s data, use the service in an automated or excessive way, or publish unlawful content. We may limit, suspend or withdraw cards or accounts that misuse the service."]),
+    section("sedia", "10. Ketersediaan dan had liabiliti", "10. Availability and liability",
+      ["Kami berusaha agar perkhidmatan berjalan dengan baik, tetapi tidak menjamin ia bebas daripada gangguan atau ralat. Simpan salinan gambar dan teks asal anda. Setakat yang dibenarkan oleh undang-undang, kami tidak bertanggungjawab atas kerugian tidak langsung, dan jumlah tanggungjawab kami bagi sesuatu kad tidak melebihi jumlah yang anda bayar untuk kad itu.", rightsMS],
+      ["We work to keep the service running well but do not promise it will be free of interruptions or errors. Keep copies of your original photos and text. To the extent the law allows, we are not liable for indirect loss, and our total liability for a card does not exceed what you paid for that card.", rightsEN]),
+    section("ubah", "11. Undang-undang, perubahan dan hubungan", "11. Law, changes and contact",
+      [`Terma ini ditadbir oleh undang-undang Malaysia. Kami boleh mengemas kini terma ini; tarikh terkini ditunjukkan di atas. Hubungi kami melalui ${contact}.`],
+      [`These terms are governed by Malaysian law. We may update them; the latest date is shown above. Contact us at ${contact}.`])
+  ]),
+
+  refund: doc("Polisi Bayaran Balik", "Refund Policy",
+    `Polisi ini terpakai kepada semua bayaran Warkah Kad yang diterima oleh ${BUSINESS.name}, untuk pakej kad digital, PDF dan kad bercetak. Sila baca dengan teliti sebelum membuat bayaran. Ia dibaca bersama Terma & Syarat.`,
+    `This policy applies to all Warkah Kad payments received by ${BUSINESS.name}, for digital card packages, PDFs and printed cards. Please read it carefully before paying. Read it with the Terms & Conditions.`, [
+    section("tiada", "1. Tiada bayaran balik", "1. No refunds", [
+      "Semua bayaran adalah muktamad dan tidak dikembalikan. Membina dan melihat pratonton kad adalah percuma, jadi semak kad anda dengan teliti sebelum membayar.",
+      "Tiada bayaran balik bagi perubahan fikiran, majlis yang dibatalkan atau ditangguhkan, kad yang tidak digunakan, atau kesilapan ejaan, nama, tarikh dan butiran dalam kad atau draf yang telah anda sahkan. Pesanan PDF dan kad bercetak tidak boleh dibatalkan selepas bayaran.",
+      "Jika tarikh atau butiran berubah, anda boleh mengubah kad dan menerbitkannya semula pada pautan yang sama tanpa bayaran tambahan."
+    ], [
+      "All payments are final and non-refundable. Building and previewing a card is free, so check your card carefully before paying.",
+      "There are no refunds for a change of mind, a cancelled or postponed event, a card that goes unused, or mistakes in spelling, names, dates and details in a card or proof you confirmed. PDF and printed card orders cannot be cancelled after payment.",
+      "If the date or details change, you can edit the card and publish it again at the same link at no extra cost."
+    ]),
+    section("pengecualian", "2. Pengecualian", "2. Exceptions", [
+      "Bayaran berganda atau lebihan dipulangkan sepenuhnya selepas transaksi disahkan, tanpa caj pentadbiran.",
+      "Jika pakej tidak aktif selepas bayaran disahkan, atau kad tidak dapat dibuka kerana masalah di pihak kami, kami akan membetulkannya atau memulangkan bayaran.",
+      "Jika kad bercetak tiba rosak, salah cetak berbanding draf yang disahkan atau tidak lengkap, hubungi kami dalam 7 hari selepas menerimanya dengan gambar kad dan bungkusan. Kami akan mencetak semula bahagian yang terjejas, atau memulangkan bayarannya jika cetakan semula tidak dapat dibuat.",
+      "Polisi tiada bayaran balik ini tidak mengehadkan hak pengguna atau tanggungjawab kami yang tidak boleh diketepikan di bawah undang-undang Malaysia."
+    ], [
+      "Duplicate or excess payments are returned in full once the transactions are verified, with no administrative fee.",
+      "If a package does not activate after payment is confirmed, or a card cannot be opened because of a problem on our side, we will fix it or refund the payment.",
+      "If printed cards arrive damaged, misprinted against the confirmed proof or incomplete, contact us within 7 days of receiving them with photos of the cards and packaging. We will reprint the affected part, or refund it if a reprint cannot be made.",
+      "This no-refund policy does not limit consumer rights or our obligations that cannot be excluded under Malaysian law."
+    ], "ul"),
+    section("mohon", "3. Cara memohon", "3. How to request",
+      [`Hubungi ${contact} dalam 14 hari selepas bayaran (atau 7 hari selepas menerima kad bercetak). Berikan e-mel akaun, pautan kad, tarikh dan jumlah bayaran, rujukan transaksi CHIP serta penerangan masalah. Jangan hantar kata laluan bank atau kod log masuk.`],
+      [`Contact ${contact} within 14 days of payment (or 7 days of receiving printed cards). Give the account email, card link, payment date and amount, CHIP transaction reference and a description of the issue. Never send bank passwords or sign-in codes.`]),
+    section("proses", "4. Pemprosesan", "4. Processing",
+      ["Kami menyasarkan keputusan dalam 3–5 hari bekerja selepas maklumat lengkap diterima. Bayaran balik yang diluluskan diproses dalam 7–14 hari bekerja kepada kaedah bayaran asal apabila boleh. Masa wang diterima bergantung pada bank atau penyedia bayaran."],
+      ["We aim to decide within 3–5 working days after receiving complete information. Approved refunds are processed within 7–14 working days to the original payment method where possible. When the money arrives depends on the bank or payment provider."]),
+    section("ubah", "5. Perubahan polisi", "5. Changes to this policy",
+      ["Kami boleh mengemas kini polisi ini dari semasa ke semasa; tarikh terkini ditunjukkan di atas. Perubahan tidak menjejaskan bayaran yang dibuat sebelum tarikh itu."],
+      ["We may update this policy from time to time; the latest date is shown above. Changes do not affect payments made before that date."]),
+    section("hubungi", "6. Hubungi kami", "6. Contact us",
+      [`Untuk sebarang pertanyaan atau jika anda tidak bersetuju dengan keputusan kami, hubungi ${contact}. Saluran aduan atau tribunal yang berkenaan di bawah undang-undang Malaysia tidak diketepikan.`],
+      [`For any question, or if you disagree with our decision, contact ${contact}. Applicable complaint channels or tribunals under Malaysian law are not excluded.`])
+  ])
 };

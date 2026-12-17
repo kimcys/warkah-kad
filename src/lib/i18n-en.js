@@ -1016,4 +1016,12 @@ export default {
   "Asas": "Basic",
   "Premium": "Premium",
   "Mempelai": "Couple profile",
+  "Laman": "Pages",
+  "Utama": "Home",
+  "Log Masuk": "Sign in",
+  "Terma & Polisi": "Terms & Policy",
+  "Terma & Syarat": "Terms & Conditions",
+  "Polisi Bayaran Balik": "Refund Policy",
+  "Polisi Warkah": "Warkah policies",
+  "Dikemas kini": "Updated",
 };
