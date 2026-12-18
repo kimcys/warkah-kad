@@ -7,6 +7,7 @@ import { siteHeader, navLink } from "../lib/chrome.js";
 import { printArtwork, artImage, designFor, designLine, loadDesigns, toneOf } from "../lib/catalog.js";
 import { signInView } from "./signin.js";
 import { staffView } from "./staff.js";
+import { adminApp } from "../lib/pwa.js";
 
 // The owner's side, at /app: sign in with an emailed code, then Kad saya (/app/cards ...).
 // Every page carries Warkah Kad's own header (brand, Koleksi, Kad saya, the way out), then its own title row.
@@ -89,6 +90,7 @@ export function account({ go, path = [] }) {
   function route() {
     const ctx = { api, go, show, page, header, waiting, signIn, view, wide, user: currentUser };
     const [section, ...rest] = path;
+    adminApp(section === "admin" && currentUser?.role === "admin");   // the staff app (manifest, icon) on /app/admin only
     if (section === "admin") return staffView(ctx);
     if (section === "requests") return import("./custom.js").then((m) => m.requestsView(ctx, new URLSearchParams(location.search).get("card") || ""));
     if (section === "cards") return import("./cards.js").then((m) => m.cardsView(ctx, rest));

@@ -68,6 +68,7 @@ const FAQ = [
   [t("Siapa boleh melihat pratonton saya?"), t("Hanya orang yang anda beri pautan pratonton. Ia tidak muncul di Google dan tamat selepas tujuh hari.")],
   [t("Bagaimana kad diaktifkan?"), t("Bina dan lihat pratonton kad anda dahulu, percuma. Apabila sedia, pilih pakej dan bayar dalam talian melalui CHIP (FPX, kad, DuitNow QR atau e-dompet). Pakej aktif serta-merta dan anda boleh terus menerbitkan.")],
   [t("Siapa boleh melihat senarai RSVP?"), t("Hanya anda, selepas log masuk. Tetamu nampak jumlah kehadiran dan ucapan yang dipaparkan pada kad, bukan senarai nama penuh.")],
+  [t("Bolehkah saya semak RSVP dari telefon, seperti aplikasi?"), t("Boleh, untuk kad laman web. Selepas kad diterbitkan, buka Papan RSVP di telefon. Di Android, tekan Pasang aplikasi. Di iPhone, tekan Kongsi, kemudian Tambah ke Skrin Utama. Ikon mohor Warkah muncul di skrin utama, dan anda terus nampak siapa yang hadir. Tiada muat turun dari App Store atau Play Store. Ia boleh digunakan sehingga 30 hari selepas majlis.")],
   [t("Bolehkah saya tukar rekaan kemudian?"), t("Boleh, sebelum diterbitkan. Nama dan butiran majlis yang telah diisi tidak hilang.")],
   [t("Bolehkah saya pilih wajah pengantin dan lukisan tempat?"), t("Boleh, dalam pakej Premium. Pilih daripada 80 wajah lelaki dan 80 wajah perempuan, dan {n} lukisan tempat seperti masjid, rumah kaca atau jeti tasik. Semuanya dilukis dalam warna rekaan anda.", { n: VENUE_ARTS.length })],
   [t("Bolehkah saya lihat rupa kad semasa mengisi butiran?"), t("Boleh. Pratonton langsung di sebelah borang menunjukkan rekaan pilihan anda, dan setiap perubahan (nama, tarikh, tempat, atur cara, warna pakaian, kod QR lokasi) dipaparkan serta-merta. Gambar dan wajah pilihan dipaparkan dalam pratonton peribadi sebelum diterbitkan.")],
@@ -416,7 +417,11 @@ function home({ go, detail }) {
           h("li", {}, icon("check"), t("Papan RSVP: siapa hadir, berapa orang, dan jumlah terkini")),
           h("li", {}, icon("check"), t("Ucapan tetamu dan senarai hadiah dalam satu halaman")),
           h("li", {}, icon("check"), t("Muat turun senarai tetamu (CSV) untuk katering dan susunan meja")),
-          h("li", {}, icon("check"), t("Sunting butiran dan terbit semula, pautan kekal sama"))))));
+          h("li", {}, icon("check"), t("Sunting butiran dan terbit semula, pautan kekal sama"))),
+        h("article", { class: "adm-phone" },
+          h("img", { src: "/brand/pwa/card-192.png", alt: "", width: 56, height: 56, loading: "lazy" }),
+          h("div", {}, h("h3", {}, t("Papan RSVP di skrin utama telefon")),
+            h("p", {}, t("Setiap kad laman web yang diterbitkan boleh dipasang di telefon Android atau iPhone. Sekali tekan ikon mohor Warkah, terus nampak siapa yang hadir dan ucapan terbaru. Tiada muat turun dari App Store atau Play Store.")))))));
 
   // ---- printed extras ----
   const printRows = PRINT_CARDS.map(([n, rm]) => {

@@ -1,0 +1,21 @@
+/* Warkah Kad · the couple's app on the Papan RSVP (board.js). It uses the board's own panels and buttons (the card's design),
+   and only adds the layout of what board.js puts there. */
+.wk-app-install { position: relative; display: flex; gap: 14px; align-items: flex-start; margin-block: 14px; }
+.wk-app-install > img { flex: none; width: 56px; height: 56px; border-radius: 14px; }
+.wk-app-copy { flex: 1; min-width: 0; }
+.wk-app-copy strong { display: block; margin-bottom: 4px; }
+.wk-app-copy p { margin: 0 0 10px; line-height: 1.5; }
+.wk-app-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wk-app-steps { margin: 12px 0 0; padding-left: 1.3em; line-height: 1.55; }
+.wk-app-steps li + li { margin-top: 4px; }
+.wk-app-close { position: absolute; top: 6px; right: 8px; width: 36px; height: 36px; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; opacity: .6; cursor: pointer; }
+.wk-app-close:hover { opacity: 1; }
+.wk-app-offline { position: sticky; top: 0; z-index: 5; margin: 0 0 10px; padding: 8px 14px; border-radius: 999px; background: #3a2a26; color: #fff; font-size: 14px; text-align: center; }
+.wk-app-offline[hidden], .wk-app-install[hidden] { display: none; }
+.wk-app-form { display: grid; gap: 10px; width: min(100%, 360px); margin-inline: auto; }
+.wk-app-form input { width: 100%; min-height: 46px; padding: 10px 14px; border: 1px solid rgba(0, 0, 0, .18); border-radius: 12px; font: inherit; font-size: 16px; background: #fff; color: #222; }
+.wk-app-form input[hidden] { display: none; }
+.wk-app-note { margin-top: 10px; }
+.wk-app-ended { display: grid; justify-items: center; gap: 12px; margin-top: 40px; text-align: center; }
+.wk-app-ended img { border-radius: 18px; }
+.wk-app-small { font-size: 14px; opacity: .75; }

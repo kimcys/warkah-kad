@@ -107,6 +107,7 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     adminPatchRequest: (id, body) => api(`/api/admin/requests/${enc(id)}`, { method: "PATCH", json: body }),
     adminCards: (q = "") => api(`/api/admin/cards?q=${enc(q)}`, { fresh: true }),
     adminLive: () => api("/api/admin/live", { fresh: true }),
+    adminStats: () => api("/api/admin/stats", { fresh: true }),
     adminRefreshLive: () => api("/api/admin/live/refresh", { method: "POST", json: {} }),
     adminSetCard: (id, body) => api(`/api/admin/cards/${enc(id)}`, { method: "PATCH", json: body }),
     /** Where the editor shows one of the customer's own uploads (private to them). */

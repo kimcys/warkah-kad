@@ -6,6 +6,7 @@ import { cardView, parseDraft, assetsOf, statusOf, type CardRow } from "../lib/c
 import { wakeBuilder } from "../builder";
 import { requireAdmin, requireUser, type AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
+import { adminStats } from "../lib/admin-stats";
 
 // Staff tools for the days when payment is manual: find the customer who wrote to us, then set the tier they paid for and mark the card paid.
 export const adminRoutes = new Hono<AppEnv>();
@@ -83,6 +84,9 @@ async function liveState(db: D1Database) {
 }
 
 adminRoutes.get("/live", async (c) => c.json(await liveState(c.env.DB)));
+
+// The dashboard (Ringkasan): last 30 days of sign-ups, cards and sales, and the work waiting. Counts only, no customer details.
+adminRoutes.get("/stats", async (c) => c.json(await adminStats(c.env.DB, c.get("now"))));
 
 adminRoutes.post("/live/refresh", async (c) => {
   const db = c.env.DB;

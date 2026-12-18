@@ -396,3 +396,9 @@ img.missing { visibility: hidden; }
   #pdpa .privacy-icon { width: 36px; height: 36px; grid-row: span 2; }
   #pdpa article h3 { margin: 5px 0 0; }
 }
+
+/* the couple's app, under the management page's list (Papan RSVP on the phone's home screen) */
+.adm-phone { display: flex; gap: 14px; align-items: flex-start; margin-top: 18px; padding: 18px 20px; border-radius: var(--wk-r-inner); background: var(--wk-soft); }
+.adm-phone img { flex: none; width: 56px; height: 56px; border-radius: 14px; }
+.adm-phone h3 { font: var(--wk-label); margin-bottom: 4px; }
+.adm-phone p { color: var(--wk-ink-2); font: var(--wk-small); }

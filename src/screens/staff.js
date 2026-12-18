@@ -3,6 +3,7 @@ import { confirmDialog } from "../lib/confirm.js";
 import { h, icon, toast } from "../lib/dom.js";
 import { isSignedOut } from "../lib/session.js";
 import { t } from "../lib/i18n.js";
+import { installAdminButton } from "../lib/pwa.js";
 
 // Staff tool at /app/admin: find the customer who wrote to us on WhatsApp, set the tier they chose and mark their card paid so they can publish.
 // Only accounts with the admin role get past the server (api/src/routes/admin.ts); this screen also refuses everyone else.
@@ -227,12 +228,71 @@ export async function staffView(ctx) {
             h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasPdf ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
       }) : [h("p", { class: "muted" }, t("Belum ada tempahan PDF."))]));
   }
-  show(wide(page(header(t("Aktifkan kad"), back),
+
+  // ----- Ringkasan: the last 30 days (Malaysian days), and the work waiting. Counts only; no customer details. (api/src/lib/admin-stats.ts)
+  const dashBox = h("section", { class: "stf-dash", "aria-label": t("Ringkasan") });
+  const RM = (sen) => "RM" + (sen / 100).toLocaleString("ms-MY", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const shortDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("ms-MY", { day: "numeric", month: "short" });
+  function bars(values, label, fmt = String) {
+    const max = Math.max(1, ...values), w = 100 / values.length;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 100 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "stf-bars");
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", label);
+    values.forEach((v, i) => {
+      const r = document.createElementNS(svg.namespaceURI, "rect");
+      const bh = v ? Math.max(1.2, (v / max) * 38) : 0.6;
+      Object.entries({ x: i * w + w * 0.15, y: 40 - bh, width: w * 0.7, height: bh, rx: 0.6 }).forEach(([k, val]) => r.setAttribute(k, val));
+      if (!v) r.setAttribute("class", "zero");
+      const tip = document.createElementNS(svg.namespaceURI, "title"); tip.textContent = `${shortDay(stats.days[i])}: ${fmt(v)}`; r.append(tip);
+      svg.append(r);
+    });
+    return svg;
+  }
+  let stats = null;
+  const tile = (value, label, sub = "") => h("div", { class: "stf-kpi" }, h("strong", {}, /^\d+$/.test(value) ? Number(value).toLocaleString("en-MY") : value), h("span", {}, label), sub ? h("small", {}, sub) : null);
+  const goTo = (box) => () => box.scrollIntoView({ behavior: "smooth", block: "start" });
+  async function drawDash() {
+    try { stats = await api.adminStats(); } catch (e) { if (isSignedOut(e)) return signIn(); dashBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan ringkasan."))); return; }
+    const s = stats, q = s.queue, f = s.funnel;
+    const work = [
+      [q.draftToSend, t("Draf PDF/cetak untuk dihantar"), printBox],
+      [q.withCustomer, t("Draf sedang disemak pelanggan"), printBox],
+      [q.pdfToUpload, t("PDF untuk dimuat naik"), pdfBox],
+      [q.printToPost, t("Kad cetak untuk dipos"), printBox],
+      [q.requests, t("Permintaan Reka Khas baharu"), reqBox],
+      [q.paidNotLive, t("Kad dibayar, belum diterbitkan"), null]
+    ];
+    const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
+    dashBox.replaceChildren(
+      h("div", { class: "stf-dash-head" }, h("h2", { class: "sec" }, t("Ringkasan")), h("span", { class: "muted" }, t("{from} – {to} · 30 hari", { from: shortDay(s.from), to: shortDay(s.to) }))),
+      h("div", { class: "stf-kpis" },
+        tile(RM(s.totals.todaySen), t("Jualan hari ini")),
+        tile(RM(s.totals.windowSen), t("Jualan 30 hari"), t("{n} pesanan", { n: s.series.orders.reduce((a, b) => a + b, 0) })),
+        tile(String(s.totals.signups), t("Pendaftaran baharu"), t("{n} semua", { n: s.totals.users })),
+        tile(String(s.totals.created), t("Kad dicipta")),
+        tile(String(s.totals.published), t("Kad diterbitkan"), t("{n} sedang live", { n: s.totals.live })),
+        tile(String(s.guests.rsvps), t("RSVP tetamu"), t("{n} ucapan", { n: s.guests.wishes }))),
+      h("div", { class: "stf-chart" }, h("div", { class: "stf-chart-head" }, h("b", {}, t("Jualan sehari")), h("span", { class: "muted" }, t("Kad {a} · PDF {b} · Cetak {c}", { a: RM(s.sales.card.sen), b: RM(s.sales.pdf.sen), c: RM(s.sales.print.sen) }))),
+        bars(s.series.revenueSen, t("Jualan sehari, 30 hari"), RM),
+        h("div", { class: "stf-chart-head" }, h("b", {}, t("Kad baharu sehari"))), bars(s.series.cards, t("Kad baharu sehari, 30 hari"))),
+      h("div", { class: "stf-funnel" }, h("b", {}, t("Daripada kad yang dicipta dalam 30 hari")),
+        ...[["digital", t("Kad laman web")], ["pdf", t("PDF")], ["print", t("Kad cetak")]].map(([k, label]) => h("div", { class: "stf-fn-row" },
+          h("span", {}, label),
+          h("span", {}, t("{n} dicipta", { n: f[k].created })),
+          h("span", {}, t("{n} dibayar ({p})", { n: f[k].paid, p: pct(f[k].paid, f[k].created) })),
+          k === "digital" ? h("span", {}, t("{n} diterbitkan ({p})", { n: f[k].live, p: pct(f[k].live, f[k].created) })) : h("span", {})))),
+      h("div", { class: "stf-work" }, h("b", {}, t("Kerja menunggu")),
+        h("div", { class: "stf-work-grid" }, ...work.map(([n, label, box]) => box
+          ? h("button", { type: "button", class: `stf-job${n ? " due" : ""}`, onclick: goTo(box) }, h("strong", {}, String(n)), h("span", {}, label))
+          : h("div", { class: `stf-job${n ? " due" : ""}` }, h("strong", {}, String(n)), h("span", {}, label))))));
+  }
+  show(wide(page(header(t("Admin"), back, installAdminButton()),
     h("div", { class: "stf" },
-      liveBox, printBox, pdfBox, reqBox,
+      dashBox, liveBox, printBox, pdfBox, reqBox,
       h("p", { class: "stf-lead" }, t("Kad yang dibayar melalui CHIP aktif dengan sendirinya. Untuk bayaran di luar talian, cari pelanggan di sini dan tandakan kadnya sudah dibayar.")),
       h("div", { class: "stf-search" }, icon("search"), query, clear), count, results))));
   search();
+  drawDash();
   drawLive();
   drawRequests();
   drawPdfs();

@@ -2,6 +2,7 @@ import "./style.css";
 import { h } from "./lib/dom.js";
 import { t } from "./lib/i18n.js";
 import { privatePage } from "./lib/seo.js";
+import { adminApp } from "./lib/pwa.js";   // also listens for the browser's install offer from the first moment
 
 // Routes:  /  the landing page     /panduan  /panduan/<slug>  the guides and tools     /privasi  /terma  /terma/bayaran-balik  the privacy notice, terms and refund policy     /app  the customer's pages (sign-in, then /app/cards: the builder)
 // Anything else is a card address (served by the Worker before this app ever loads) or not found.
@@ -31,6 +32,7 @@ async function render() {
   // a public page swaps in for what is on screen (perhaps the build's saved copy of it) only once it is ready: no blank moment
   const isPublic = slug === "" || slug === "privasi" || slug === "terma" || slug === "panduan";
   if (!isPublic) app.replaceChildren();
+  if (slug !== "app") adminApp(false);   // the staff app is offered on /app/admin only (account.js turns it on there)
   privatePage("Warkah Kad");   // until a public page (the landing page, a policy) says otherwise
   if (slug === "") {
     const { landing } = await import("./screens/landing.js");
