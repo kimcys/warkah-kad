@@ -266,11 +266,9 @@ export function paymentPage(ctx, cardId, pid) {
       body.replaceChildren(h("div", { class: "pay-done ok" }, icon("check")),
         h("h2", {}, t("Terima kasih, bayaran diterima")),
         h("p", { class: "quiet" }, `${what} · ${RM(p.amountRM)}`),
-        p.kind === "pdf"
-          ? h("p", {}, t("Kami akan hantar PDF melalui WhatsApp untuk semakan. Anda boleh minta sehingga 3 pusingan pindaan."))
-          : p.kind === "print"
-            ? h("p", {}, t("Kami akan hantar e-kad PDF percuma melalui WhatsApp. Semak dan minta sehingga 3 pusingan pindaan. Kami hanya mencetak selepas anda sahkan."))
-            : h("p", {}, t("Pakej anda sudah aktif. Lihat pratonton terakhir dan terbitkan kad anda.")),
+        p.kind !== "card"
+          ? h("p", {}, t("Pesanan anda diterima. Ikuti status pesanan di halaman kad."))
+          : h("p", {}, t("Pakej anda sudah aktif. Lihat pratonton terakhir dan terbitkan kad anda.")),
         h("div", { class: "actions" },
           p.kind !== "card" ? back(`/app/cards/${cardId}`, t("Ke halaman kad"), true) : back(`/app/cards/${cardId}/terbit`, t("Terbitkan kad"), true),
           back("/app/cards", t("Kad saya"))));

@@ -8,7 +8,7 @@
 .mycard > a { display: block; text-decoration: none; border-radius: var(--wk-r-card); }
 .mycard-art { position: relative; display: grid; place-items: center; aspect-ratio: 448 / 400; border-radius: var(--wk-r-card); background: var(--wk-soft); overflow: hidden; transition: background var(--wk-hover); }
 .mycard > a:hover .mycard-art { background: var(--wk-soft-2); }
-.mycard-art img { position: absolute; top: 9%; left: 50%; height: 82%; width: auto; max-width: none; aspect-ratio: 1080 / 1920; object-fit: cover; border-radius: 8px; transform: translateX(-50%); box-shadow: var(--wk-shadow-art); transition: translate var(--wk-reveal) var(--wk-ease); }
+.mycard-art img { position: absolute; top: 9%; left: 50%; height: 82%; width: auto; max-width: none; aspect-ratio: 1080 / 2334; object-fit: cover; border-radius: 8px; transform: translateX(-50%); box-shadow: var(--wk-shadow-art); transition: translate var(--wk-reveal) var(--wk-ease); }
 .mycard-art .badge { position: absolute; left: 14px; top: 14px; z-index: 1; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .mycard > a:hover img { translate: 0 -4px; } }
 .mycard-body { display: grid; gap: 8px; padding: 0 4px; }
@@ -26,7 +26,7 @@
 /* ---------- a new card: confirm ---------- */
 .confirm-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(24px, 5vw, 72px); align-items: start; }
 .confirm-art { position: sticky; top: calc(var(--wk-nav) + 24px); display: grid; place-items: center; padding: 9% 0; border-radius: var(--wk-r-card); background: var(--wk-soft); }
-.confirm-art img { width: 54%; aspect-ratio: 1080 / 1920; object-fit: cover; border-radius: 8px; box-shadow: var(--wk-shadow-art); }
+.confirm-art img { width: 54%; aspect-ratio: 1080 / 2334; object-fit: cover; border-radius: 8px; box-shadow: var(--wk-shadow-art); }
 .confirm-form { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .confirm-form > h2 { font: var(--wk-heading); letter-spacing: -.03em; }
 .confirm-form .overline { margin: 0; }
@@ -45,7 +45,7 @@
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: clamp(24px, 5vw, 64px); align-items: start; }
 .overview-art { position: sticky; top: calc(var(--wk-nav) + 24px); display: grid; gap: 14px; justify-items: start; }
 .stage-art { justify-self: stretch; display: grid; place-items: center; padding: 10% 0; border-radius: var(--wk-r-card); background: var(--wk-soft); }
-.stage-art img { width: 52%; aspect-ratio: 1080 / 1920; object-fit: cover; border-radius: 8px; box-shadow: var(--wk-shadow-art); }
+.stage-art img { width: 52%; aspect-ratio: 1080 / 2334; object-fit: cover; border-radius: 8px; box-shadow: var(--wk-shadow-art); }
 .overview-main { display: grid; gap: 24px; }
 .progress-card { display: grid; gap: 12px; padding: 22px 24px; border-radius: var(--wk-r-card); background: var(--wk-soft); }
 .progress-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -175,7 +175,7 @@
 .design-current > div:last-child { display: grid; gap: 6px; justify-items: start; }
 .design-current .btn.light { background: #fff; }
 .design-thumb { display: grid; place-items: center; flex: none; width: 96px; aspect-ratio: 3 / 4; border-radius: var(--wk-r-inner); background: #fff; }
-.design-thumb img { width: 60%; aspect-ratio: 1080 / 1920; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
+.design-thumb img { width: 60%; aspect-ratio: 1080 / 2334; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
 .design-more { margin-top: 12px; }
 .design-more .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 699px) { .design-more .grid { grid-template-columns: 1fr; } }
@@ -217,7 +217,7 @@
 /* the sample beside the form */
 .sample { display: grid; gap: 14px; }
 .sample-stage { position: relative; display: grid; place-items: center; min-height: 360px; padding: 32px 0; border-radius: var(--wk-r-card); background: var(--wk-soft); }
-.sample-stage > img { width: 56%; aspect-ratio: 1080 / 1920; object-fit: cover; border-radius: 8px; box-shadow: var(--wk-shadow-art); }
+.sample-stage > img { width: 56%; aspect-ratio: 1080 / 2334; object-fit: cover; border-radius: 8px; box-shadow: var(--wk-shadow-art); }
 .sample-stage > .badge { position: absolute; left: 14px; top: 14px; }
 .sample-copy { display: grid; gap: 6px; }
 .sample-copy h3 { font: 650 1.125rem/1.3 var(--wk-sans); letter-spacing: -.015em; }

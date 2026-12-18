@@ -47,7 +47,9 @@ function withMedia(d) {
     ...rest,
     still: `${BASE}screens/${d.theme}.jpg`,
     loop: `${BASE}screens/${d.theme}.mp4`,
-    art: `${BASE}media/${d.theme}.jpg`,
+    // The phone still, never the 9:16 export: that one is cover-cropped from the phone-shaped background and loses the top and
+    // bottom of framed designs (F12, O11, O12, W3, W4 and more).
+    art: `${BASE}screens/${d.theme}.jpg`,
     mini: `${BASE}media/${d.theme}-poster.webp`,
     poster: `${BASE}posters/${d.code}.jpg`,
     motion: true

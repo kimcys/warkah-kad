@@ -18,8 +18,8 @@ import { GUIDES, HOME_GUIDES, MASCOT } from "../lib/guides-content.js";
 /** What a design can be bought as: the website (a package), the PDF only, or printed cards. */
 export const PRODUCT_CHOICES = () => [
   { id: "digital", title: t("Kad digital (laman web)"), sub: t("Satu pautan dengan RSVP, ucapan, lokasi dan atur cara. Pakej Asas atau Premium."), price: t("RM{a} · RM{b}", { a: kit.tiers.find((x) => x.id === "basic")?.priceRM ?? 39, b: kit.tiers.find((x) => x.id === "full")?.priceRM ?? 59 }) },
-  { id: "pdf", title: t("PDF sahaja"), sub: t("Warkah sediakan e-kad PDF A6 melalui WhatsApp. Termasuk sehingga 3 pusingan pindaan."), price: `RM${PRINT_PDF.priceRM}` },
-  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma. Kami cetak selepas anda sahkan melalui WhatsApp.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) }
+  { id: "pdf", title: t("PDF sahaja"), sub: t("E-kad PDF A6 sedia cetak, dengan nama dan butiran majlis anda."), price: `RM${PRINT_PDF.priceRM}` },
+  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) }
 ];
 import { COLOUR_FAMILIES, DRESS_COLOURS } from "../lib/dress-palettes.js";
 const MAX_COLOURS = 5;

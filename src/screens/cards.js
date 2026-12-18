@@ -40,6 +40,7 @@ const STEP_INTRO = {
   tambahan: "Pilih bahagian yang muncul dalam kad anda. Jawapan yang telah diisi kekal walaupun bahagian dimatikan.",
   terbit: "Semak maklumat, alamat dan pratonton kad anda, kemudian terbitkan dan kongsi."
 };
+// What happens after payment for a PDF or printed cards. Said once only: on the last step, "Semak & bayar", the page that goes on to CHIP.
 const proofNote = (product) => product === "print"
   ? t("Termasuk e-kad PDF percuma. Warkah akan hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Kami hanya mencetak selepas anda sahkan.")
   : t("Warkah akan hantar e-kad PDF melalui WhatsApp untuk semakan. Anda boleh minta sehingga 3 pusingan pindaan.");
@@ -192,13 +193,10 @@ async function newCard(ctx) {
   const productOptions = PRODUCT_CHOICES().map((p) => ({ id: p.id, label: `${p.title} · ${p.price}`, sub: p.sub }));
   const tierBox = h("fieldset", { class: "group", hidden: product !== "digital" }, h("legend", {}, t("Pakej")), radios(t("Pakej"), tierOptions, tier, (v) => { tier = v; setQuery({ tier: v }); }),
     h("p", { class: "quiet" }, t("Bayar bila kad anda sudah siap. Anda boleh membina dan melihat pratonton dahulu.")));
-  const printNote = h("p", { class: "quiet", hidden: product === "digital" });
   const paintProduct = () => {
     quantity.node.hidden = product !== "print";
     artwork.replaceChildren(product === "digital" ? artImage(d, { alt: d.name, lazy: false }) : printArtwork(d));
     tierBox.hidden = product !== "digital";
-    printNote.hidden = product === "digital";
-    printNote.textContent = proofNote(product);
   };
   paintProduct();
   show(page(header(t("Sahkan pilihan anda"), back, null, t("Kad baharu · Langkah 2 daripada 2")),
@@ -209,7 +207,7 @@ async function newCard(ctx) {
         h("h2", {}, d.name),
         d.description ? h("p", { class: "quiet" }, d.description) : null,
         h("button", { type: "button", class: "linkbtn", onclick: () => { setQuery({ theme: "" }); newCard(ctx); } }, t("Tukar rekaan")),
-        h("fieldset", { class: "group" }, h("legend", {}, t("Produk")), radios(t("Produk"), productOptions, product, (v) => { product = v; setQuery({ product: v }); paintProduct(); }), printNote),
+        h("fieldset", { class: "group" }, h("legend", {}, t("Produk")), radios(t("Produk"), productOptions, product, (v) => { product = v; setQuery({ product: v }); paintProduct(); })),
         quantity.node, tierBox,
         err,
         h("div", { class: "actions" }, create, h("button", { type: "button", class: "btn light", onclick: () => go("/app/koleksi") }, t("Lihat koleksi")))))));
@@ -583,7 +581,7 @@ async function cardEditor(ctx, id, stepId) {
     }
     const i = steps.findIndex((s) => s.id === step.id);
     form.replaceChildren(...[
-      h("div", { class: "step-head" }, h("p", { class: "overline" }, t("Langkah {i} daripada {n}", { i: i + 1, n: steps.length })), h("h2", { tabindex: "-1" }, t(step.title)), printed ? h("p", { class: "quiet" }, proofNote(product)) : STEP_INTRO[step.id] ? h("p", { class: "quiet" }, t(STEP_INTRO[step.id])) : null),
+      h("div", { class: "step-head" }, h("p", { class: "overline" }, t("Langkah {i} daripada {n}", { i: i + 1, n: steps.length })), h("h2", { tabindex: "-1" }, t(step.title)), STEP_INTRO[step.id] ? h("p", { class: "quiet" }, t(STEP_INTRO[step.id])) : null),
       intro, ...nodes].filter(Boolean));
     showProblems();
     if (location.hash === "#hadiah" && step.id === "tambahan") requestAnimationFrame(() => { document.getElementById("hadiah")?.scrollIntoView({ block: "start" }); history.replaceState({}, "", location.pathname); });
