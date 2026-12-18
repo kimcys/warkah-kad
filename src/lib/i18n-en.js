@@ -1024,6 +1024,7 @@ export default {
   "Mempelai": "Couple profile",
   "Laman": "Pages",
   "Utama": "Home",
+  "Panduan & alat": "Guides & tools",
   "Log Masuk": "Sign in",
   "Terma & Polisi": "Terms & Policy",
   "Terma & Syarat": "Terms & Conditions",

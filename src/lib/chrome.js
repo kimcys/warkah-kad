@@ -150,7 +150,7 @@ export function siteFooter({ go }) {
         h("p", {}, t("Kad kahwin digital yang anda bina sendiri. Satu pautan untuk jemputan, RSVP dan ucapan.")),
         h("div", { class: "foot-social" }, ...BUSINESS.social.map(({ id, label, url }) =>
           h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, h("span", { class: "foot-ic", "aria-hidden": "true", html: SOCIAL[id] }), label)))),
-      col(t("Laman"), navLink(go, "/", t("Utama")), navLink(go, "/#pakej", t("Pakej")), navLink(go, "/#koleksi", t("Koleksi")), navLink(go, "/app/cards", t("Log Masuk"))),
+      col(t("Laman"), navLink(go, "/", t("Utama")), navLink(go, "/#pakej", t("Pakej")), navLink(go, "/#koleksi", t("Koleksi")), navLink(go, "/panduan", t("Panduan & alat")), navLink(go, "/app/cards", t("Log Masuk"))),
       col(t("Terma & Polisi"), navLink(go, POLICY_ROUTES.privacy, t("Notis Privasi")), navLink(go, POLICY_ROUTES.terms, t("Terma & Syarat")), navLink(go, POLICY_ROUTES.refund, t("Polisi Bayaran Balik"))),
       h("div", {}, h("strong", {}, t("Hubungi kami")),
         h("a", { href: `https://wa.me/${BUSINESS.whatsapp}`, target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp: ${BUSINESS.phoneLabel}` }, contactIcon(whatsappSvg), BUSINESS.phoneLabel),

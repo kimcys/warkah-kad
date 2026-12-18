@@ -9,6 +9,8 @@ import type { AppEnv } from "../lib/session";
 const gone = (c: import("hono").Context<AppEnv>) => c.text("Tidak dijumpai", 404);
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+// The site's own public pages at the top of the host, never a card: the guides (also in RESERVED_SLUGS in the kit, so no card can take them).
+const SITE_PAGES = new Set(["panduan"]);
 
 export const cardSite: MiddlewareHandler<AppEnv> = async (c, next) => {
   const host = c.env.CARD_HOST;
@@ -16,7 +18,7 @@ export const cardSite: MiddlewareHandler<AppEnv> = async (c, next) => {
   const url = new URL(c.req.url);
   if (url.hostname !== host) return next();
   const [slug, ...rest] = url.pathname.split("/").filter((_, i) => i > 0);
-  if (!slug || !SLUG.test(slug) || RESERVED_SLUGS.includes(slug)) return next();
+  if (!slug || !SLUG.test(slug) || RESERVED_SLUGS.includes(slug) || SITE_PAGES.has(slug)) return next();
   const row = await c.env.DB.prepare("SELECT live_job FROM cards WHERE slug = ? AND status = 'live' AND live_job IS NOT NULL").bind(slug).first<{ live_job: string }>();
   if (!row) return gone(c);   // a card address with no live card (never published, or taken down) is not the builder app
   if (rest.length === 0 && !url.pathname.endsWith("/")) return c.redirect(`/${slug}/${url.search}`, 301);   // the card's own links are relative to /<slug>/

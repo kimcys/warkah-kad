@@ -1,5 +1,7 @@
 import { VENUE_ARTS } from "@warkah/card-kit";
 import "../landing.css";
+import "../guides.css";
+import "../hero-art.css";
 import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
@@ -9,6 +11,9 @@ import { homeSeo } from "../lib/seo-site.js";
 import { getApi } from "../lib/api.js";
 import { FAMILIES, artImage, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
 import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS } from "../lib/print-prices.js";
+import { guidesTeaser } from "../lib/guides-kit.js";
+import { heroArt } from "../lib/hero-art.js";
+import { GUIDES, HOME_GUIDES, MASCOT } from "../lib/guides-content.js";
 
 /** What a design can be bought as: the website (a package), the PDF only, or printed cards. */
 export const PRODUCT_CHOICES = () => [
@@ -149,8 +154,8 @@ export function landing({ go }) {
     main.replaceChildren(home({ go, detail }));
     homeSeo(main.querySelectorAll(".faq details"), t);
     stopMotion = scrollMotion(main, {
-      blocks: ".band > .two-tone, .band-head, .show-card, .adm-win, .adm-copy, .print > *, .plans-foot, .band > .btn, .final > *, .privacy-notice",
-      groups: ".stats, .how, .fam-row, .diff, .plans, .faq, .privacy-grid",
+      blocks: ".band > .two-tone, .band-head, .show-card, .adm-win, .adm-copy, .print > *, .plans-foot, .band > .btn, .final > *, .privacy-notice, .gd-teaser-head, .gd-all",
+      groups: ".stats, .how, .fam-row, .diff, .plans, .faq, .privacy-grid, .gd-grid",
       drift: ".how-art, .vs-stage, .cs-art"
     });
     const target = location.hash && document.getElementById(location.hash.slice(1));
@@ -176,45 +181,27 @@ export function landing({ go }) {
 const pickCodes = ["F11", "O14", "W8", "V13", "B4", "C2"];
 const byCodes = (list, codes) => { const found = codes.map((c) => list.find((d) => d.code === c)).filter(Boolean); return found.length >= 3 ? found : list.slice(0, codes.length); };
 const word = (text, i) => h("span", { class: "hero-word", style: `--d:${i * 70}ms` }, text);
-const inlineTile = (i) => h("span", { class: "hero-tile", "aria-hidden": "true", style: `--d:${120 + i * 90}ms` });
-
-/**
- * The headline's tiles change, one at a time, to other designs from the catalogue (mobbin.com's hero): the next tile in turn every
- * 1.6 s, the new card popping in over the old. Pauses while the page is hidden or off screen; still for reduced motion.
- */
-function rotateTiles(tiles, list, shown) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || list.length <= tiles.length) return;
-  const pool = list.filter((d) => !shown.includes(d));
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  let turn = 0, next = 0, visible = true;
-  const io = "IntersectionObserver" in window ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; }) : null;
-  io?.observe(tiles[0]);
-  const swap = () => {
-    if (!tiles[0].isConnected) { clearInterval(timer); io?.disconnect(); return; }
-    if (document.hidden || !visible) return;
-    const el = tiles[turn % tiles.length];
-    const d = pool[next % pool.length];
-    pool[next % pool.length] = shown[turn % tiles.length];   // the card going out joins the pool again
-    shown[turn % tiles.length] = d;
-    turn++; next++;
-    const img = artImage(d, { alt: "", lazy: false });
-    img.classList.add("tile-in");
-    const old = el.firstElementChild;
-    const done = () => { old?.remove(); img.classList.remove("tile-in"); };
-    const show = () => { el.append(img); el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); setTimeout(done, 520); };
-    if (img.complete) show(); else { img.addEventListener("load", show, { once: true }); img.addEventListener("error", () => img.remove(), { once: true }); }
-  };
-  const timer = setInterval(swap, 1600);
-}
+// The hero's pictures (option C): seven objects around the headline and Dovi flying in, placed for a 1440 px wide window and,
+// for smaller screens, two above the headline and three under the buttons (src/lib/hero-art.js).
+const HERO_ART = {
+  items: [
+    { src: "/brand/hero/bunga-telur.webp", wide: [5, 9, 220, -8], narrow: [5, "top", 4, 70] },
+    { src: "/brand/hero/music.webp", wide: [20, 7, 140, 6], narrow: [78, "top", 10, 58] },
+    { src: "/brand/hero/calendar.webp", wide: [81, 8, 200, 7] },
+    { src: "/brand/hero/location-pin.webp", wide: [85, 36, 160, 5], narrow: [60, "bottom", 22, 70] },
+    { src: "/brand/hero/ring-box.webp", wide: [3, 50, 190, 6], narrow: [4, "bottom", 30, 84] },
+    { src: "/brand/hero/envelope.webp", wide: [17, 78, 180, -4] },
+    { src: "/brand/hero/gift-box.webp", wide: [57, 80, 160, -6] }
+  ],
+  dovi: { still: "/brand/mascot/dovi-terbang.webp", moving: "/brand/mascot/dovi-terbang-anim.webp", wide: [75, 60, 290], narrow: [27, "bottom", 0, 128] }
+};
 
 function home({ go, detail }) {
-  const tiles = [inlineTile(1), inlineTile(2), inlineTile(3)];
   // the small first line says what this is in the words people search for ("kad kahwin digital"), inside the heading so it counts as one
   const title = h("h1", { class: "hero-title" },
     h("span", { class: "hero-kicker" }, t("Kad kahwin digital dengan RSVP")),
-    word(t("Kad kahwin"), 0), " ", tiles[0], " ", word(t("yang"), 1), h("br", { class: "hero-br" }), " ",
-    word(t("terasa"), 2), " ", tiles[1], " ", word(t("peribadi"), 3), h("br", { class: "hero-br" }), " ",
-    word(t("untuk"), 4), " ", tiles[2], " ", word(t("anda."), 5));
+    word(t("Kad kahwin"), 0), " ", word(t("yang"), 1), " ", word(t("terasa"), 2), h("br", { class: "hero-br" }), " ",
+    word(t("peribadi"), 3), " ", word(t("untuk"), 4), " ", word(t("anda."), 5));
 
   // the window: the real catalogue in miniature, a family per tab
   const winGrid = h("div", { class: "win-grid" });
@@ -238,8 +225,6 @@ function home({ go, detail }) {
   loadDesigns().then((list) => {
     all = list;
     const picks = byCodes(list, pickCodes);
-    tiles.forEach((el, i) => el.replaceChildren(artImage(picks[i] || list[i], { alt: "", lazy: false })));
-    rotateTiles(tiles, list, picks.slice(0, tiles.length));
     showFamily("");
     winCount.replaceChildren(icon("search"), t("{n} rekaan", { n: list.length }));
     stepArt.replaceChildren(...[picks[0], picks[3] || picks[1], picks[2]].filter(Boolean).map((d) => h("span", {}, artImage(d, { kind: "still", alt: "" }))));
@@ -466,7 +451,8 @@ function home({ go, detail }) {
         h("a", { class: "btn primary", href: "/app/cards/new?product=print", onclick: (e) => { e.preventDefault(); go("/app/cards/new?product=print"); } }, t("Tempah kad fizikal"), icon("arrow")))));
 
   const hero = h("section", { class: "hero" },
-    h("div", { class: "hero-copy" },
+    h("div", { class: "hero-copy ha-host" },
+      heroArt(HERO_ART),
       title,
       h("p", { class: "hero-lead" }, t("Pilih rekaan, isi butiran majlis, kongsi satu pautan. RSVP dan ucapan tetamu terus masuk ke akaun anda.")),
       h("div", { class: "hero-cta" },
@@ -546,6 +532,9 @@ function home({ go, detail }) {
 
     print,
     privacySection(),
+
+    // Panduan & alat: the two tools and two guides, with Dovi reading (src/lib/guides-content.js)
+    guidesTeaser({ go, items: HOME_GUIDES.map((slug) => GUIDES.find((g) => g.slug === slug)), mascot: MASCOT, sectionClass: "band shell" }),
 
     h("section", { class: "band shell faq-band", id: "soalan" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Soalan lazim")), t("Sebelum anda bermula.")),

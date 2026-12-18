@@ -4,4 +4,10 @@
   <url><loc>https://kad.warkah.com.my/terma</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://kad.warkah.com.my/privasi</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://kad.warkah.com.my/terma/bayaran-balik</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://kad.warkah.com.my/panduan</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://kad.warkah.com.my/panduan/perancang-tarikh-jemputan</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://kad.warkah.com.my/panduan/mesej-jemputan-whatsapp</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://kad.warkah.com.my/panduan/bila-hantar-kad-kahwin</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://kad.warkah.com.my/panduan/contoh-ayat-kad-kahwin</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://kad.warkah.com.my/panduan/kongsi-kad-digital-whatsapp</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
 </urlset>

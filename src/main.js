@@ -3,7 +3,7 @@ import { h } from "./lib/dom.js";
 import { t } from "./lib/i18n.js";
 import { privatePage } from "./lib/seo.js";
 
-// Routes:  /  the landing page     /privasi  /terma  /terma/bayaran-balik  the privacy notice, terms and refund policy     /app  the customer's pages (sign-in, then /app/cards: the builder)
+// Routes:  /  the landing page     /panduan  /panduan/<slug>  the guides and tools     /privasi  /terma  /terma/bayaran-balik  the privacy notice, terms and refund policy     /app  the customer's pages (sign-in, then /app/cards: the builder)
 // Anything else is a card address (served by the Worker before this app ever loads) or not found.
 const app = document.getElementById("app");
 let renderToken = 0;
@@ -29,7 +29,7 @@ async function render() {
   const path = location.pathname;
   const [slug = ""] = path.split("/").filter(Boolean);
   // a public page swaps in for what is on screen (perhaps the build's saved copy of it) only once it is ready: no blank moment
-  const isPublic = slug === "" || slug === "privasi" || slug === "terma";
+  const isPublic = slug === "" || slug === "privasi" || slug === "terma" || slug === "panduan";
   if (!isPublic) app.replaceChildren();
   privatePage("Warkah Kad");   // until a public page (the landing page, a policy) says otherwise
   if (slug === "") {
@@ -45,6 +45,13 @@ async function render() {
     app.replaceChildren(page({ go }));
     window.scrollTo(0, 0);
     return;
+  }
+  if (slug === "panduan") {
+    const { guidesPage } = await import("./screens/guides.js");
+    if (token !== renderToken) return;
+    const page = guidesPage({ go, slug: path.split("/").filter(Boolean)[1] || "" });
+    if (page) { app.replaceChildren(page); return; }
+    app.replaceChildren();
   }
   if (slug === "app") {
     privatePage(t("Kad saya") + " · Warkah Kad");
