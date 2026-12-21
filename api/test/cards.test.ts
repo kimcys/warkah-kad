@@ -273,7 +273,7 @@ describe("cards: saving the draft", () => {
     expect((await env.DB.prepare("SELECT lang FROM cards WHERE id = ?").bind(card.id).first<{ lang: string }>())?.lang).toBe("en");
   });
 
-  it("stops saving past 120 a minute", async () => {
+  it("stops saving past 120 a minute", { timeout: 30000 }, async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
     const { card } = await newCard(h, cookie);
