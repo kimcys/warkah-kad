@@ -402,3 +402,12 @@ img.missing { visibility: hidden; }
 .adm-phone img { flex: none; width: 56px; height: 56px; border-radius: 14px; }
 .adm-phone h3 { font: var(--wk-label); margin-bottom: 4px; }
 .adm-phone p { color: var(--wk-ink-2); font: var(--wk-small); }
+
+#tradisi { scroll-margin-top: var(--wk-nav); padding-top: clamp(40px, 6vw, 80px); text-align: center; }
+.tradisi-art { display: block; margin: 0 auto 18px; width: clamp(200px, 26vw, 320px); max-width: 85%; height: auto; }
+#tradisi .band-head { display: grid; justify-items: center; justify-content: center; gap: 16px; margin: 0; }
+#tradisi .two-tone { max-width: 34ch; text-wrap: balance; }
+#tradisi .lede { max-width: 62ch; margin: 0; text-wrap: pretty; }
+#tradisi + .band { padding-top: clamp(56px, 8vw, 108px); }
+html[lang="ta"] .hero-title { font-size: clamp(1.75rem, 4.3vw, 4rem); }
+html[lang="ta"] .two-tone { font-size: clamp(1.45rem, 3vw, 2.45rem); }

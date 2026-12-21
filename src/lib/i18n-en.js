@@ -1,6 +1,10 @@
 // English for the Kad site, keyed by the Malay text in the code (see i18n.js). A key not here shows in Malay.
 // Keep the {placeholders} of each key in its English.
 export default {
+  "Rambut": "Hair",
+  "Bertudung": "Hijab",
+  "Bersongkok / berkopiah": "Songkok / kopiah",
+
   "Untuk majlis Melayu, Cina dan India": "For Malay, Chinese and Indian weddings",
   "Raikan adat keluarga anda dengan kad digital, PDF, kad fizikal atau video jemputan. Pilih tajuk majlis, bahasa dan kalendar yang sesuai.": "Choose a digital invitation, PDF, printed card or invitation video. Personalise the ceremony title, language and calendar to suit your family’s traditions.",
   "Bayar melalui CHIP. Selepas bayaran disahkan, admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf. Sehingga 3 pusingan pindaan disertakan.": "Pay via CHIP. Once payment is confirmed, the Warkah team will contact you on WhatsApp to review your draft. Up to three rounds of changes are included.",

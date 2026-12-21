@@ -1,4 +1,8 @@
 export default {
+  "Rambut": "சிகை அலங்காரம்",
+  "Bertudung": "ஹிஜாப்",
+  "Bersongkok / berkopiah": "சோங்கோக் / கோப்பியா",
+
   "Untuk majlis Melayu, Cina dan India": "மலாய், சீன மற்றும் இந்தியத் திருமணங்களுக்கு",
   "Raikan adat keluarga anda dengan kad digital, PDF, kad fizikal atau video jemputan. Pilih tajuk majlis, bahasa dan kalendar yang sesuai.": "மின்னழைப்பிதழ், PDF, அச்சிட்ட அழைப்பிதழ் அல்லது அழைப்பு காணொளியைத் தேர்ந்தெடுக்கலாம். உங்கள் குடும்ப வழக்கத்திற்கு ஏற்ப விழாவின் தலைப்பு, மொழி மற்றும் நாட்காட்டியைத் தேர்வு செய்யுங்கள்.",
   "Bayar melalui CHIP. Selepas bayaran disahkan, admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf. Sehingga 3 pusingan pindaan disertakan.": "CHIP வழியாகப் பணம் செலுத்துங்கள். பணம் உறுதியானதும் வரைவைச் சரிபார்க்க Warkah குழு WhatsApp மூலம் உங்களைத் தொடர்புகொள்ளும். மூன்று முறை வரை திருத்தலாம்.",
@@ -670,7 +674,7 @@ export default {
   "{n} wajah": "{n} முகங்கள்",
   "{n} warna dalam tujuh keluarga, dicalit seperti di kad anda. Cuba tekan warna di bawah. Warna rekaan kad kekal seperti asal.": "ஏழு குடும்பங்களில் {n} வண்ணங்கள், உங்கள் கார்டில் உள்ளது போல் மாற்றப்பட்டது. கீழே ஒரு வண்ணத்தைத் தட்டவும். அட்டை வடிவமைப்பின் வண்ணங்கள் அப்படியே இருக்கும்.",
   "160 wajah doodle pengantin, {venues} lukisan tempat, {n} ayat Al-Quran dan sehingga lima warna pakaian.": "தம்பதியருக்கு 160 டூடுல் முகங்கள், {venues} இடம் வரைபடங்கள், {n} குர்ஆன் வசனங்கள் மற்றும் ஐந்து ஆடைக் குறியீடு வண்ணங்கள்.",
-  "160 wajah doodle. Pilih yang paling mirip.": "160 டூடுல் முகங்கள். மிக நெருக்கமான போட்டியைத் தேர்ந்தெடுக்கவும்.",
+  "160 wajah doodle. Pilih yang paling mirip.": "160 முக ஓவியங்கள். உங்களைப் போலத் தோன்றும் முகத்தைத் தேர்ந்தெடுங்கள்.",
   "720 x 1280 (menegak). Ini yang muncul bila pautan dikongsi.": "720 x 1280 (உருவப்படம்). இணைப்பைப் பகிரும்போது இதுவே தோன்றும்.",
   "80 wajah lelaki dengan potongan rambut, songkok atau kopiah. 80 wajah perempuan bertudung dalam pelbagai gaya, atau berambut. Pilih seperti memilih watak, kemudian lihat pasangan anda berdiri bersama.": "80 ஆண் முகங்கள் ஹேர்கட், சாங்கோக் அல்லது கோபியா. 80 பெண் முகங்கள் டுடுங் ஸ்டைல்களில் அல்லது முடியைக் காட்டுகின்றன. கதாபாத்திரங்களைத் தேர்ந்தெடுப்பது போன்றவற்றைத் தேர்ந்தெடுத்து, நீங்கள் இருவரும் ஒன்றாக நிற்பதைப் பாருங்கள்.",
   "Ada kad bercetak?": "அச்சிடப்பட்ட அட்டைகள் உள்ளதா?",
@@ -1251,7 +1255,7 @@ export default {
   "Kami merekodkan aktiviti seperti log masuk dan muat turun senarai RSVP untuk menyiasat isu keselamatan.": "பாதுகாப்புச் சிக்கல்களை விசாரிக்க, உள்நுழைவுகள் மற்றும் RSVP பட்டியல் பதிவிறக்கங்கள் போன்ற செயல்பாடுகளைப் பதிவு செய்கிறோம்.",
   "lukisan tempat": "இடம் வரைபடங்கள்",
   "rekaan beranimasi": "அனிமேஷன் வடிவமைப்புகள்",
-  "wajah doodle pengantin": "ஜோடிக்கு doodle முகங்கள்",
+  "wajah doodle pengantin": "மணமக்களின் முக ஓவியங்கள்",
   "Bunga": "மலர்",
   "Moden": "நவீனமானது",
   "Minimalis": "மினிமலிஸ்ட்",

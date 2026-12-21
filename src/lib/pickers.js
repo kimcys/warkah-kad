@@ -1,3 +1,4 @@
+import { faceLabel } from "./face-labels.js";
 // Picture pickers for the editor, laid out like a character-select screen: every choice as a portrait in a grid at the top, the chosen
 // one(s) standing on a stage below, and one button to keep the choice. Used for the couple's doodle faces (couple.face, 80 + 80 faces
 // from the kit) and the venue drawing on the Tempat page (venue.art, drawings rendered by scripts/sync-builder-assets.mjs).
@@ -13,7 +14,6 @@ const faceFilters = {
   bride: [["", "Semua"], ["hijab", "Bertudung"], ["hair", "Rambut"]]
 };
 const matchesFilter = (f, key) => !key || (f.who === "groom" ? (key === "head") === HEADWEAR.test(f.label) : f.style === key);
-const shortLabel = (label) => label.replace(/^(Lelaki|Bertudung|Rambut),\s*/i, "");
 
 /**
  * A face as an inline SVG (drawn in currentColor on --face-paper), or an empty frame when the id is unknown.
@@ -79,7 +79,7 @@ export function openFacePicker({ value = {}, defaults = DOODLE_DEFAULTS, start =
     for (const side of ["groom", "bride"]) {
       const s = slots[side], id = shown(side), f = DOODLE_FACES.find((x) => x.id === id);
       if (s.shown !== id) { s.art.replaceChildren(faceArt(id, "", { greet: true })); s.shown = id; }
-      s.name.textContent = chosen[side] ? `${id.toUpperCase()} · ${shortLabel(f?.label || "")}` : t("Asal rekaan");
+      s.name.textContent = chosen[side] ? `${id.toUpperCase()} · ${faceLabel(f?.label, true)}` : t("Asal rekaan");
       s.btn.setAttribute("aria-pressed", String(side === who));
       s.btn.setAttribute("aria-label", t("Pilih wajah {who}", { who: side === "groom" ? t("pengantin lelaki") : t("pengantin perempuan") }));
     }
@@ -93,7 +93,7 @@ export function openFacePicker({ value = {}, defaults = DOODLE_DEFAULTS, start =
     grid.setAttribute("aria-label", who === "groom" ? t("Wajah pengantin lelaki") : t("Wajah pengantin perempuan"));
     grid.replaceChildren(...list.map((f) => {
       const on = shown(who) === f.id;
-      const cell = h("button", { type: "button", class: "pick-cell", role: "radio", "aria-checked": String(on), title: f.label, "aria-label": `${f.id.toUpperCase()}, ${f.label}`,
+      const cell = h("button", { type: "button", class: "pick-cell", role: "radio", "aria-checked": String(on), title: faceLabel(f.label), "aria-label": `${f.id.toUpperCase()}, ${faceLabel(f.label)}`,
         onclick: () => { chosen[who] = f.id; paintSlots(); paintGrid(); } },
         faceArt(f.id), h("span", { class: "pick-code" }, f.id.toUpperCase()), f.id === defaults[who] ? h("span", { class: "pick-tag" }, t("Asal")) : null);
       return cell;

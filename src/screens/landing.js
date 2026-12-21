@@ -506,6 +506,7 @@ function home({ go, detail }) {
     hero,
     stats,
     h("section", { class: "band shell", id: "tradisi" },
+      h("img", { class:"tradisi-art", src:"/brand/hero/tradisi.webp", alt:"", width:900, height:600, decoding:"async" }),
       h("div", { class: "band-head" },
         h("h2", { class: "two-tone" }, t("Untuk majlis Melayu, Cina dan India")),
         h("p", { class: "lede" }, t("Raikan adat keluarga anda dengan kad digital, PDF, kad fizikal atau video jemputan. Pilih tajuk majlis, bahasa dan kalendar yang sesuai.")))),

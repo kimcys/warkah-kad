@@ -1,4 +1,8 @@
 export default {
+  "Rambut": "发型",
+  "Bertudung": "头巾",
+  "Bersongkok / berkopiah": "宋谷帽 / 小圆帽",
+
   "Untuk majlis Melayu, Cina dan India": "适合马来、华人和印度婚礼",
   "Raikan adat keluarga anda dengan kad digital, PDF, kad fizikal atau video jemputan. Pilih tajuk majlis, bahasa dan kalendar yang sesuai.": "电子请柬、PDF、印刷喜帖和邀请视频均可按家族习俗选择婚礼名称、语言和历法。",
   "Bayar melalui CHIP. Selepas bayaran disahkan, admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf. Sehingga 3 pusingan pindaan disertakan.": "通过 CHIP 付款。确认收款后，Warkah 团队将通过 WhatsApp 联系您核对初稿，最多可修改三次。",

@@ -1,7 +1,7 @@
 // Warkah Kad's own frame around every non-invitation page: the header (seal + wordmark, discovery, account) and the footer
 // (support, privacy, terms). The couple's invitation and its Papan RSVP keep their own theme and never use this.
 import { h, icon } from "./dom.js";
-import { t, langSwitch } from "./i18n.js";
+import { t, langSwitch, getLang } from "./i18n.js";
 import { brandLock } from "./brand.js";
 import { BUSINESS } from "./business.js";
 import { POLICY_ROUTES } from "./legal-content.js";
@@ -33,7 +33,7 @@ export function pen(text) {
 }
 
 /** The public pages' header links, the same on the landing page and the policy pages. */
-export const PUBLIC_LINKS = (current = "") => [["/#rekaan", t("Koleksi"), current === "rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#soalan", t("Soalan lazim")]];
+export const PUBLIC_LINKS = (current = "") => [["/#rekaan", t("Koleksi"), current === "rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#soalan", getLang() === "ta" ? "கேள்விகள்" : t("Soalan lazim")]];
 
 /** A link that stays in the app (pushState) but is still a real link: new tab, copy address and keyboard all work. */
 export function navLink(go, href, label, props = {}) {
@@ -106,6 +106,22 @@ export function siteHeader({ go, links = [], actions = [], home = "/", progress 
     menu);
   header.addEventListener("keydown", (e) => { if (e.key === "Escape" && header.classList.contains("menu-open")) { close(); burger.focus(); } });
   document.documentElement.classList.remove("menu-lock");   // a new page never starts locked
+  // Check the actual translated links after fonts load and whenever the available width changes.
+  const bar = header.querySelector(".site-bar-in");
+  const fit = () => {
+    if (!header.isConnected) return;
+    header.classList.remove("compact");
+    const compact = innerWidth < 900 || bar.scrollWidth > bar.clientWidth + 1;
+    header.classList.toggle("compact", compact);
+    if (!compact) close();
+  };
+  const observer = new ResizeObserver(() => {
+    if (!header.isConnected) observer.disconnect();
+    else fit();
+  });
+  observer.observe(bar);
+  requestAnimationFrame(fit);
+  document.fonts.ready.then(fit);
   return header;
 }
 

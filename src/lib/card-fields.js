@@ -1,3 +1,4 @@
+import { faceLabel } from "./face-labels.js";
 // The controls of the invitation builder's form: one function per kind of field in the kit's BUILDER_STEPS.
 // Each returns { node, setError(message) }. `value` is what readValue (card-form.js) gives; `onInput(newValue)` is called on every change,
 // and the screen turns it into a patch and saves it. The words are Malay (t(): the Malay text is the key).
@@ -222,7 +223,7 @@ function faceField(field, { faces, defaults = DOODLE_DEFAULTS, onPick }) {
       const f = DOODLE_FACES.find((x) => x.id === id);
       return h("button", { type: "button", class: "face-tile", onclick: () => open(who), "aria-label": t("Tukar wajah {who}", { who: who === "groom" ? t("pengantin lelaki") : t("pengantin perempuan") }) },
         faceArt(id, "", { greet: true }), h("span", { class: "face-who" }, who === "groom" ? t("Pengantin lelaki") : t("Pengantin perempuan")),
-        h("small", {}, v[who] ? `${id.toUpperCase()} · ${(f?.label || "").replace(/^(Lelaki|Bertudung|Rambut),\s*/i, "")}` : t("Asal rekaan")));
+        h("small", {}, v[who] ? `${id.toUpperCase()} · ${faceLabel(f?.label, true)}` : t("Asal rekaan")));
     }));
   };
   draw();

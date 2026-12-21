@@ -49,7 +49,7 @@
 .pick-stage .slot[aria-pressed="false"]:hover { opacity: .85; }
 .pick-stage .slot[aria-pressed="true"] .slot-art { transform: translateY(-4px); }
 .pick-stage .slot[aria-pressed="true"] .slot-plinth { background: linear-gradient(#3a3a3a, #141414); }
-.pick-stage .slot[aria-pressed="true"] strong::after { content: " · memilih"; color: var(--wk-muted); font-weight: 500; }
+.pick-stage .slot[aria-pressed="true"] strong::after { content: " ✓"; color: var(--wk-muted); font-weight: 500; }
 .pick-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 28px 20px; border-top: 1px solid var(--wk-line); }
 
 /* the field cards in the editor */
@@ -147,3 +147,32 @@
 .colours-field { display: grid; gap: 12px; justify-items: start; padding: 16px; border-radius: var(--wk-r-inner); background: var(--wk-soft); margin: 4px 0 8px; }
 .colours-field .dabs { gap: 18px; justify-content: flex-start; }
 .colours-field .palette-dab .dab { width: 52px; height: 44px; }
+
+.pick-head > div, .pick-stage .slot, .pick-foot .btn, .pick-top > * { min-width: 0; }
+.pick-stage .slot, .pick-foot .btn { white-space: normal; overflow-wrap: anywhere; }
+.pick-body { grid-template-columns: minmax(0, 1fr); }
+.pick-foot .btn { height: auto; }
+@media (max-height: 750px), (max-width: 550px) {
+  .pick-head { padding-block: 12px 6px; }
+  .pick-head h2 { font-size: 1.2rem; }
+  .pick-head p { display: none; }
+  .pick-stage { padding-block: 8px; gap: 8px; }
+  .pick-stage .slot-art:not(.venue) { width: clamp(44px, 10dvh, 80px); }
+  .pick-stage .slot-plinth { width: 76px; height: 12px; margin-top: -6px; }
+  .pick-foot { padding-block: 8px; flex-wrap: wrap; }
+  .pick-top { gap: 4px; }
+  .pick-filters { max-width: 100%; flex-wrap: wrap; gap: 4px; }
+  .pick-filters .chip { padding: 6px 10px; font-size: .8125rem; min-height: 34px; }
+  .pick-dlg { overflow-y: auto; }
+  .pick-body { min-height: 0; flex: 1 1 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .pick-body:has(.pick-grid.faces) { min-height: 340px; }
+  .pick-dlg .pick-stage.two { padding-block: 10px 0; }
+  .pick-stage.two .slot { flex: 1; padding-inline: 0; }
+  .pick-head, .pick-foot { flex: none; }
+  .pick-foot .btn { padding-inline: 12px; font-size: .875rem; }
+}
+@media (max-height: 650px) {
+  .pick-stage.two .slot small, .pick-top .pick-count { display:none; }
+  .pick-foot { padding-block: 6px; }
+  .pick-foot .btn { flex: 1 1 0; padding: 6px 10px; }
+}
