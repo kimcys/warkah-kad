@@ -37,7 +37,7 @@ const bind = (el, onInput, read = (e) => e.target.value) => (el.addEventListener
 
 function text(field, { value, onInput }) {
   const kind = field.kind === "url" ? "url" : "text";
-  const control = bind(h("input", { type: kind, value, maxlength: LIMITS[field.path] ?? 120, placeholder: PLACEHOLDERS[field.path] || "", autocomplete: "off", ...(kind === "url" ? { inputmode: "url", autocapitalize: "none", spellcheck: "false" } : {}) }), onInput);
+  const control = bind(h("input", { type: kind, value, maxlength: LIMITS[field.path] ?? 120, placeholder: field.placeholder ?? PLACEHOLDERS[field.path] ?? "", autocomplete: "off", ...(kind === "url" ? { inputmode: "url", autocapitalize: "none", spellcheck: "false" } : {}) }), onInput);
   return frame(field, control, { hint: field.help || URL_HELP[field.path] });
 }
 
@@ -106,6 +106,12 @@ export function eventSchedule(value, commit) {
 /** The rows of a list (the programme, the people to contact): add, remove, move up and down. */
 function list(field, { value, onInput }) {
   const shape = listShape(field.path);
+  if (field.flexibleRole && field.path === "contacts") {
+    shape.columns = shape.columns.map(col => {
+      if (col.key === "role") return {...col, kind:"text", max:60, placeholder:t("Wakil keluarga")};
+      return col;
+    });
+  }
   const rows = value.length ? value.map((r) => ({ ...r })) : [];
   const body = h("div", { class: "cd-rows" });
   const err = h("span", { class: "err", role: "alert" });

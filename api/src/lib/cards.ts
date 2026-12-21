@@ -1,15 +1,23 @@
 // The invitation builder's cards: rows, views, ownership, and the rules for changing a draft.
 // What a valid card is lives in @warkah/card-kit (built from warkah-engine); this file only applies it to the database.
-import { ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, htmlToLines, fromIso, effectiveFeatures, eventDayStart, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
+import { supportsCeremony, ADDON_KEYS, KIT_VERSION, THEME_KEYS, draftStatus, htmlToLines, fromIso, effectiveFeatures, eventDayStart, mergePatch, type DraftStatus, type Lang, type TierId } from "@warkah/card-kit";
+import { printDetails, printProduct } from "../../../shared/print-details.js";
 import type { SessionUser } from "./session";
 
-export type Product = "digital" | "pdf" | "print";
-export const PRODUCTS: Product[] = ["digital", "pdf", "print"];
+export function cardLang(card:{lang?:string;locale?:string|null}):Lang {
+  const value=card.locale || card.lang;
+  return value==="en" || value==="zh" || value==="ta" ? value : "ms";
+}
 
-/** A PDF or printed cards need only what is printed: the names (Pasangan) and the event (Majlis). No photos, no card address. */
+export type Product = "digital" | "pdf" | "print" | "video";
+export const PRODUCTS: Product[] = ["digital", "pdf", "print", "video"];
+/** Products made from the printed artwork's details only (names and the event): the PDF, printed cards and the motion video. */
+export const isPrinted = (product: string | null | undefined) => product === "pdf" || product === "print" || product === "video";
+
+/** A PDF, printed cards or the motion video need only what is printed: the names (Pasangan) and the event (Majlis). No photos, no card address. */
 const printFields = new Set(["theme", "couple.groom.full", "couple.groom.short", "couple.bride.full", "couple.bride.short", "date.start", "date.end", "venue.name"]);
 export function printStatus(status: DraftStatus) {
-  const missing = status.missing.filter((m) => printFields.has(m.path));
+  const missing = status.missing.filter((m) => printFields.has(m.path) || m.path.startsWith("host.print."));
   const problems = status.problems.filter((p) => /^(theme|couple\.(first|groom|bride|hashtag)|host\.parents|date|venue\.(name|address)|contacts)\b/.test(p.path));
   return { missing, problems, ready: missing.length === 0 && problems.length === 0 };
 }
@@ -19,9 +27,11 @@ export interface CardRow {
   owner_user_id: string;
   slug: string;
   lang: Lang;
+  locale?: Lang | null;
   tier: TierId;
-  product: Product;              // what the card is for: the website, the PDF only, or printed cards (migration 0008)
+  product: Product;              // what the card is for: the website, the PDF only, printed cards (migration 0008) or the motion video (0011)
   addons: string;                // JSON array of the add-ons bought on top of the tier
+  order_status?: "in_progress" | "completed" | null;
   status: "draft" | "paid" | "live" | "archived";
   draft_json: string;
   draft_version: number;
@@ -56,9 +66,15 @@ export const MAX_DRAFT_BYTES = 100_000;
 export const DRAFT_IDLE_DAYS = 90;
 export { KIT_VERSION, mergePatch };
 
+// A repeat order stays in progress until staff finish every paid order of this product.
+export const CARD_SELECT = `SELECT cards.*, CASE WHEN cards.product IN ('pdf','print') THEN
+  (SELECT CASE WHEN COUNT(*) = 0 THEN NULL WHEN COUNT(delivered_at) < COUNT(*) THEN 'in_progress' ELSE 'completed' END
+   FROM payments WHERE card_id = cards.id AND kind = cards.product AND status = 'paid')
+  END AS order_status FROM cards`;
+
 /** Owner or admin. Anyone else gets null, which routes answer as 404 so existence is not revealed. */
 export async function ownedCard(db: D1Database, user: SessionUser, id: string): Promise<CardRow | null> {
-  const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(id).first<CardRow>();
+  const row = await db.prepare(CARD_SELECT + " WHERE id = ?").bind(id).first<CardRow>();
   if (!row || row.status === "archived") return null;
   return row.owner_user_id === user.id || user.role === "admin" ? row : null;
 }
@@ -94,18 +110,24 @@ export function liveGuestSettings(card: Pick<CardRow, "live_json" | "draft_json"
 
 /** The kit's verdict on this card: what is wrong, what is missing, whether it may go on. */
 export function statusOf(card: CardRow, draft: Record<string, any>, assets: Pick<AssetRow, "path">[]): DraftStatus {
-  const status = draftStatus(draft, { tier: card.tier, addons: addonsOf(card), lang: card.lang, slug: card.slug, assets: assets.map((a) => a.path) });
+  const status = draftStatus(draft, { tier: card.tier, addons: addonsOf(card), lang: cardLang(card), slug: card.slug, assets: assets.map((a) => a.path) });
   const start = fromIso(draft.date?.start), end = fromIso(draft.date?.end);
   if (start && end && start.date !== end.date) {
     status.problems.push({ path: "date.start", field: "Tarikh majlis", message: "Gunakan tarikh yang sama untuk masa mula dan tamat." });
     status.ready = false;
   }
-  if (card.product === "pdf" || card.product === "print") {
+  if (isPrinted(card.product)) {
     const { missing, problems } = printStatus(status);
+    const instructions = printProduct(card.product) ? printDetails(draft) : null;
+    if (instructions) {
+      const {title} = instructions;
+      if (!title?.trim()) missing.push({path:"host.print.title", step:"pasangan", label:"Tajuk majlis", reason:"required"});
+
+    }
     for (const m of missing) if (m.path === "theme") m.step = "pasangan";
-    return { ...status, missing, problems, ready: false, completeness: { total: printFields.size, done: printFields.size - missing.length } };
+    return { ...status, missing, problems, ready: false, completeness: { total: printFields.size, done: printFields.size - missing.filter(m=>printFields.has(m.path)).length } };
   }
-  if (status.features.mempelai) {
+  if (status.features.mempelai && !(supportsCeremony(draft.theme) && draft.host?.wording?.calendar)) {
     for (const who of ["groom", "bride"]) {
       const parents = draft.couple?.[who]?.parentsHtml;
       status.completeness.total++;
@@ -138,11 +160,12 @@ export function cardView(row: CardRow, draft: Record<string, any>, status: Draft
   return {
     id: row.id,
     slug: row.slug,
-    lang: row.lang,
+    lang: cardLang(row),
     tier: row.tier,
     product: row.product ?? "digital",
     addons: addonsOf(row),
     status: row.status,
+    orderStatus: row.order_status ?? null,
     theme: THEME_KEYS.includes(draft.theme) ? draft.theme : null,
     names: namesOf(draft),
     version: row.draft_version,

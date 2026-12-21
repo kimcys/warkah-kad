@@ -1,26 +1,30 @@
+import { printBrief, printProduct } from "../../../shared/print-details.js";
+import { resolveWording } from "@warkah/card-kit";
 import { recentAdmin } from "../lib/session";
 import { maskEmail } from "../lib/security";
 // Online payment (CHIP). Three groups of routes:
-//   /api/cards/:id/...        the owner: start a checkout, follow it, download a delivered PDF
+//   /api/cards/:id/...        the owner: start a checkout, follow it, download a delivered PDF or video
 //   /api/payments/...         CHIP's callback (no session: it is checked against CHIP's API), and the pretend payment page (PAYMENT_MODE=fake)
-//   /api/admin/payments/...   staff: every payment, and the upload of a paid PDF
+//   /api/admin/payments/...   staff: every payment, the drafts' WhatsApp rounds, and the upload of a paid PDF or video
 import { Hono } from "hono";
 import * as v from "valibot";
 import { createPurchase, paymentMode, PaymentUnavailable } from "../lib/chip";
-import { assetsOf, ownedCard, parseDraft, printStatus, statusOf, type CardRow } from "../lib/cards";
-import { MY_STATES, PDF_PRICE_SEN, PRINT_SIZE, cardPrice, paymentView, printPriceSen, productName, settle, type PaymentRow } from "../lib/payments";
+import { cardLang, assetsOf, ownedCard, parseDraft, printStatus, statusOf, type CardRow } from "../lib/cards";
+import { MY_STATES, PDF_PRICE_SEN, PRINT_SIZE, VIDEO_PRICE_SEN, VIDEO_WAS_SEN, cardPrice, paymentView, printPriceSen, productName, settle, type PaymentRow } from "../lib/payments";
 import { allow } from "../lib/ratelimit";
 import { requireAdmin, requireUser, type AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
 
 const MINUTE = 60_000;
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 95 * 1024 * 1024;   // under the Workers request-body limit (100 MB)
 
 const line = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
 const phone = v.pipe(v.string(), v.trim(), v.regex(/^\+?[0-9][0-9 -]{7,18}$/), v.check((s) => /^\d{8,15}$/.test(s.replace(/\D/g, ""))));
 const CheckoutSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("card"), tier: v.picklist(["basic", "full"]) }),
   v.strictObject({ kind: v.literal("pdf"), whatsapp: phone, size: v.literal(PRINT_SIZE) }),
+  v.strictObject({ kind: v.literal("video"), whatsapp: phone }),
   v.strictObject({
     kind: v.literal("print"), size: v.literal(PRINT_SIZE), quantity: v.pipe(v.number(), v.integer()),
     delivery: v.strictObject({
@@ -55,7 +59,7 @@ cardPaymentRoutes.get("/:id/payments", async (c) => {
   return c.json({
     online: paymentMode(c.env) !== null,
     test: paymentMode(c.env) === "fake" || c.env.PAYMENT_MODE === "test",
-    prices: { basic: cardPrice({ ...fresh, status: "draft" } as CardRow, "basic"), full: cardPrice({ ...fresh, status: "draft" } as CardRow, "full"), upgrade: cardPrice(fresh, "full"), pdf: PDF_PRICE_SEN },
+    prices: { basic: cardPrice({ ...fresh, status: "draft" } as CardRow, "basic"), full: cardPrice({ ...fresh, status: "draft" } as CardRow, "full"), upgrade: cardPrice(fresh, "full"), pdf: PDF_PRICE_SEN, video: VIDEO_PRICE_SEN, videoWas: VIDEO_WAS_SEN },
     card: { tier: fresh.tier, status: fresh.status },
     payments: rows.map(paymentView)
   });
@@ -82,26 +86,31 @@ cardPaymentRoutes.post("/:id/checkout", async (c) => {
     amount = cardPrice(row, want.tier);
     if (amount === null) return c.json({ error: "already_paid" }, 409);
   } else {
-    // the PDF and the printed cards carry the card's own details: the names and the event must be complete first (no photos needed)
+    // the PDF, the printed cards and the video carry the card's own details: the names and the event must be complete first (no photos needed)
     if (row.product === "print" && want.kind === "pdf") return c.json({ error: "pdf_included" }, 409);
     const draft = parseDraft(row);
     const status = printStatus(statusOf(row, draft, await assetsOf(db, row.id)));
     if (!status.ready && row.status !== "live") return c.json({ error: "not_ready", missing: status.missing }, 409);
-    const { theme, couple, host, date, venue, contacts } = draft;
-    proof = JSON.stringify({ whatsapp: want.kind === "pdf" ? want.whatsapp : want.delivery.phone,
-      theme, lang: row.lang, couple, host, date, venue, contacts });
-    amount = want.kind === "pdf" ? PDF_PRICE_SEN : printPriceSen(want.size, want.quantity, want.delivery.state);
+    const { theme, couple, host, date, venue, contacts, aturcara } = draft;
+    const details = printProduct(row.product) ? printBrief(draft) : null;
+    const wording = details ? null : resolveWording(draft, cardLang(row));
+    proof = JSON.stringify({ ...(wording && want.kind !== "video" ? { wording } : {}), whatsapp: want.kind === "print" ? want.delivery.phone : want.whatsapp,
+      // Only staff preparing the selected copy need it. Leave inactive edits in the owner's draft.
+      theme, lang: cardLang(row), couple, host: details ? {parents:host?.parents,inviting:host?.inviting,print:details} : wording && want.kind !== "video" ? undefined : host, date, venue, contacts,
+      // the film shows the programme on its third page (Aturcara Majlis)
+      ...(want.kind === "video" && Array.isArray(aturcara) ? { aturcara } : {}) });
+    amount = want.kind === "pdf" ? PDF_PRICE_SEN : want.kind === "video" ? VIDEO_PRICE_SEN : printPriceSen(want.size, want.quantity, want.delivery.state);
     if (amount === null) return c.json({ error: "invalid_input" }, 400);
   }
 
   // a checkout for the same thing started in the last half hour is offered again rather than a second one
   const same = await db.prepare(
     "SELECT * FROM payments WHERE card_id = ?1 AND kind = ?2 AND status = 'pending' AND amount_sen = ?3 AND IFNULL(tier, '') = ?4 AND IFNULL(size, '') = ?5 AND IFNULL(delivery_json, '') = ?7 AND IFNULL(proof_json, '') = ?8 AND provider = ?9 AND test_mode = ?10 AND IFNULL(quantity, 0) = ?11 AND created_at > ?6 AND checkout_url IS NOT NULL ORDER BY created_at DESC LIMIT 1")
-    .bind(row.id, want.kind, amount, want.kind === "card" ? want.tier : "", want.kind !== "card" ? want.size : "", now - 30 * MINUTE, want.kind === "print" ? JSON.stringify(want.delivery) : "", proof ?? "", mode, testMode, want.kind === "print" ? want.quantity : 0).first<PaymentRow>();
+    .bind(row.id, want.kind, amount, want.kind === "card" ? want.tier : "", want.kind === "pdf" || want.kind === "print" ? want.size : "", now - 30 * MINUTE, want.kind === "print" ? JSON.stringify(want.delivery) : "", proof ?? "", mode, testMode, want.kind === "print" ? want.quantity : 0).first<PaymentRow>();
   if (same) return c.json({ payment: paymentView(same), checkoutUrl: same.checkout_url });
 
   const p: PaymentRow = {
-    id: crypto.randomUUID(), card_id: row.id, user_id: user.id, kind: want.kind, tier: want.kind === "card" ? want.tier : null, size: want.kind !== "card" ? want.size : null,
+    id: crypto.randomUUID(), card_id: row.id, user_id: user.id, kind: want.kind, tier: want.kind === "card" ? want.tier : null, size: want.kind === "pdf" || want.kind === "print" ? want.size : null,
     quantity: want.kind === "print" ? want.quantity : null, delivery_json: want.kind === "print" ? JSON.stringify(want.delivery) : null, tracking: null,
     amount_sen: amount, currency: "MYR", status: "pending", provider: mode, provider_id: null, checkout_url: null, fake_result: null,
     proof_json: proof, proof_state: "preparing", amendments: 0, test_mode: testMode,
@@ -161,6 +170,23 @@ cardPaymentRoutes.get("/:id/payments/:pid/pdf", async (c) => {
   } });
 });
 
+/** The finished video, for its owner. */
+cardPaymentRoutes.get("/:id/payments/:pid/video", async (c) => {
+  const db = c.env.DB;
+  const row = await ownedCard(db, c.get("user"), c.req.param("id"));
+  if (!row) return c.json({ error: "not_found" }, 404);
+  const p = await db.prepare("SELECT * FROM payments WHERE id = ? AND card_id = ? AND kind = 'video' AND status = 'paid'").bind(c.req.param("pid"), row.id).first<PaymentRow>();
+  if (!p?.file_key) return c.json({ error: "not_found" }, 404);
+  const obj = await c.env.MEDIA.get(p.file_key);
+  if (!obj) return c.json({ error: "not_found" }, 404);
+  return new Response(obj.body, { headers: {
+    "Content-Type": "video/mp4",
+    "Content-Length": String(obj.size),
+    "Content-Disposition": `attachment; filename="video-${row.slug}.mp4"`,
+    "Cache-Control": "private, no-store"
+  } });
+});
+
 // ---------- the gateway's side (mounted on /api/payments; no session)
 export const paymentRoutes = new Hono<AppEnv>();
 
@@ -212,7 +238,7 @@ adminPaymentRoutes.use("/payments", requireUser, requireAdmin);
 adminPaymentRoutes.get("/payments", async (c) => {
   const kind = c.req.query("kind");
   const open = c.req.query("open") === "1";
-  const where = [kind === "pdf" || kind === "card" || kind === "print" ? `p.kind = '${kind}'` : "1 = 1", open ? "p.status = 'paid' AND p.delivered_at IS NULL" : "1 = 1"].join(" AND ");
+  const where = [kind === "pdf" || kind === "card" || kind === "print" || kind === "video" ? `p.kind = '${kind}'` : "1 = 1", open ? "p.status = 'paid' AND p.delivered_at IS NULL" : "1 = 1"].join(" AND ");
   const rows = (await c.env.DB.prepare(
     `SELECT p.*, c.slug, c.draft_json, u.email FROM payments p JOIN cards c ON c.id = p.card_id JOIN users u ON u.id = p.user_id WHERE ${where} ORDER BY p.created_at DESC LIMIT 200`)
     .all<PaymentRow & { slug: string; draft_json: string; email: string }>()).results;
@@ -233,7 +259,7 @@ adminPaymentRoutes.post("/payments/:pid/proof", async (c) => {
   const next = { sent: "sent", amend: "preparing", approve: "approved" }[body.action];
   const result = await c.env.DB.prepare(`UPDATE payments SET proof_state = ?1, amendments = amendments + ?2,
     delivered_at = CASE WHEN kind = 'pdf' AND ?1 = 'approved' THEN ?3 ELSE delivered_at END
-    WHERE id = ?4 AND kind IN ('pdf','print') AND status = 'paid' AND delivered_at IS NULL
+    WHERE id = ?4 AND kind IN ('pdf','print','video') AND status = 'paid' AND delivered_at IS NULL
     AND proof_state = ?5 AND amendments = ?6 AND amendments + ?2 <= 3`)
     .bind(next, Number(body.action === "amend"), c.get("now"), c.req.param("pid"),
       body.action === "sent" ? "preparing" : "sent", body.round).run();
@@ -258,6 +284,23 @@ adminPaymentRoutes.put("/payments/:pid/pdf", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Uploads the finished video of a paid video order, once the customer approved the draft (the request body is the MP4). */
+adminPaymentRoutes.put("/payments/:pid/video", async (c) => {
+  const db = c.env.DB;
+  const p = await db.prepare("SELECT * FROM payments WHERE id = ? AND kind = 'video' AND status = 'paid'").bind(c.req.param("pid")).first<PaymentRow>();
+  if (!p) return c.json({ error: "not_found" }, 404);
+  if (p.proof_state !== "approved") return c.json({ error: "approval_required" }, 409);
+  const length = Number(c.req.header("Content-Length") || 0);
+  if (length > MAX_VIDEO_BYTES) return c.json({ error: "too_large" }, 413);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.byteLength > MAX_VIDEO_BYTES) return c.json({ error: "too_large" }, 413);
+  if (bytes.byteLength < 12 || String.fromCharCode(...bytes.slice(4, 8)) !== "ftyp") return c.json({ error: "not_mp4" }, 415);   // an MP4 starts with its ftyp box
+  const key = `video/${p.card_id}/${p.id}.mp4`;
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "video/mp4" } });
+  await db.prepare("UPDATE payments SET file_key = ?1, delivered_at = ?2 WHERE id = ?3").bind(key, c.get("now"), p.id).run();
+  return c.json({ ok: true });
+});
+
 /** Printed cards posted: the tracking number (optional), and the order counts as sent. The customer sees it on their card's page. */
 adminPaymentRoutes.post("/payments/:pid/posted", async (c) => {
   const body = await readJson(c, v.strictObject({ tracking: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(60))) }));
@@ -270,7 +313,7 @@ adminPaymentRoutes.post("/payments/:pid/posted", async (c) => {
 
 // Only an explicit staff action on one paid order returns fulfilment details.
 adminPaymentRoutes.post("/payments/:pid/details", recentAdmin, async (c) => {
-  const row = await c.env.DB.prepare("SELECT * FROM payments WHERE id = ? AND status = 'paid' AND kind IN ('pdf','print')")
+  const row = await c.env.DB.prepare("SELECT * FROM payments WHERE id = ? AND status = 'paid' AND kind IN ('pdf','print','video')")
     .bind(c.req.param("pid")).first<PaymentRow>();
   if (!row) return c.json({ error: "not_found" }, 404);
   return c.json({ proof: row.proof_json ? JSON.parse(row.proof_json) : null, delivery: paymentView(row).delivery });

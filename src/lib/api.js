@@ -116,6 +116,7 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     checkout: (id, body) => api(`/api/cards/${enc(id)}/checkout`, { method: "POST", json: body }),
     getPayment: (id, pid) => api(`/api/cards/${enc(id)}/payments/${enc(pid)}`, { fresh: true }),
     paymentPdfUrl: (id, pid) => `${base}/api/cards/${enc(id)}/payments/${enc(pid)}/pdf`,
+    paymentVideoUrl: (id, pid) => `${base}/api/cards/${enc(id)}/payments/${enc(pid)}/video`,
     orderDetails: (id) => api(`/api/admin/payments/${enc(id)}/details`, { method: "POST" }),
     requestContact: (id) => api(`/api/admin/requests/${enc(id)}/contact`, { method: "POST" }),
     adminPayments: (query = "") => api(`/api/admin/payments${query}`, { fresh: true }),
@@ -123,6 +124,11 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     adminMarkPosted: (pid, tracking) => api(`/api/admin/payments/${enc(pid)}/posted`, { method: "POST", json: { tracking } }),
     async adminUploadPdf(pid, file) {
       const res = await send(`${base}/api/admin/payments/${enc(pid)}/pdf`, { method: "PUT", body: file, headers: { "Content-Type": "application/pdf" }, credentials: "same-origin" });
+      if (!res.ok) { const e = new Error(`upload ${res.status}`); e.status = res.status; e.body = await res.json().catch(() => null); throw e; }
+      return res.json();
+    },
+    async adminUploadVideo(pid, file) {
+      const res = await send(`${base}/api/admin/payments/${enc(pid)}/video`, { method: "PUT", body: file, headers: { "Content-Type": "video/mp4" }, credentials: "same-origin" });
       if (!res.ok) { const e = new Error(`upload ${res.status}`); e.status = res.status; e.body = await res.json().catch(() => null); throw e; }
       return res.json();
     },

@@ -63,6 +63,7 @@ binding = "MEDIA"
 bucket_name = "warkah-kad-media"
 
 [env.production.vars]
+PAYMENT_MODE = "live"
 REQUIRE_GUEST_KEYS = "true"
 PUBLIC_ORIGIN = "https://kad.warkah.com.my"
 CARD_HOST = "kad.warkah.com.my"
@@ -116,6 +117,7 @@ binding = "MEDIA"
 bucket_name = "warkah-kad-staging-media"
 
 [env.staging.vars]
+PAYMENT_MODE = "test"
 REQUIRE_GUEST_KEYS = "true"
 PUBLIC_ORIGIN = "https://kad-staging.warkah.com.my"
 CARD_HOST = "kad-staging.warkah.com.my"

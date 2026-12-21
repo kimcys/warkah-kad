@@ -1,0 +1,13 @@
+{
+  "name": "@warkah/ui",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./tokens.css": "./tokens.css"
+  },
+  "scripts": {
+    "sync": "node sync.mjs && node build-catalogue.mjs",
+    "test": "node sync.mjs --check && node build-catalogue.mjs --check"
+  }
+}

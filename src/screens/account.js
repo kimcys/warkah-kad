@@ -43,7 +43,7 @@ export function account({ go, path = [] }) {
       const d = designFor(list, theme);
       if (!d) return;
       box.replaceChildren(
-        h("div", { class: "auth-art", style: `--tone:${toneOf(d)}` }, ["pdf", "print"].includes(q.get("product")) ? printArtwork(d) : artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false })),
+        h("div", { class: "auth-art", style: `--tone:${toneOf(d)}` }, ["pdf", "print", "video"].includes(q.get("product")) ? printArtwork(d) : artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false })),
         h("p", { class: "overline" }, t("Pilihan anda")),
         h("h2", {}, d.name), h("p", { class: "quiet" }, [designLine(d), tier ? t("Pakej {tier}", { tier: tier.label }) : ""].filter(Boolean).join(" · ")),
         h("p", { class: "quiet" }, t("Pilihan ini disimpan semasa anda log masuk. Draf hanya dicipta selepas anda mengesahkannya.")));

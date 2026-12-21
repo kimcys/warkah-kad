@@ -436,6 +436,10 @@
   padding: 0; min-height: 0; overflow: hidden; aspect-ratio: 1080 / 750; width: 100%;
 }
 .design-thumb:has(.print-artwork) { width: min(32%, 142px); }
+.design-thumb img.print-artwork {
+  width: 100%; aspect-ratio: 1080 / 750; object-position: 50% 59.42%;
+  border-radius: 0; box-shadow: none;
+}
 .sample-stage:has(.print-artwork) > a { display: block; width: 100%; }
 .mycard-art img.print-artwork { position: static; transform: none; width: 100%; height: auto; }
 .poster-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -469,3 +473,18 @@
   .pack-controls button { height: 38px; }
   .pack-controls select { font-size: .8125rem; padding-inline: 0; }
 }
+
+.cd-form .print-calligraphy { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+.cd-form .print-calligraphy input { width:19px; height:19px; accent-color:var(--wk-ink); }
+.calendar-label { position:relative; display:flex; gap:2px; align-items:center; }
+.calendar-info { display:grid; place-items:center; width:44px; height:44px; margin-block:-9px; padding:0; border:none; background:none; cursor:help; color:var(--wk-ink); }
+.calendar-info span { border:1.5px solid; border-radius:50%; width:18px; height:18px; font:italic bold 14px/16px Georgia,serif; }
+.calendar-info[aria-expanded=true] span { background:var(--wk-ink); color:white; border-color:var(--wk-ink); }
+.calendar-tip { position:absolute; top:100%; left:0; z-index:12; width:min(100%,360px); padding:16px 18px; background:var(--wk-ink); color:white; border-radius:16px; box-shadow:0 10px 30px #14141422; }
+.calendar-tip p { font:400 14px/1.5 var(--wk-sans); color:inherit; margin:0; }
+.calendar-tip p + p { margin-top:8px; }
+.calendar-tip p:last-child { border-top:1px solid #ffffff40; padding-top:10px; }
+.wardrobe-choices { border:0;padding:0;display:flex;flex-wrap:wrap;gap:10px;min-width:0 }
+.wardrobe-choices label { display:flex;align-items:center;gap:8px;border:1px solid var(--wk-line);border-radius:12px;padding:10px;cursor:pointer }
+.wardrobe-choices svg { width:34px;height:45px;display:block }
+.wardrobe-choices label:has(:checked) { background:var(--wk-soft);border-color:var(--wk-ink) }

@@ -31,10 +31,11 @@ export async function adminStats(db: D1Database, now = Date.now()) {
     one(db, `SELECT COALESCE(SUM(CASE WHEN paid_at >= ?1 THEN amount_sen END), 0) AS window, COALESCE(SUM(CASE WHEN paid_at >= ?2 THEN amount_sen END), 0) AS today,
       COALESCE(SUM(amount_sen), 0) AS ever, COUNT(*) AS orders FROM payments WHERE status = 'paid' AND test_mode = 0`, since, today),
     one(db, `SELECT
-      (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind IN ('pdf','print') AND proof_state = 'preparing') AS draftToSend,
-      (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind IN ('pdf','print') AND proof_state = 'sent') AS withCustomer,
+      (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind IN ('pdf','print','video') AND proof_state = 'preparing') AS draftToSend,
+      (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind IN ('pdf','print','video') AND proof_state = 'sent') AS withCustomer,
       (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind = 'pdf' AND proof_state = 'approved' AND delivered_at IS NULL) AS pdfToUpload,
       (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind = 'print' AND proof_state = 'approved' AND delivered_at IS NULL) AS printToPost,
+      (SELECT COUNT(*) FROM payments WHERE status = 'paid' AND kind = 'video' AND proof_state = 'approved' AND delivered_at IS NULL) AS videoToUpload,
       (SELECT COUNT(*) FROM custom_requests WHERE status = 'new') AS requests,
       (SELECT COUNT(*) FROM cards WHERE status = 'paid' AND product = 'digital') AS paidNotLive`),
     one(db, `SELECT (SELECT COUNT(*) FROM rsvps WHERE created_at >= ?1) AS rsvps, (SELECT COUNT(*) FROM wishes WHERE created_at >= ?1) AS wishes`, since)
@@ -49,7 +50,7 @@ export async function adminStats(db: D1Database, now = Date.now()) {
     return days.map((d) => m.get(d) ?? { n: 0, sen: 0 });
   };
   // Where the cards made in the window are now, per product: still a draft, paid, or live.
-  const funnel: Record<string, { created: number; paid: number; live: number }> = { digital: { created: 0, paid: 0, live: 0 }, pdf: { created: 0, paid: 0, live: 0 }, print: { created: 0, paid: 0, live: 0 } };
+  const funnel: Record<string, { created: number; paid: number; live: number }> = { digital: { created: 0, paid: 0, live: 0 }, pdf: { created: 0, paid: 0, live: 0 }, print: { created: 0, paid: 0, live: 0 }, video: { created: 0, paid: 0, live: 0 } };
   for (const r of products) {
     const f = funnel[String(r.product ?? "digital")] ?? funnel.digital;
     f.created += n(r.n);
@@ -60,7 +61,7 @@ export async function adminStats(db: D1Database, now = Date.now()) {
   return {
     days, from: days[0], to: days[days.length - 1],
     series: { signups: byDay(signups), cards: byDay(created), published: byDay(published), orders: all30.map((x) => x.n), revenueSen: all30.map((x) => x.sen) },
-    sales: Object.fromEntries((["card", "pdf", "print"] as const).map((k) => { const s = sale(k); return [k, { orders: s.reduce((a, x) => a + x.n, 0), sen: s.reduce((a, x) => a + x.sen, 0) }]; })),
+    sales: Object.fromEntries((["card", "pdf", "print", "video"] as const).map((k) => { const s = sale(k); return [k, { orders: s.reduce((a, x) => a + x.n, 0), sen: s.reduce((a, x) => a + x.sen, 0) }]; })),
     totals: { users: n(totals.users), cards: n(totals.cards), live: n(totals.live), orders: n(revenue.orders), revenueSen: n(revenue.ever), windowSen: n(revenue.window), todaySen: n(revenue.today),
       signups: byDay(signups).reduce((a, b) => a + b, 0), created: byDay(created).reduce((a, b) => a + b, 0), published: byDay(published).reduce((a, b) => a + b, 0) },
     funnel,

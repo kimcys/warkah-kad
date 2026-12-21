@@ -1,3 +1,4 @@
+import "../vendor/warkah-ui/tokens.css";
 import "./style.css";
 import { h } from "./lib/dom.js";
 import { t } from "./lib/i18n.js";

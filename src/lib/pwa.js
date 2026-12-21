@@ -25,7 +25,7 @@ function headLink(rel, href, extra = {}) {
 export function adminApp(on) {
   headLink("manifest", on ? "/brand/pwa/admin.webmanifest" : "");
   const touch = document.head.querySelector('link[rel="apple-touch-icon"]:not([data-app])');
-  if (touch) touch.href = on ? "/brand/pwa/admin-180.png" : "/apple-touch-icon-180.png";
+  if (touch) touch.href = on ? "/brand/pwa/admin-180.png" : "/apple-touch-icon-180.png?v=seal-w";
   if (on && "serviceWorker" in navigator) navigator.serviceWorker.register("/admin-sw.js", { scope: "/app/admin" }).catch(() => {});
 }
 

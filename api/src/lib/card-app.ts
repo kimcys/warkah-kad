@@ -9,7 +9,7 @@ import { namesOf } from "./cards";
 
 export const CARD_APP_FILES = new Set(["admin/app.webmanifest", "admin/sw.js"]);
 
-export type CardAppRow = { slug: string; lang: string | null; live_json: string | null; draft_json: string };
+export type CardAppRow = { slug: string; lang: string | null; locale?: string | null; live_json: string | null; draft_json: string };
 
 const json = (s: string | null) => { try { const v = JSON.parse(s ?? ""); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,19 +19,20 @@ export function cardAppInfo(row: CardAppRow) {
   const card = row.live_json ? json(row.live_json) : json(row.draft_json);
   const names = namesOf(card) || "Warkah Kad";
   const day = /^\d{4}-\d{2}-\d{2}/.exec(String(card.date?.start ?? ""))?.[0] ?? "";
-  const en = (row.lang ?? card.lang) === "en";
-  return { names, day, en };
+  const lang=card.lang ?? row.locale ?? row.lang ?? "ms";
+  const en = lang === "en";
+  return { names, day, en, lang };
 }
 
 export function cardAppManifest(row: CardAppRow) {
-  const { names, en } = cardAppInfo(row);
+  const { names, en, lang } = cardAppInfo(row);
   const scope = `/${row.slug}/admin/`;
   const icon = (size: number, purpose = "any", file = `card-${size}.png`) => ({ src: `/brand/pwa/${file}`, sizes: `${size}x${size}`, type: "image/png", purpose });
   return {
     id: scope, start_url: scope, scope, display: "standalone", orientation: "portrait",
-    name: `${names} · ${en ? "RSVP board" : "Papan RSVP"}`, short_name: names.length <= 24 ? names : names.slice(0, 23) + "…",
-    description: en ? "Your guests' RSVPs, wishes and gifts, on your phone." : "RSVP, ucapan dan hadiah tetamu anda, di telefon anda.",
-    lang: en ? "en" : "ms", background_color: "#F5EFE4", theme_color: "#6B2119",
+    name: `${names} · ${lang==="zh"?"出席回复管理":lang==="ta"?"வருகைப் பதில் பலகை":en ? "RSVP board" : "Papan RSVP"}`, short_name: names.length <= 24 ? names : names.slice(0, 23) + "…",
+    description: lang==="zh"?"在手机上管理宾客回复、祝福与礼物。":lang==="ta"?"உங்கள் தொலைபேசியில் விருந்தினர்களின் வருகைப் பதில்கள், வாழ்த்துகள் மற்றும் பரிசுகள்.":en ? "Your guests' RSVPs, wishes and gifts, on your phone." : "RSVP, ucapan dan hadiah tetamu anda, di telefon anda.",
+    lang, background_color: "#F5EFE4", theme_color: "#6B2119",
     icons: [icon(192), icon(512), icon(512, "maskable", "card-maskable-512.png")]
   };
 }

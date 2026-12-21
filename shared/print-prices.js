@@ -2,6 +2,8 @@
 // Physical-card prices follow the market rate the owner chose (Dec 2026); change them here only.
 export const PRINT_PDF = { label: "PDF A6", priceRM: 15 };
 export const PRINT_SIZE = "A6";
+/** The motion video ("Video gerak"): a 30 s invitation film of the design, 9:16 MP4. Promo: wasRM shown struck through. */
+export const VIDEO = { label: "Video gerak", priceRM: 29, wasRM: 49, seconds: 30 };
 export const PRINT_DIMENSIONS = "105 × 148 mm";
 /** [number of cards, price of the entire pack in RM before shipping] */
 export const PRINT_CARDS = [

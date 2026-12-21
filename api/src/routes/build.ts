@@ -1,3 +1,4 @@
+import { cardLang } from "../lib/cards";
 // The build server's side of the preview job queue. The build server (a separate machine that has the private engine) calls these with
 // `Authorization: Bearer <BUILD_SECRET>`; nothing here is for browsers, and without the secret configured every route answers 503.
 //   POST /claim               takes the oldest queued job: { job, draft, assets } (204 when there is none)
@@ -86,7 +87,7 @@ buildRoutes.post("/claim", async (c) => {
   }
   const assets = await assetsOf(db, card.id);
   return c.json({
-    job: { id: claimed.id, kind: claimed.kind, token: card.preview_token, slug: card.slug, tier: card.tier, addons: addonsOf(card), lang: card.lang, draftVersion: card.draft_version, cardDomain: c.env.CARD_HOST },
+    job: { id: claimed.id, kind: claimed.kind, token: card.preview_token, slug: card.slug, tier: card.tier, addons: addonsOf(card), lang: cardLang(card), draftVersion: card.draft_version, cardDomain: c.env.CARD_HOST },
     draft: parseDraft(card),
     assets: assets.map((a) => ({ path: a.path, bytes: a.bytes, contentType: a.content_type }))
   });

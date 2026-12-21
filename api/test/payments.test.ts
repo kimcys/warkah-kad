@@ -32,7 +32,7 @@ function chip(test = true) {
     if (m) {
       const s = state.get(m[1]);
       if (!s) return Response.json({ detail: "Not found" }, { status: 404 });
-      return Response.json({ id: m[1], status: s.status, is_test: true, purchase: { total: s.total, currency: "MYR" } });
+      return Response.json({ id: m[1], status: s.status, is_test: test, purchase: { total: s.total, currency: "MYR" } });
     }
     throw new Error(`unexpected fetch ${url}`);
   });
@@ -59,6 +59,14 @@ describe("payments: setup", () => {
     const res = await call(h, offEnv, "POST", `/api/cards/${id}/checkout`, { kind: "card", tier: "basic" }, cookie);
     expect(res.status).toBe(503);
     expect((await h.json(res)).error).toBe("payment_unavailable");
+  });
+
+  it("refuses a test purchase in production", async () => {
+    const h = harness();
+    chip(true);
+    const { id, cookie } = await readyCard(h);
+    const res = await call(h, { ...chipEnv, PAYMENT_MODE: "live" }, "POST", `/api/cards/${id}/checkout`, {kind:"pdf",size:"A6",whatsapp:"0123456789"}, cookie);
+    expect(res.status).toBe(503);
   });
 
   it("rejects a live checkout in test mode", async () => {
@@ -177,50 +185,51 @@ describe("payments: the website card's package through CHIP", () => {
 describe("payments: the PDF", () => {
   it("needs a complete card; is bought for RM15, then staff upload the file and the owner downloads it", async () => {
     const h = harness();
-    const gw = chip();
+    const liveEnv = { ...chipEnv, PAYMENT_MODE: "live" };
+    const gw = chip(false);
     const draft = await draftCard(h);
-    expect((await call(h, chipEnv, "POST", `/api/cards/${draft.id}/checkout`, { kind: "pdf", size: "A6", whatsapp: "0123456789" }, draft.cookie)).status).toBe(409);
+    expect((await call(h, liveEnv, "POST", `/api/cards/${draft.id}/checkout`, { kind: "pdf", size: "A6", whatsapp: "0123456789" }, draft.cookie)).status).toBe(409);
 
     const { id, cookie } = await readyCard(h);
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A5", whatsapp: "0123456789" }, cookie)).status).toBe(400);
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A6" }, cookie)).status).toBe(400);
-    const out = await h.json(await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A6", whatsapp: "0123456789" }, cookie));
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A5", whatsapp: "0123456789" }, cookie)).status).toBe(400);
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A6" }, cookie)).status).toBe(400);
+    const out = await h.json(await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A6", whatsapp: "0123456789" }, cookie));
     expect(gw.made[0].purchase.products[0]).toMatchObject({ price: 1500 });
     expect(gw.made[0].purchase.products[0].name).toContain("A6");
     gw.state.get([...gw.state.keys()][0])!.status = "paid";
-    const st = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    const st = await h.json(await call(h, liveEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
     expect(st.payment).toMatchObject({ status: "paid", kind: "pdf", size: "A6", delivered: false });
     expect((await cardRow(id))?.status).toBe("draft");   // a PDF does not pay for the website card
 
     // nothing to download yet
-    expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/pdf`, undefined, cookie)).status).toBe(404);
+    expect((await call(h, liveEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/pdf`, undefined, cookie)).status).toBe(404);
 
     // staff: the open PDF orders, and the upload (only a PDF)
     const staff = `adm-${uniq()}@example.com`;
     const sc = await h.signIn(staff);
     await grantTestAdmin(staff);
-    expect((await call(h, chipEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, cookie)).status).toBe(403);
-    const list = await h.json(await call(h, chipEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, sc));
+    expect((await call(h, liveEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, cookie)).status).toBe(403);
+    const list = await h.json(await call(h, liveEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, sc));
     expect(list.payments.map((p: any) => p.id)).toContain(out.payment.id);
-    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: c, "Content-Type": "application/pdf", "cf-connecting-ip": h.ip }, body }, chipEnv);
+    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: c, "Content-Type": "application/pdf", "cf-connecting-ip": h.ip }, body }, liveEnv);
     expect((await put(new TextEncoder().encode("hello"))).status).toBe(415);
     expect((await put(new TextEncoder().encode("%PDF-1.7 x"), cookie)).status).toBe(403);
     expect((await put(new TextEncoder().encode("%PDF-1.7 the card"))).status).toBe(409);
     for (const action of ["sent", "approve"]) {
-      expect((await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round: 0 }, sc)).status).toBe(200);
+      expect((await call(h, liveEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round: 0 }, sc)).status).toBe(200);
     }
     expect((await put(new TextEncoder().encode("%PDF-1.7 the card"))).status).toBe(200);
 
-    const after = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments`, undefined, cookie));
+    const after = await h.json(await call(h, liveEnv, "GET", `/api/cards/${id}/payments`, undefined, cookie));
     expect(after.payments.find((p: any) => p.id === out.payment.id).delivered).toBe(true);
-    const dl = await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/pdf`, undefined, cookie);
+    const dl = await call(h, liveEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/pdf`, undefined, cookie);
     expect(dl.status).toBe(200);
     expect(dl.headers.get("content-type")).toBe("application/pdf");
     expect(dl.headers.get("content-disposition")).toMatch(/attachment; filename="kad-.+-A6\.pdf"/);
     expect(await dl.text()).toBe("%PDF-1.7 the card");
     // someone else's account cannot download it
     const other = await h.signIn(`o-${uniq()}@example.com`);
-    expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/pdf`, undefined, other)).status).toBe(404);
+    expect((await call(h, liveEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/pdf`, undefined, other)).status).toBe(404);
   });
 });
 
@@ -283,11 +292,12 @@ describe("payments: printed cards and the products", () => {
 
   it("needs only the names and the event; charges the price list plus posting; staff record it posted", async () => {
     const h = harness();
-    const gw = chip();
+    const liveEnv = { ...chipEnv, PAYMENT_MODE: "live" };
+    const gw = chip(false);
     const cookie = await h.signIn(`pr-${uniq()}@example.com`);
     const made = await h.json(await h.call("POST", "/api/cards", { theme: "lover", product: "print" }, cookie));
     const id = made.card.id;
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 100, delivery }, cookie)).status).toBe(409);
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 100, delivery }, cookie)).status).toBe(409);
     // the names and the event, no photos
     await h.call("PATCH", `/api/cards/${id}`, { baseVersion: 1, patch: {
       couple: { first: "groom", groom: { name: "Muhammad Aiman", full: "bin Azahari", short: "Aiman" }, bride: { name: "Nurul Alyana", full: "binti Che Aman", short: "Alyana" } },
@@ -296,37 +306,44 @@ describe("payments: printed cards and the products", () => {
     } }, cookie);
     const card = (await h.json(await h.call("GET", `/api/cards/${id}`, undefined, cookie))).card;
     expect(card.printReady).toBe(true);
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A6", whatsapp: "0123456789" }, cookie)).status).toBe(409);
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "pdf", size: "A6", whatsapp: "0123456789" }, cookie)).status).toBe(409);
     expect(card.ready).toBe(false);                       // a website would still need its photo: printed cards do not
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 120, delivery }, cookie)).status).toBe(400);   // not on the list
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 100, delivery: { ...delivery, postcode: "7546" } }, cookie)).status).toBe(400);
-    const out = await h.json(await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 100, delivery }, cookie));
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 120, delivery }, cookie)).status).toBe(400);   // not on the list
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 100, delivery: { ...delivery, postcode: "7546" } }, cookie)).status).toBe(400);
+    const out = await h.json(await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 100, delivery }, cookie));
     expect(gw.made[0].purchase.products[0].price).toBe((115 + 10) * 100);   // 100 x A6 + posting in the Peninsula
-    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A5", quantity: 50, delivery }, cookie)).status).toBe(400);
-    const sabah = await h.json(await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 50, delivery: { ...delivery, state: "Sabah" } }, cookie));
+    expect((await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A5", quantity: 50, delivery }, cookie)).status).toBe(400);
+    const sabah = await h.json(await call(h, liveEnv, "POST", `/api/cards/${id}/checkout`, { kind: "print", size: "A6", quantity: 50, delivery: { ...delivery, state: "Sabah" } }, cookie));
     expect(gw.made[1].purchase.products[0].price).toBe((68 + 15) * 100);
     expect(sabah.payment.id).not.toBe(out.payment.id);
 
     gw.state.get([...gw.state.keys()][0])!.status = "paid";
-    const st = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    const st = await h.json(await call(h, liveEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    const orderStatus = async () => {
+      const list = await h.json(await h.call("GET", "/api/cards", undefined, cookie));
+      const detail = await h.json(await h.call("GET", `/api/cards/${id}`, undefined, cookie));
+      expect(list.cards.find((c: any) => c.id === id).orderStatus).toBe(detail.card.orderStatus);
+      return detail.card.orderStatus;
+    };
+    expect(await orderStatus()).toBe("in_progress");
     expect(st.payment).toMatchObject({ status: "paid", kind: "print", size: "A6", quantity: 100, delivered: false, delivery: { city: "Melaka" } });
 
     const staff = `adm-${uniq()}@example.com`;
     const sc = await h.signIn(staff);
     await grantTestAdmin(staff);
-    const list = await h.json(await call(h, chipEnv, "GET", "/api/admin/payments?kind=print&open=1", undefined, sc));
+    const list = await h.json(await call(h, liveEnv, "GET", "/api/admin/payments?kind=print&open=1", undefined, sc));
     expect(list.payments.map((p: any) => p.id)).toEqual([out.payment.id]);
-    expect((await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, { tracking: "EP123456789MY" }, cookie)).status).toBe(403);
+    expect((await call(h, liveEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, { tracking: "EP123456789MY" }, cookie)).status).toBe(403);
     const proof = async (action: string, round: number, user = sc) =>
-      (await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round }, user)).status;
+      (await call(h, liveEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round }, user)).status;
     expect(list.payments[0].proof).toBeUndefined();
     expect(list.payments[0].delivery).toBeNull();
     const details = `/api/admin/payments/${out.payment.id}/details`;
-    expect((await call(h, chipEnv, "POST", details, {}, cookie)).status).toBe(403);
-    expect((await h.json(await call(h, chipEnv, "POST", details, {}, sc))).proof).toMatchObject({ whatsapp: delivery.phone, venue: { address: "Melaka" } });
+    expect((await call(h, liveEnv, "POST", details, {}, cookie)).status).toBe(403);
+    expect((await h.json(await call(h, liveEnv, "POST", details, {}, sc))).proof).toMatchObject({ whatsapp: delivery.phone, venue: { address: "Melaka" } });
     expect(await proof("sent", 0, cookie)).toBe(403);
     expect(await proof("approve", 0)).toBe(409);
-    expect((await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, {}, sc)).status).toBe(409);
+    expect((await call(h, liveEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, {}, sc)).status).toBe(409);
     for (let round = 0; round < 3; round++) {
       expect(await proof("sent", round)).toBe(200);
       expect(await proof("amend", round)).toBe(200);
@@ -336,8 +353,77 @@ describe("payments: printed cards and the products", () => {
     expect(await proof("amend", 3)).toBe(409);
     expect(await proof("approve", 2)).toBe(409);
     expect(await proof("approve", 3)).toBe(200);
-    expect((await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, { tracking: "EP123456789MY" }, sc)).status).toBe(200);
-    const after = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    expect((await call(h, liveEnv, "POST", `/api/admin/payments/${out.payment.id}/posted`, { tracking: "EP123456789MY" }, sc)).status).toBe(200);
+    const after = await h.json(await call(h, liveEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    expect(await orderStatus()).toBe("completed");
     expect(after.payment).toMatchObject({ delivered: true, tracking: "EP123456789MY" });
+  });
+});
+
+describe("payments: the motion video", () => {
+  it("is a product of its own: names and the event only, RM29 (from RM49), draft rounds on WhatsApp, then staff upload the MP4", async () => {
+    const h = harness();
+    const gw = chip();
+    const cookie = await h.signIn(`vid-${uniq()}@example.com`);
+    const made = await h.json(await h.call("POST", "/api/cards", { theme: "lover", product: "video" }, cookie));
+    expect(made.card.product).toBe("video");
+    const id = made.card.id;
+    // not a website: no package, nothing to publish; not before the names and the event are in
+    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "card", tier: "full" }, cookie)).status).toBe(409);
+    expect((await h.call("POST", `/api/cards/${id}/publish`, {}, cookie)).status).toBe(409);
+    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "video", whatsapp: "0123456789" }, cookie)).status).toBe(409);
+    await h.call("PATCH", `/api/cards/${id}`, { baseVersion: 1, patch: {
+      couple: { first: "groom", groom: { name: "Muhammad Aiman", full: "bin Azahari", short: "Aiman" }, bride: { name: "Nurul Alyana", full: "binti Che Aman", short: "Alyana" } },
+      date: { start: "2030-05-30T11:00:00+08:00", end: "2030-05-30T16:00:00+08:00" },
+      venue: { name: "Rumah Abang Jamil", address: "Melaka" }
+    } }, cookie);
+    expect((await h.json(await h.call("GET", `/api/cards/${id}`, undefined, cookie))).card.printReady).toBe(true);
+    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "video" }, cookie)).status).toBe(400);
+    expect((await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "video", whatsapp: "0123456789", size: "A6" }, cookie)).status).toBe(400);
+
+    const info = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments`, undefined, cookie));
+    expect(info.prices).toMatchObject({ video: 2900, videoWas: 4900 });
+    const out = await h.json(await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "video", whatsapp: "0123456789" }, cookie));
+    expect(gw.made[0].purchase.products[0]).toMatchObject({ price: 2900 });
+    expect(gw.made[0].purchase.products[0].name).toContain("Video gerak");
+    // the same checkout again within half an hour is the same payment
+    expect((await h.json(await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "video", whatsapp: "0123456789" }, cookie))).payment.id).toBe(out.payment.id);
+    gw.state.get([...gw.state.keys()][0])!.status = "paid";
+    const st = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    expect(st.payment).toMatchObject({ status: "paid", kind: "video", size: null, delivered: false, hasVideo: false, proofState: "preparing" });
+    expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, cookie)).status).toBe(404);
+    // an unfinished paid order keeps the card from being deleted
+    expect((await h.call("DELETE", `/api/cards/${id}`, undefined, cookie)).status).toBe(409);
+
+    const staff = `adm-${uniq()}@example.com`;
+    const sc = await h.signIn(staff);
+    await grantTestAdmin(staff);
+    const list = await h.json(await call(h, chipEnv, "GET", "/api/admin/payments?kind=video&open=1", undefined, sc));
+    expect(list.payments.map((p: any) => p.id)).toEqual([out.payment.id]);
+    expect((await h.json(await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/details`, {}, sc))).proof).toMatchObject({ whatsapp: "0123456789", venue: { name: "Rumah Abang Jamil" } });
+    const mp4 = (tail: string) => new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom"), ...new TextEncoder().encode(tail)]);
+    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/video`, { method: "PUT", headers: { Cookie: c, "Content-Type": "video/mp4", "cf-connecting-ip": h.ip }, body }, chipEnv);
+    expect((await put(mp4("film"))).status).toBe(409);              // not before the customer approved the draft
+    const proof = async (action: string, round: number) => (await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round }, sc)).status;
+    for (let round = 0; round < 3; round++) { expect(await proof("sent", round)).toBe(200); expect(await proof("amend", round)).toBe(200); }
+    expect(await proof("sent", 3)).toBe(200);
+    expect(await proof("amend", 3)).toBe(409);                        // three rounds of amendments, like the PDF
+    expect(await proof("approve", 3)).toBe(200);
+    // approving does not deliver a video: the upload does
+    expect((await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie))).payment.delivered).toBe(false);
+    expect((await put(new TextEncoder().encode("%PDF-1.7 not a film"))).status).toBe(415);
+    expect((await put(mp4("film"), cookie)).status).toBe(403);
+    expect((await put(mp4("the film"))).status).toBe(200);
+    // the PDF upload does not take a video order
+    expect((await h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: sc, "cf-connecting-ip": h.ip }, body: new TextEncoder().encode("%PDF-1.7 x") }, chipEnv)).status).toBe(404);
+
+    const after = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
+    expect(after.payment).toMatchObject({ delivered: true, hasVideo: true, hasPdf: false });
+    const dl = await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, cookie);
+    expect(dl.status).toBe(200);
+    expect(dl.headers.get("content-type")).toBe("video/mp4");
+    expect(dl.headers.get("content-disposition")).toMatch(/attachment; filename="video-.+\.mp4"/);
+    expect(new Uint8Array(await dl.arrayBuffer())).toEqual(mp4("the film"));
+    expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, await h.signIn(`o-${uniq()}@example.com`))).status).toBe(404);
   });
 });

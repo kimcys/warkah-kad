@@ -10,17 +10,20 @@ import { scrollMotion } from "../lib/scroll-motion.js";
 import { homeSeo } from "../lib/seo-site.js";
 import { getApi } from "../lib/api.js";
 import { FAMILIES, artImage, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
-import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS } from "../lib/print-prices.js";
+import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS, VIDEO } from "../lib/print-prices.js";
 import { guidesTeaser } from "../lib/guides-kit.js";
 import { heroArt } from "../lib/hero-art.js";
 import { GUIDES, HOME_GUIDES, MASCOT } from "../lib/guides-content.js";
 
-/** What a design can be bought as: the website (a package), the PDF only, or printed cards. */
+/** What a design can be bought as: the website (a package), the PDF only, printed cards, or the motion video. `was`: a promo's old price, struck through. */
 export const PRODUCT_CHOICES = () => [
   { id: "digital", title: t("Kad digital (laman web)"), sub: t("Satu pautan dengan RSVP, ucapan, lokasi dan atur cara. Pakej Asas atau Premium."), price: t("RM{a} · RM{b}", { a: kit.tiers.find((x) => x.id === "basic")?.priceRM ?? 39, b: kit.tiers.find((x) => x.id === "full")?.priceRM ?? 59 }) },
   { id: "pdf", title: t("PDF sahaja"), sub: t("E-kad PDF A6 sedia cetak, dengan nama dan butiran majlis anda."), price: `RM${PRINT_PDF.priceRM}` },
-  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) }
+  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) },
+  { id: "video", title: t("Video gerak"), sub: t("Video jemputan {s} saat untuk WhatsApp dan media sosial, dengan nama dan butiran majlis anda.", { s: VIDEO.seconds }), price: `RM${VIDEO.priceRM}`, was: `RM${VIDEO.wasRM}` }
 ];
+/** A product's price, with the old one struck through during a promo. */
+export const priceTag = (p) => [p.was ? h("s", { class: "price-was", "aria-label": t("Harga asal {p}", { p: p.was }) }, p.was) : null, p.was ? " " : null, p.price];
 import { COLOUR_FAMILIES, DRESS_COLOURS } from "../lib/dress-palettes.js";
 const MAX_COLOURS = 5;
 // the card address shown in the examples on this page
@@ -109,7 +112,7 @@ export function openDesign(d, { onUse, useLabel = "", note = "" } = {}) {
           h("p", { class: "product-pick-head" }, t("Pilih cara anda mahu rekaan ini")),
           ...PRODUCT_CHOICES().map((p, i) => h("button", { type: "button", class: `product-opt${i === 0 ? " main" : ""}`, onclick: () => { dialog.close(); onUse?.(d, p.id); } },
             h("span", { class: "product-opt-text" }, h("strong", {}, p.title), h("small", {}, p.sub)),
-            h("span", { class: "product-opt-price" }, p.price, icon("arrow"))))) : null,
+            h("span", { class: "product-opt-price" }, ...priceTag(p), icon("arrow"))))) : null,
         h("div", { class: "actions" },
           products ? null : h("button", { type: "button", class: "btn primary", onclick: () => { dialog.close(); onUse?.(d); } }, useLabel, icon("arrow")),
           h("a", { class: "btn light", href: `/preview/${d.theme}-ms/`, target: "_blank", rel: "noopener", hidden: true, "data-sample": d.theme }, icon("play"), t("Lihat contoh e-kad")),
@@ -433,7 +436,7 @@ function home({ go, detail }) {
   const print = h("section", { class: "band shell", id: "cetak" },
     h("div", { class: "band-head" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Cetakan")), t("Untuk tetamu yang mahu kad di tangan.")),
-      h("p", { class: "lede" }, t("Isi butiran majlis dan kami sediakan e-kad PDF untuk semakan melalui WhatsApp. Kedua-dua pilihan termasuk sehingga 3 pusingan pindaan."))),
+      h("p", { class: "lede" }, t("Bayar melalui CHIP. Selepas bayaran disahkan, admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf. Sehingga 3 pusingan pindaan disertakan."))),
     h("div", { class: "print" },
       h("article", { class: "print-card" },
         h("small", {}, t("Cetak sendiri")),
@@ -502,6 +505,10 @@ function home({ go, detail }) {
   return h("div", { class: "home" },
     hero,
     stats,
+    h("section", { class: "band shell", id: "tradisi" },
+      h("div", { class: "band-head" },
+        h("h2", { class: "two-tone" }, t("Untuk majlis Melayu, Cina dan India")),
+        h("p", { class: "lede" }, t("Raikan adat keluarga anda dengan kad digital, PDF, kad fizikal atau video jemputan. Pilih tajuk majlis, bahasa dan kalendar yang sesuai.")))),
 
     h("section", { class: "band shell", id: "cara" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Cara ia berfungsi")), pen(t("Tiga langkah, satu pautan."))),
@@ -597,7 +604,7 @@ export function catalogView({ go, detail, inApp = false }) {
 
   return h("section", { class: "catalog shell", "aria-labelledby": "catalog-title" },
     h("div", { class: "catalog-head" },
-      h("div", {}, h("h1", { id: "catalog-title", tabindex: "-1" }, t("Koleksi reka bentuk")), tierNote),
+      h("div", {}, h("h1", { id: "catalog-title", tabindex: "-1" }, t("Koleksi reka bentuk")), inApp ? null : h("p", { class: "lede" }, t("Untuk majlis Melayu, Cina dan India")), tierNote),
       h("label", { class: "search", for: "catalog-q" }, h("span", { class: "visually-hidden" }, t("Cari nama atau kod rekaan")), icon("search"), input, clear)),
     chips, count, grid,
     h("p", { class: "catalog-foot quiet" }, t("Setiap rekaan menunjukkan muka depan dan belakang. Tekan gambar kecil untuk membuka poster penuh. Nama dan butiran anda menggantikan contoh dalam pratonton peribadi.")),

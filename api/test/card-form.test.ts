@@ -446,3 +446,22 @@ describe("may the customer publish?", () => {
     expect(publishPanelState({ state: "failed" })).toBe("failed");
   });
 });
+
+describe("automatic print wording",()=>{
+  it("freezes the title profile and computed date for staff",async()=>{
+    const {printBrief}=await import("../../shared/print-details.js");
+    const base={theme:"batik-hibiscus-lace",lang:"ms",date:{start:"2027-08-08T11:00:00+08:00"},
+      host:{print:{title:"Tea Ceremony 敬茶",calendar:"chinese",bismillah:true}}};
+    const brief=printBrief(base)!;
+    expect(brief).toMatchObject({symbol:"囍",bismillah:false,calendar:"chinese"});
+    expect(brief.secondary).toContain("七月初七");
+    expect(brief.invitation).not.toContain("Allah");
+    const islamic=printBrief({...base,host:{print:{title:"Majlis Persandingan",calendar:"hijri",bismillah:false}}})!;
+    expect(islamic.bismillah).toBe(true);
+    expect(islamic.greeting).toContain("Assalamualaikum");
+    expect(islamic.secondary).toContain("1449");
+    const tamil=printBrief({...base,host:{print:{title:"Thirumanam திருமணம்",calendar:"tamil"}}})!;
+    expect(tamil.symbol).toBe("வணக்கம்");
+    expect(tamil.secondary).toBe("23 Aadi ஆடி");
+  });
+});

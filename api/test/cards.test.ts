@@ -654,3 +654,59 @@ describe("cards: the daily cleanup", () => {
     expect((await h.call("POST", "/api/cards", {}, again)).status).toBe(201);
   });
 });
+
+describe("pilot invitation wording", () => {
+  it.each(["batik-hibiscus-lace", "flower-petal-meadow", "cute-ribbon-stripes"])("saves and reopens %s", async theme => {
+    const h = harness();
+    const { cookie } = await signedIn(h);
+    const { card, draft } = await newCard(h,cookie,{theme,lang:"en",product:"digital"});
+    expect(draft.host.wording).toEqual({version:2,mode:"islamic",title:"Walimatul Urus",bismillah:true,calendar:"hijri"});
+    const wording = { version:2,mode:"general",title:"Tea Ceremony 敬茶",calendar:"chinese",chinese:"正月初八",brideAlternate:"慧敏",groomAlternate:"அருண்",bismillah:false };
+    expect((await patch(h,cookie,card.id,1,{host:{wording}})).status).toBe(200);
+    const saved = await h.json(await h.call("GET", "/api/cards/"+card.id,undefined,cookie));
+    expect(saved.draft.host.wording).toEqual(wording);
+    expect((await patch(h,cookie,card.id,2,{host:{wording:{mode:"invalid"}}})).status).toBe(400);
+  });
+});
+
+describe("PDF and physical card details",()=>{
+  for(const product of ["pdf","print"]) {
+    it.each(["batik-hibiscus-lace","flower-petal-meadow","cute-ribbon-stripes"])(product+" defaults and alternate calendars for %s",async theme=>{
+      const h=harness();
+      const {cookie}=await signedIn(h);
+      const {card,draft}=await newCard(h,cookie,{theme,product});
+      expect(draft.host.print).toEqual({version:2,mode:"islamic",title:"Walimatul Urus",bismillah:true,calendar:"hijri"});
+      expect(draft.host.wording).toBeUndefined();
+      const print={version:2,mode:"islamic",title:"Tea Ceremony 敬茶",calendar:"chinese",bismillah:false,motherOnly:true};
+      expect((await patch(h,cookie,card.id,1,{host:{print,parents:["Lim Hui Min"]}})).status).toBe(200);
+      const read=async()=>h.json(await h.call("GET","/api/cards/"+card.id,undefined,cookie));
+      const updated=await read();
+      expect(updated.draft.host.print).toEqual(print);
+      expect(updated.status.missing.some((m:any)=>m.path==="host.print.chinese")).toBe(false);
+      expect((await patch(h,cookie,card.id,2,{host:{print:{chinese:"正月初八"}}})).status).toBe(200);
+      const saved=await read();
+      expect(saved.draft.host.print.chinese).toBe("正月初八");
+      expect(saved.status.missing.some((m:any)=>m.path==="host.print.chinese")).toBe(false);
+      expect((await patch(h,cookie,card.id,3,{host:{print:{calendar:"invalid"}}})).status).toBe(400);
+    });
+  }
+});
+
+describe("Chinese and Tamil invitation data",()=>{
+  for(const product of ["digital","pdf","print"]){
+    it.each(["zh","ta"])(product+" saves %s with two families and appearance choices",async lang=>{
+      const h=harness(),{cookie}=await signedIn(h);
+      const {card}=await newCard(h,cookie,{theme:"batik-hibiscus-lace",product,lang});
+      expect(card.lang).toBe(lang);
+      const inviting={mode:"both",groom:["Arun","Meena"],bride:["林父","林母"]};
+      const changes={host:{inviting},couple:{faceTone:{groom:"deep",bride:"medium"}},dressCode:{men:["kurta","tang"],women:["sari","cheongsam"]}};
+      expect((await patch(h,cookie,card.id,1,changes)).status).toBe(200);
+      const saved=await h.json(await h.call("GET","/api/cards/"+card.id,undefined,cookie));
+      expect(saved.card.lang).toBe(lang);
+      expect(saved.draft.host.inviting).toEqual(inviting);
+      expect(saved.draft.couple.faceTone.groom).toBe("deep");
+      expect(saved.draft.dressCode.women).toEqual(["sari","cheongsam"]);
+      expect((await patch(h,cookie,card.id,2,{host:{inviting:{mode:"wrong"}}})).status).toBe(400);
+    });
+  }
+});

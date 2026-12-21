@@ -5,14 +5,18 @@ import { TIERS } from "@warkah/card-kit";
 import { paymentMode, readPurchase, type ChipStatus } from "./chip";
 import type { CardRow } from "./cards";
 
-import { PRINT_PDF } from "../../../shared/print-prices.js";
+import { PRINT_PDF, VIDEO } from "../../../shared/print-prices.js";
 export { printPriceSen, PRINT_SIZE, MY_STATES } from "../../../shared/print-prices.js";
 export const PDF_PRICE_SEN = PRINT_PDF.priceRM * 100;
+export const VIDEO_PRICE_SEN = VIDEO.priceRM * 100;
+export const VIDEO_WAS_SEN = VIDEO.wasRM * 100;
+/** Orders staff prepare from the card's details, with a draft sent through WhatsApp and up to 3 rounds of amendments. */
+export const PROOF_KINDS = ["pdf", "print", "video"] as const;
 export type PaidTier = "basic" | "full";
 
 export interface PaymentRow {
   // Pre-existing orders retain their original size. New checkouts accept A6 only.
-  id: string; card_id: string; user_id: string; kind: "card" | "pdf" | "print"; tier: PaidTier | null; size: "A5" | "A6" | null;
+  id: string; card_id: string; user_id: string; kind: "card" | "pdf" | "print" | "video"; tier: PaidTier | null; size: "A5" | "A6" | null;
   proof_json: string | null; proof_state: "preparing" | "sent" | "approved"; amendments: number; test_mode: number;
   quantity: number | null; delivery_json: string | null; tracking: string | null;
   amount_sen: number; currency: string; status: "pending" | ChipStatus; provider: "chip" | "fake"; provider_id: string | null;
@@ -36,6 +40,7 @@ export function cardPrice(row: CardRow, tier: PaidTier): number | null {
 
 export const productName = (p: Pick<PaymentRow, "kind" | "tier" | "size" | "quantity">, slug: string) =>
   p.kind === "pdf" ? `Kad PDF ${p.size} (${slug})`
+  : p.kind === "video" ? `Video gerak (${slug})`
   : p.kind === "print" ? `Kad fizikal ${p.size} x ${p.quantity}, termasuk penghantaran (${slug})`
   : `Kad digital Warkah Kad, pakej ${tierLabel(p.tier)} (${slug})`;
 
@@ -46,7 +51,7 @@ export function paymentView(p: PaymentRow) {
   return {
     id: p.id, kind: p.kind, tier: p.tier, size: p.size, quantity: p.quantity, amountRM: p.amount_sen / 100, status: p.status,
     createdAt: p.created_at, paidAt: p.paid_at,
-    test: !!p.test_mode, hasPdf: !!p.file_key, proofState: p.proof_state, amendments: p.amendments,
+    test: !!p.test_mode, hasPdf: p.kind !== "video" && !!p.file_key, hasVideo: p.kind === "video" && !!p.file_key, proofState: p.proof_state, amendments: p.amendments,
     delivered: !!p.delivered_at, deliveredAt: p.delivered_at,
     delivery: p.kind === "print" ? deliveryOf(p) : null, tracking: p.tracking,
     checkoutUrl: p.status === "pending" ? p.checkout_url : null

@@ -1,4 +1,4 @@
-import { printSummary } from "../lib/pay-panel.js";
+import { printSummary, orderProgress } from "../lib/pay-panel.js";
 import { confirmDialog } from "../lib/confirm.js";
 import { h, icon, toast } from "../lib/dom.js";
 import { isSignedOut } from "../lib/session.js";
@@ -145,8 +145,9 @@ export async function staffView(ctx) {
           } }, t("Lihat WhatsApp {n}", { n: x.phone })), select, note, save));
       }) : [h("p", { class: "muted" }, t("Belum ada permintaan."))]));
   }
-  // Staff send the PDF and record requests and approval from WhatsApp before dispatch.
+  // Staff send the PDF (or the draft video) and record requests and approval from WhatsApp before dispatch.
   const pdfBox = h("section", { class: "stf-reqs" });
+  const videoBox = h("section", { class: "stf-reqs" });
   const printBox = h("section", { class: "stf-reqs" });
   function proofActions(x, redraw) {
     if (!x.revealed) return h("button", { class: "btn light slim", type: "button", onclick: async (event) => {
@@ -175,13 +176,18 @@ export async function staffView(ctx) {
     } }, label);
     return h("div", { class: "proof-actions" },
       x.proof ? h("details", {}, h("summary", {}, t("Lihat butiran asal")), printSummary(x.proof)) : null,
+      // the film generator (warkah-engine skill warkah-motion-film) renders a customer's video from exactly these details: film.py --order order.json
+      x.kind === "video" && x.proof ? h("button", { type: "button", class: "btn light slim", onclick: async () => {
+        try { await navigator.clipboard.writeText(JSON.stringify(x.proof, null, 1)); toast(t("Butiran disalin. Simpan sebagai order.json untuk film.py."), "check"); }
+        catch { toast(t("Tidak dapat menyalin."), "alert"); }
+      } }, icon("copy"), t("Salin butiran untuk video")) : null,
       h("p", {}, t("Pindaan {n}/3", { n: x.amendments }), " · ",
-        x.proofState === "approved" ? t("Disahkan") : x.proofState === "sent" ? t("Menunggu jawapan") : t("Sediakan PDF")),
+        x.proofState === "approved" ? t("Disahkan") : x.proofState === "sent" ? t("Menunggu jawapan") : x.kind === "video" ? t("Sediakan draf video") : t("Sediakan PDF")),
       h("div", { class: "cd-pv-acts" },
-        number ? h("a", { class: "btn light slim", target: "_blank", rel: "noopener noreferrer", href: `https://wa.me/${number}` }, icon("whatsapp"), number) : null,
-        x.proofState === "preparing" ? action("sent", t("Rekod PDF dihantar melalui WhatsApp")) : null,
+        number ? h("a", { class: "btn light slim", target: "_blank", rel: "noopener noreferrer", href: `https://wa.me/${number}` }, icon("whatsapp"), t("Hubungi pelanggan melalui WhatsApp"), " · ", number) : null,
+        x.proofState === "preparing" ? action("sent", x.kind === "video" ? t("Rekod draf video dihantar melalui WhatsApp") : t("Rekod PDF dihantar melalui WhatsApp")) : null,
         x.proofState === "sent" && x.amendments < 3 ? action("amend", t("Rekod permintaan pindaan")) : null,
-        x.proofState === "sent" ? action("approve", x.kind === "print" ? t("Pelanggan sahkan untuk cetakan") : t("Pelanggan sahkan PDF")) : null), err);
+        x.proofState === "sent" ? action("approve", x.kind === "print" ? t("Pelanggan sahkan untuk cetakan") : x.kind === "video" ? t("Pelanggan sahkan video") : t("Pelanggan sahkan PDF")) : null), err);
   }
   async function drawPrints() {
     let list = [];
@@ -199,7 +205,7 @@ export async function staffView(ctx) {
         return h("div", { class: "stf-req" },
           h("p", {}, h("b", {}, x.names || x.slug), ` · ${x.quantity} × ${x.size} · RM${x.amountRM}${x.test ? " · " + t("ujian") : ""}`),
           h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}`),
-          proofActions(x, drawPrints),
+          orderProgress(x), proofActions(x, drawPrints),
           x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
             x.delivered ? h("span", { class: "badge live" }, t("Sudah dipos")) : null,
             track, h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: posted }, x.delivered ? t("Kemas kini") : t("Tanda sudah dipos")), err));
@@ -222,11 +228,40 @@ export async function staffView(ctx) {
         return h("div", { class: "stf-req" },
           h("p", {}, h("b", {}, x.names || x.slug), ` · PDF ${x.size} · RM${x.amountRM} · /${x.slug}`),
           h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.test ? " · " + t("ujian") : ""}`),
-          proofActions(x, drawPdfs),
+          orderProgress(x), proofActions(x, drawPdfs),
           x.hasProof && x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
             x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null,
             h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasPdf ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
       }) : [h("p", { class: "muted" }, t("Belum ada tempahan PDF."))]));
+  }
+  // The motion video: the draft goes out on WhatsApp (up to 3 rounds), then the approved MP4 is uploaded and the customer downloads it.
+  async function drawVideos() {
+    let list = [];
+    try { list = (await api.adminPayments("?kind=video")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); videoBox.replaceChildren(); return; }
+    const open = list.filter((x) => !x.delivered);
+    videoBox.replaceChildren(h("h3", {}, t("Tempahan video gerak"), " ", h("span", { class: "badge" }, String(open.length))),
+      ...(list.length ? list.slice(0, 30).map((x) => {
+        const file = h("input", { type: "file", accept: "video/mp4", hidden: true });
+        const err = h("span", { class: "err", role: "alert" });
+        const pick = h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasVideo ? t("Ganti video") : t("Muat naik video"));
+        file.addEventListener("change", async () => {
+          const f = file.files?.[0]; if (!f) return;
+          err.textContent = "";
+          pick.disabled = true; pick.textContent = t("Memuat naik…");
+          try { await api.adminUploadVideo(x.id, f); toast(t("Video dihantar kepada pelanggan"), "check"); drawVideos(); }
+          catch (e) {
+            if (isSignedOut(e)) return signIn();
+            pick.disabled = false; pick.textContent = x.hasVideo ? t("Ganti video") : t("Muat naik video");
+            err.textContent = e?.body?.error === "not_mp4" ? t("Fail ini bukan MP4.") : e?.body?.error === "too_large" ? t("Fail terlalu besar (had 95 MB).") : e?.body?.error === "approval_required" ? t("Pelanggan belum mengesahkan draf.") : t("Tidak dapat memuat naik. Cuba lagi.");
+          }
+        });
+        return h("div", { class: "stf-req" },
+          h("p", {}, h("b", {}, x.names || x.slug), ` · ${t("Video gerak")} · RM${x.amountRM} · /${x.slug}`),
+          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.test ? " · " + t("ujian") : ""}`),
+          proofActions(x, drawVideos),
+          x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
+            x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null, pick, file, err));
+      }) : [h("p", { class: "muted" }, t("Belum ada tempahan video gerak."))]));
   }
 
   // ----- Ringkasan: the last 30 days (Malaysian days), and the work waiting. Counts only; no customer details. (api/src/lib/admin-stats.ts)
@@ -255,10 +290,11 @@ export async function staffView(ctx) {
     try { stats = await api.adminStats(); } catch (e) { if (isSignedOut(e)) return signIn(); dashBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan ringkasan."))); return; }
     const s = stats, q = s.queue, f = s.funnel;
     const work = [
-      [q.draftToSend, t("Draf PDF/cetak untuk dihantar"), printBox],
+      [q.draftToSend, t("Draf PDF/cetak/video untuk dihantar"), printBox],
       [q.withCustomer, t("Draf sedang disemak pelanggan"), printBox],
       [q.pdfToUpload, t("PDF untuk dimuat naik"), pdfBox],
       [q.printToPost, t("Kad cetak untuk dipos"), printBox],
+      [q.videoToUpload ?? 0, t("Video untuk dimuat naik"), videoBox],
       [q.requests, t("Permintaan Reka Khas baharu"), reqBox],
       [q.paidNotLive, t("Kad dibayar, belum diterbitkan"), null]
     ];
@@ -272,11 +308,11 @@ export async function staffView(ctx) {
         tile(String(s.totals.created), t("Kad dicipta")),
         tile(String(s.totals.published), t("Kad diterbitkan"), t("{n} sedang live", { n: s.totals.live })),
         tile(String(s.guests.rsvps), t("RSVP tetamu"), t("{n} ucapan", { n: s.guests.wishes }))),
-      h("div", { class: "stf-chart" }, h("div", { class: "stf-chart-head" }, h("b", {}, t("Jualan sehari")), h("span", { class: "muted" }, t("Kad {a} · PDF {b} · Cetak {c}", { a: RM(s.sales.card.sen), b: RM(s.sales.pdf.sen), c: RM(s.sales.print.sen) }))),
+      h("div", { class: "stf-chart" }, h("div", { class: "stf-chart-head" }, h("b", {}, t("Jualan sehari")), h("span", { class: "muted" }, t("Kad {a} · PDF {b} · Cetak {c} · Video {d}", { a: RM(s.sales.card.sen), b: RM(s.sales.pdf.sen), c: RM(s.sales.print.sen), d: RM(s.sales.video?.sen ?? 0) }))),
         bars(s.series.revenueSen, t("Jualan sehari, 30 hari"), RM),
         h("div", { class: "stf-chart-head" }, h("b", {}, t("Kad baharu sehari"))), bars(s.series.cards, t("Kad baharu sehari, 30 hari"))),
       h("div", { class: "stf-funnel" }, h("b", {}, t("Daripada kad yang dicipta dalam 30 hari")),
-        ...[["digital", t("Kad laman web")], ["pdf", t("PDF")], ["print", t("Kad cetak")]].map(([k, label]) => h("div", { class: "stf-fn-row" },
+        ...[["digital", t("Kad laman web")], ["pdf", t("PDF")], ["print", t("Kad cetak")], ["video", t("Video gerak")]].filter(([k]) => f[k]).map(([k, label]) => h("div", { class: "stf-fn-row" },
           h("span", {}, label),
           h("span", {}, t("{n} dicipta", { n: f[k].created })),
           h("span", {}, t("{n} dibayar ({p})", { n: f[k].paid, p: pct(f[k].paid, f[k].created) })),
@@ -288,7 +324,7 @@ export async function staffView(ctx) {
   }
   show(wide(page(header(t("Admin"), back, installAdminButton()),
     h("div", { class: "stf" },
-      dashBox, liveBox, printBox, pdfBox, reqBox,
+      dashBox, liveBox, printBox, pdfBox, videoBox, reqBox,
       h("p", { class: "stf-lead" }, t("Kad yang dibayar melalui CHIP aktif dengan sendirinya. Untuk bayaran di luar talian, cari pelanggan di sini dan tandakan kadnya sudah dibayar.")),
       h("div", { class: "stf-search" }, icon("search"), query, clear), count, results))));
   search();
@@ -297,5 +333,6 @@ export async function staffView(ctx) {
   drawRequests();
   drawPdfs();
   drawPrints();
+  drawVideos();
   requestAnimationFrame(() => query.focus());
 }

@@ -1,3 +1,6 @@
+import { garment, GARMENTS } from "@warkah/card-kit";
+import { invitingHosts } from "@warkah/card-kit";
+import { resolveWording, nameInitial } from "@warkah/card-kit";
 // The live preview in the chosen design: the design's own sample site (/preview/<theme>-<lang>/, built by the engine's `npm run previews`)
 // runs in the phone frame, and the customer's draft is written into it on every change. Nothing of the sample's own couple is kept:
 //   fields     the sample is built with every customer field named in the page (<wk-f data-f="couple.groom.short">, <tspan data-f> in SVG,
@@ -26,8 +29,9 @@ function dateForms(e, lang) {
     const tz = e.date?.timeZone || TZ;
     const s = partsIn(e.date.start, tz), end = e.date.end ? partsIn(e.date.end, tz) : null;
     const day = DAYS[lang][s.weekday], mon = MONTHS[lang][s.m - 1];
+    const native=(lang==="zh" || lang==="ta") ? new Intl.DateTimeFormat(lang==="zh"?"zh-Hans":"ta-MY",{timeZone:tz,day:"numeric",month:"long",year:"numeric"}).format(new Date(e.date.start)) : "";
     Object.assign(out, {
-      long: `${day}, ${s.d} ${mon} ${s.y}`, dmy: `${s.d} ${mon} ${s.y}`, dmyUp: `${s.d} ${mon} ${s.y}`.toUpperCase(), my: `${mon} ${s.y}`,
+      long: native ? native+" "+day : `${day}, ${s.d} ${mon} ${s.y}`, dmy: native || `${s.d} ${mon} ${s.y}`, dmyUp: `${s.d} ${mon} ${s.y}`.toUpperCase(), my: `${mon} ${s.y}`,
       dots: `${pad(s.d)} · ${pad(s.m)} · ${s.y}`, dots2: `${s.d} · ${pad(s.m)} · ${s.y}`, point: `${pad(s.d)}.${pad(s.m)}.${s.y}`, slash: `${pad(s.d)}/${pad(s.m)}/${s.y}`,
       hijri: hijriOf(e.date.start, tz, lang),
       words: end ? `${timeWords(s.h, s.min, lang)} – ${timeWords(end.h, end.min, lang)}` : timeWords(s.h, s.min, lang),
@@ -50,7 +54,7 @@ function fieldValues(d, lang) {
   for (const [who, p] of Object.entries(people)) {
     const prefix = who === "first" || who === "second" ? who : `couple.${who}`;
     for (const k of ["name", "full", "short"]) v[`${prefix}.${k}`] = p[k] || "";
-    v[`${prefix}.short!initial`] = (p.short || p.name || "").trim().charAt(0).toUpperCase();
+    v[`${prefix}.short!initial`] = nameInitial(p.short || p.name);
     htmlToLines(p.parentsHtml || "").forEach((line, i) => { v[`${prefix}.parentsHtml#${i}`] = line; });
   }
   v["couple.hashtag"] = d.couple?.hashtag || "";
@@ -95,6 +99,9 @@ const SECTIONS = {
 
 // Where a field without a place of its own on the card is shown.
 const SECTION_FOR = [
+  [/^host\.wording\.title/, "#home"],
+  [/^host\.wording\.(calendar|chinese|tamil)/, ".section-card.details"],
+  [/^host\.wording/, ".section-card.invitation"],
   [/^date|^venue\.(name|maps|waze)/, "#details, .section-card.details"],
   [/^venue\.art/, ".section-card.venue, #venue"],
   [/^aturcara/, "#programme"],
@@ -128,6 +135,12 @@ export function designLive(index) {
     doc.documentElement.style.scrollbarWidth = "none";
     const style = doc.createElement("style");
     style.textContent = "wk-f{display:inline}.wk-hide{display:none!important}";
+    // The C6 guest opening draws the names after the seal is tapped. Show them
+    // immediately in the editor, including on devices with reduced motion.
+    if (last?.theme === "cute-ribbon-stripes") style.textContent += `
+      html[data-ceremony] .front-opening .front-names .front-name { clip-path:none }
+      html[data-ceremony] .front-opening .front-names .front-amp { opacity:1 }
+    `;
     doc.head.append(style);
     // Only public samples use the demo recording. Editing a field can open this frame automatically.
     const audio = doc.getElementById("bgAudio");
@@ -139,6 +152,12 @@ export function designLive(index) {
       nav?.style.setProperty("--nav-count", nav.querySelectorAll("button").length);
     }
     page = readPage(doc);
+    page.wordingDefaults = {
+      salam:doc.querySelector(".invitation .salam")?.textContent || "",
+      invite:doc.querySelector(".invitation .invite-copy")?.innerHTML || "",
+      honorifics:doc.querySelector(".invitation .honorifics")?.innerHTML || "",
+      thanks:doc.querySelector(".thanks-copy")?.textContent || ""
+    };
     ready = true; opened = false;
     apply();
   });
@@ -233,7 +252,7 @@ export function designLive(index) {
     if (!input) return;
     const limit = Math.min(10, Math.max(1, Math.floor(Number(max) || 2)));
     const label = field.querySelector(".rsvp-stepper-text small");
-    if (label) label.textContent = lang === "en" ? `Max. ${limit}, including you` : `Maksimum ${limit} orang termasuk anda`;
+    if (label) label.textContent = lang==="zh" ? `最多 ${limit} 位（包括您）` : lang==="ta" ? `உங்களையும் சேர்த்து அதிகபட்சம் ${limit} பேர்` : lang === "en" ? `Max. ${limit}, including you` : `Maksimum ${limit} orang termasuk anda`;
     if (input.tagName === "SELECT") {
       const selected = Number(input.value) || 1;
       input.replaceChildren(...Array.from({ length: limit }, (_, i) => new Option(String(i + 1), String(i + 1))));
@@ -385,9 +404,14 @@ export function designLive(index) {
       const id = draft?.couple?.face?.[who] || "";
       for (const box of doc.querySelectorAll(`.mempelai-${who} .face-frame`)) {
         box.dataset.own ??= box.innerHTML;
-        if (box.dataset.face === id) continue;
-        box.innerHTML = id ? doodleFace(id, who === "groom" ? t("Pengantin lelaki") : t("Pengantin perempuan"), true) : box.dataset.own;
+        if (box.dataset.face === id && box.dataset.tone===(mine.couple?.faceTone?.[who] || "paper")) continue;
+        box.innerHTML = id ? doodleFace(id, who === "groom" ? t("Pengantin lelaki") : t("Pengantin perempuan"), true,mine.couple?.faceTone?.[who]) : box.dataset.own;
         box.dataset.face = id;
+        box.dataset.tone=mine.couple?.faceTone?.[who] || "paper";
+        const skin={light:"#f4d4bd",medium:"#bd8b68",deep:"#77513c"}[box.dataset.tone];
+        const svg=box.querySelector("svg");
+        if(skin) svg?.style.setProperty("--face-skin",skin);
+        else svg?.style.removeProperty("--face-skin");
       }
     }
 
@@ -424,9 +448,102 @@ export function designLive(index) {
       }
     }
 
+    const wording = resolveWording(mine, lang);
+    if (wording) {
+      const put = (selector, value) => doc.querySelectorAll(selector).forEach(el => {
+        el.textContent = value;
+        el.style.whiteSpace = "pre-line";
+        el.classList.toggle("wk-hide", !value);
+      });
+      if (mine.host?.wording?.calendar) doc.documentElement.dataset.ceremony = wording.religious ? "islamic" : "general";
+      put(".front-kicker:not(.front-curve), .front-curve.front-kicker textPath, .front-curve.front-kicker .sr-only", wording.title);
+      let title = doc.querySelector(".invitation-title");
+      if (!title && mine.host?.wording?.calendar) {
+        title=doc.createElement("p");title.className="invitation-title";title.dir="auto";
+        doc.querySelector(".invitation .couple-full-names")?.before(title);
+      }
+      put(".invitation-title",wording.title);
+      for (const who of ["groom","bride"]) {
+        const section=doc.querySelector(".mempelai-"+who+" .mempelai-card");
+        if (!section) continue;
+        let line=section.querySelector(".mempelai-alternate");
+        if (!line) {
+          line=doc.createElement("p");line.className="mempelai-alternate";line.dir="auto";
+          section.querySelector(".mempelai-name")?.after(line);
+        }
+        line.textContent=wording.version===2 ? "" : mine.host?.wording?.[who+"Alternate"] || "";
+        line.hidden=!line.textContent;
+      }
+      put(".invitation .salam",wording.greeting);
+      put(".invitation .parents",wording.hosts);
+      const [invite, relation] = doc.querySelectorAll(".invitation .invite-copy");
+      if (invite) { invite.textContent = wording.invitation; invite.style.whiteSpace="pre-line"; }
+      relation?.classList.add("wk-hide");
+      doc.querySelector(".invitation .honorifics")?.classList.add("wk-hide");
+      doc.querySelector(".invitation .bismillah")?.classList.toggle("wk-hide", !wording.bismillah);
+      let alternate = doc.querySelector(".invitation .alternate");
+      if (!alternate) {
+        alternate = doc.createElement("p");
+        alternate.className = "alternate";
+        alternate.dir = "auto";
+        doc.querySelector(".invitation .couple-full-names")?.after(alternate);
+      }
+      put(".invitation .alternate",wording.alternate);
+      const secondary = wording.secondary ? (lang==="zh"?"对应 ":lang==="ta"?"இணையான நாள் ":lang==="en"?"corresponding to ":"bersamaan ")+wording.secondary : "";
+      put(".details-hijri",secondary);
+      put(".invite-date",[db.long,secondary].filter(Boolean).join("\n"));
+      put(".thanks-copy",wording.thanks);
+      if(wording.version===2){
+        put(".invitation-title","");
+        put(".invitation .alternate","");
+        const parents=doc.querySelector(".invitation .parents");
+        if(parents) {
+          parents.replaceChildren(...invitingHosts(mine).map(name=>{
+            const span=doc.createElement("span");span.textContent=name;return span;
+          }));
+          parents.classList.toggle("wk-hide",!parents.childElementCount);
+        }
+        const [copy,relation]=doc.querySelectorAll(".invitation .invite-copy");
+        if(copy){
+          if(wording.religious){copy.innerHTML=page.wordingDefaults.invite;}
+          else {copy.textContent=wording.invitation;}
+          copy.classList.remove("wk-hide");
+        }
+        if(relation){relation.style.whiteSpace="pre-line";relation.textContent=wording.relation;relation.classList.remove("wk-hide");}
+        const honorifics=doc.querySelector(".invitation .honorifics");
+        if(honorifics){honorifics.innerHTML=page.wordingDefaults.honorifics;honorifics.classList.remove("wk-hide");}
+        if(wording.religious){
+          put(".invitation .salam",page.wordingDefaults.salam);
+          put(".thanks-copy",page.wordingDefaults.thanks);
+        }
+        let symbol=doc.querySelector(".invitation .ceremony-symbol");
+        if(!symbol){
+          symbol=doc.createElement("p");
+          doc.querySelector(".invitation .bismillah")?.after(symbol);
+        }
+        symbol.className="ceremony-symbol"+(wording.symbolLang==="ta"?" tamil":"");
+        symbol.textContent=wording.symbol || "";
+        symbol.lang=wording.symbolLang || lang;
+        symbol.hidden=wording.religious;
+      }
+      doc.querySelectorAll(".rsvp-thanks-no").forEach(el=>{
+        el.dataset.originalText ??= el.textContent;
+        el.textContent = wording.religious ? el.dataset.originalText : lang==="zh" ? "谢谢您告知我们。" : lang==="ta" ? "தகவல் தெரிவித்தமைக்கு நன்றி." : lang==="en"
+          ? "Thank you for letting us know." : "Terima kasih kerana memaklumkan kepada kami.";
+      });
+      doc.querySelectorAll("#giftPanel .panel-sub, .gift-intro").forEach(el=>{
+        el.dataset.originalIntro ??= el.textContent;
+        el.textContent = wording.religious ? el.dataset.originalIntro : lang==="zh" ? "您的出席是最好的礼物。" : lang==="ta" ? "உங்கள் வருகையே சிறந்த பரிசு." : lang==="en"
+          ? "Your presence is the best gift." : "Kehadiran anda amat bermakna buat kami.";
+      });
+    }
+    for(const [i,key,fallback] of [[0,"men",["kemeja","sut","melayu"]],[1,"women",["kurung","gaun","kebaya"]]]){
+      const row=doc.querySelectorAll(".dresscode .wardrobe-row")[i];
+      if(row) row.innerHTML=(mine.dressCode?.[key] || fallback).map(id=>"<figure>"+garment(id,GARMENTS.find(g=>g.id===id)?.[lang] || id)+"</figure>").join("");
+    }
     // parts switched off (or with nothing in them yet) are not on the card
     for (const [key, sel] of Object.entries(SECTIONS)) {
-      let off = features[key] === false;
+      let off = features[key] === false || (!mine.host?.wording?.calendar && wording?.religious === false && ["ayat","doa"].includes(key));
       if (key === "gifts") off = features.gifts === false && features.duitnow === false;
       if (key === "dressCode") off = features.dressCode === false || !(mine.dressCode?.colors || []).length;
       if (key === "gallery") off ||= !last.gallery?.length;
@@ -442,6 +559,7 @@ export function designLive(index) {
     updateContacts(doc, mine.contacts || []);
     updateGuests(doc, draft?.rsvp?.maxGuests, lang);
     updatePhotos(doc, last.portraits || {}, last.gallery || [], mine.couple);
+    doc.defaultView?.dispatchEvent(new Event("warkah:preview-updated"));
     if (changedPath) follow(doc, changedPath, mine);
     else { clearTimeout(followTimer); closePreviewPanel(doc); }
   }

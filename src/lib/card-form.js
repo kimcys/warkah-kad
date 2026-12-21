@@ -82,6 +82,9 @@ export function readValue(draft, field) {
     case "parents": {   // "Father<br>&amp; Mother" (or the hosts' [father, mother]) -> { father, mother }
       if (Array.isArray(stored)) {
         const names = stored.filter((n) => typeof n === "string" && n.trim());
+        if (field.parentSettings && names.length === 1 && typeof draft.host?.[field.parentSettings]?.motherOnly === "boolean") {
+          return draft.host[field.parentSettings].motherOnly ? { father:"", mother:names[0] } : { father:names[0], mother:"" };
+        }
         if (names.length === 1 && isMotherName(names[0])) return { father: "", mother: names[0] };
         return { father: names[0] || "", mother: names[1] || "" };
       }
@@ -119,6 +122,7 @@ export function writeValue(draft, field, value) {
       if (field.path === "host.parents") {
         const names = [father, mother].filter(Boolean);
         const patch = { host: { parents: names.length ? names : null } };
+        if (field.parentSettings) patch.host[field.parentSettings] = {motherOnly:!father && !!mother};
         return patch;
       }
       const lines = [father, mother && father ? `& ${mother}` : mother].filter(Boolean);

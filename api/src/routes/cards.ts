@@ -1,9 +1,10 @@
+import { calendars, defaultEcard, defaultPrint, printProduct } from "../../../shared/print-details.js";
 import { Hono } from "hono";
 import { CARD_LIMIT } from "../../../shared/card-limit.js";
 import * as v from "valibot";
-import { OFFERED_FEATURES, THEME_KEYS, TIERS, effectiveFeatures, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
+import { supportsCeremony, wordingSchema, OFFERED_FEATURES, THEME_KEYS, TIERS, effectiveFeatures, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
 import catalogue from "@warkah/card-kit/catalogue.json";
-import { addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
+import { CARD_SELECT, cardLang, addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
 import { UPLOAD_STATUS, inspect, place, ruleFor, unreference } from "../lib/card-assets";
 import { serveObject } from "../lib/media";
 import { deletePrefix, livePrefix, livePreview, newToken, previewView, publishView, type JobRow } from "../lib/previews";
@@ -32,10 +33,25 @@ function wake(c: { env: Cloudflare.Env; executionCtx: { waitUntil(p: Promise<unk
   try { c.executionCtx.waitUntil(wakeBuilder(c.env).catch((e) => console.error("wake builder failed", e))); } catch { /* no execution context (tests): nothing to wake */ }
 }cardRoutes.use("*", requireUser);
 
+const HostInviting = v.strictObject({
+  mode:v.picklist(["first","both","guardians","couple"]),
+  groom:v.optional(v.pipe(v.array(v.pipe(v.string(),v.maxLength(90))),v.maxLength(2))),
+  bride:v.optional(v.pipe(v.array(v.pipe(v.string(),v.maxLength(90))),v.maxLength(2))),
+  guardians:v.optional(v.pipe(v.array(v.pipe(v.string(),v.maxLength(90))),v.maxLength(4)))
+});
+const PrintFields = v.strictObject({
+  version:v.optional(v.literal(2)), mode:v.optional(v.picklist(["islamic","general"])),
+  title:v.optional(v.pipe(v.string(),v.maxLength(80))),
+  alternate:v.optional(v.pipe(v.string(),v.maxLength(120))),
+  bismillah:v.optional(v.boolean()), motherOnly:v.optional(v.boolean()),
+  calendar:v.optional(v.picklist(calendars)), calendarChosen:v.optional(v.boolean()),
+  chinese:v.optional(v.pipe(v.string(),v.maxLength(80))),
+  tamil:v.optional(v.pipe(v.string(),v.maxLength(80)))
+});
 const CreateSchema = v.strictObject({
-  lang: v.optional(v.picklist(["ms", "en"])),
+  lang: v.optional(v.picklist(["ms", "en", "zh", "ta"])),
   tier: v.optional(v.picklist(["basic", "full"])),
-  product: v.optional(v.picklist(["digital", "pdf", "print"])),
+  product: v.optional(v.picklist(["digital", "pdf", "print", "video"])),
   theme: v.optional(v.picklist(THEME_KEYS as unknown as [string, ...string[]]))
 });
 
@@ -51,7 +67,7 @@ const editable = (row: CardRow) => row.status === "draft" || row.status === "pai
 
 cardRoutes.get("/", async (c) => {
   const db = c.env.DB;
-  const rows = await db.prepare("SELECT * FROM cards WHERE owner_user_id = ? AND status != 'archived' ORDER BY updated_at DESC").bind(c.get("user").id).all<CardRow>();
+  const rows = await db.prepare(CARD_SELECT + " WHERE owner_user_id = ? AND status != 'archived' ORDER BY updated_at DESC").bind(c.get("user").id).all<CardRow>();
   // Listing an account takes two queries regardless of the number of drafts.
   const paths = await db.prepare(
     "SELECT a.card_id, a.path FROM card_assets a JOIN cards c ON a.card_id = c.id WHERE c.owner_user_id = ? AND c.status != 'archived'"
@@ -83,20 +99,23 @@ cardRoutes.post("/", async (c) => {
     features: Object.fromEntries(OFFERED_FEATURES.map(({ key }) => [key, required.has(key)]))
   };
   if (body.theme) draft.theme = body.theme;
+  if (supportsCeremony(body.theme)) {
+    draft.host = printProduct(body.product) ? { print:defaultPrint() } : { wording:defaultEcard() };
+  }
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 6; attempt++) {
     const slug = `kad-${randomSuffix(6)}`;                  // a temporary address; the customer picks the real one from their names
     try {
       const inserted = await db
         .prepare(
-          "INSERT INTO cards (id, owner_user_id, slug, lang, draft_json, kit_version, created_at, updated_at, tier, product) " +
-            "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9 " +
+          "INSERT INTO cards (id, owner_user_id, slug, lang, locale, draft_json, kit_version, created_at, updated_at, tier, product) " +
+            "SELECT ?1, ?2, ?3, ?4, ?11, ?5, ?6, ?7, ?7, ?8, ?9 " +
             "WHERE (SELECT COUNT(*) FROM cards WHERE owner_user_id = ?2 AND status != 'archived') < ?10"
         )
-        .bind(id, user.id, slug, lang, JSON.stringify(draft), KIT_VERSION, now, tier, body.product ?? "digital", CARD_LIMIT)
+        .bind(id, user.id, slug, lang==="ms"?"ms":"en", JSON.stringify(draft), KIT_VERSION, now, tier, body.product ?? "digital", CARD_LIMIT,lang)
         .run();
       if (!inserted.meta.changes) return c.json({ error: "card_limit" }, 409);
-      const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(id).first<CardRow>();
+      const row = await db.prepare(CARD_SELECT + " WHERE id = ?").bind(id).first<CardRow>();
       return c.json(await fullView(db, row!), 201);
     } catch (err) {
       if (String((err as Error).message).includes("cards.slug")) continue;
@@ -118,7 +137,7 @@ cardRoutes.delete("/:id", async (c) => {
       WHERE id=?2 AND owner_user_id=?3 AND draft_version=?4 AND status=?5
       AND NOT EXISTS (SELECT 1 FROM card_jobs WHERE card_id=?2 AND state='building')
       AND NOT EXISTS (SELECT 1 FROM payments WHERE card_id=?2 AND
-        ((status='paid' AND kind IN ('pdf','print') AND delivered_at IS NULL)
+        ((status='paid' AND kind IN ('pdf','print','video') AND delivered_at IS NULL)
           OR (status='pending' AND created_at > ?6)))`)
       .bind(c.get("now"), row.id, user.id, row.draft_version, row.status, c.get("now") - 24 * HOUR),
     ...["card_assets", "card_jobs", "rsvps", "wishes", "gift_claims"].map(table =>
@@ -157,7 +176,13 @@ cardRoutes.patch("/:id", async (c) => {
   const previous = parseDraft(row);
   const merged = mergePatch(previous, body.patch) as Record<string, any>;
   if (merged.theme !== undefined && !THEME_KEYS.includes(merged.theme as never)) return c.json({ error: "invalid_input", fields: ["theme"] }, 400);
-  if (merged.lang !== undefined && merged.lang !== "ms" && merged.lang !== "en") return c.json({ error: "invalid_input", fields: ["lang"] }, 400);
+  if (merged.lang !== undefined && !["ms","en","zh","ta"].includes(merged.lang)) return c.json({ error: "invalid_input", fields: ["lang"] }, 400);
+  if (merged.host?.inviting !== undefined && !v.safeParse(HostInviting,merged.host.inviting).success)
+    return c.json({error:"invalid_input",fields:["host.inviting"]},400);
+  if (merged.host?.print !== undefined && !v.safeParse(PrintFields,merged.host.print).success)
+    return c.json({ error:"invalid_input", fields:["host.print"] },400);
+  if (merged.host?.wording !== undefined && !wordingSchema.safeParse(merged.host.wording).success)
+    return c.json({ error: "invalid_input", fields: ["host.wording"] }, 400);
   const badRefs = fileRefProblems(merged);
   if (badRefs.length) return c.json({ error: "invalid_input", fields: badRefs }, 400);
 
@@ -174,16 +199,16 @@ cardRoutes.patch("/:id", async (c) => {
     return c.json({ error: locked.every((k) => offered.has(k)) ? "not_in_tier" : "not_offered", features: locked }, 403);
   }
 
-  const lang = draft.lang === "en" ? "en" : draft.lang === "ms" ? "ms" : row.lang;
+  const lang = ["ms","en","zh","ta"].includes(draft.lang) ? draft.lang : cardLang(row);
   const result = await db
-    .prepare("UPDATE cards SET draft_json = ?, draft_version = draft_version + 1, lang = ?, kit_version = ?, updated_at = ? WHERE id = ? AND draft_version = ?")
-    .bind(json, lang, KIT_VERSION, now, row.id, row.draft_version)
+    .prepare("UPDATE cards SET draft_json = ?, draft_version = draft_version + 1, lang = ?, locale = ?, kit_version = ?, updated_at = ? WHERE id = ? AND draft_version = ?")
+    .bind(json, lang==="ms"?"ms":"en", lang, KIT_VERSION, now, row.id, row.draft_version)
     .run();
   if (result.meta.changes === 0) {
-    const fresh = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>();
+    const fresh = await db.prepare(CARD_SELECT + " WHERE id = ?").bind(row.id).first<CardRow>();
     return c.json({ error: "stale", ...(await fullView(db, fresh!)) }, 409);
   }
-  const saved = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>())!;
+  const saved = (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(row.id).first<CardRow>())!;
   const assets = await assetsOf(db, row.id);
   const status = statusOf(saved, draft, assets);
   return c.json({ version: saved.draft_version, status, changes, card: cardView(saved, draft, status) });
@@ -217,7 +242,7 @@ cardRoutes.put("/:id/slug", async (c) => {
     if (String((err as Error).message).includes("cards.slug")) return c.json({ error: "slug_taken" }, 409);
     throw err;
   }
-  return c.json(await fullView(db, (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>())!));
+  return c.json(await fullView(db, (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(row.id).first<CardRow>())!));
 });
 
 /** An address another card already uses. */
@@ -282,7 +307,7 @@ cardRoutes.post("/:id/assets", async (c) => {
       await c.env.MEDIA.delete(old.r2_key).catch((e) => console.error("card file delete failed", e));
       await db.prepare("DELETE FROM card_assets WHERE id = ?").bind(old.id).run();
     }
-    const saved = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(card.id).first<CardRow>())!;
+    const saved = (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(card.id).first<CardRow>())!;
     const all = await assetsOf(db, card.id);
     const asset = all.find((a) => a.path === path)!;
     const status = statusOf(saved, draft, all);
@@ -312,7 +337,7 @@ cardRoutes.delete("/:id/assets/:assetId", async (c) => {
     void deleted;
     if (updated.meta.changes === 0) continue;
     await c.env.MEDIA.delete(asset.r2_key).catch((e) => console.error("card file delete failed", e));
-    const saved = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(card.id).first<CardRow>())!;
+    const saved = (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(card.id).first<CardRow>())!;
     const status = statusOf(saved, draft, await assetsOf(db, card.id));
     return c.json({ version: saved.draft_version, status, card: cardView(saved, draft, status) });
   }
@@ -361,7 +386,7 @@ cardRoutes.post("/:id/preview", async (c) => {
     await db.prepare("INSERT INTO card_jobs (id, card_id, kind, created_at) VALUES (?, ?, 'preview', ?)").bind(crypto.randomUUID(), row.id, now).run();
   }
   wake(c);
-  const fresh = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>())!;
+  const fresh = (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(row.id).first<CardRow>())!;
   return c.json(previewView(fresh, await latestJob(db, row.id), now), 202);
 });
 
@@ -394,7 +419,7 @@ cardRoutes.post("/:id/unpublish", async (c) => {
     db.prepare("UPDATE cards SET status = 'paid', live_job = NULL, live_version = NULL, updated_at = ?1 WHERE id = ?2 AND status = 'live'").bind(now, row.id)
   ]);
   if (row.live_job) await deletePrefix(c.env.MEDIA, livePrefix(row.slug, row.live_job)).catch((e) => console.error("live delete failed", e));
-  const fresh = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(row.id).first<CardRow>())!;
+  const fresh = (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(row.id).first<CardRow>())!;
   return c.json(publishView(fresh, await latestJob(db, row.id, "publish"), now, originOf(c)));
 });
 

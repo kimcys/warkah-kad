@@ -1,3 +1,4 @@
+import { resolveWording } from "@warkah/card-kit";
 // The live preview beside the builder's form: the customer's own card content, redrawn on every change, in the order the card shows it
 // (cover, invitation, the couple, the day and place with its QR codes, the programme, ayat, dress code, music, RSVP, contacts).
 // It is drawn here in the browser, so it follows every keystroke; the exact artwork of the design comes with the private preview
@@ -35,7 +36,8 @@ export function liveCard() {
     pending = false;
     const { draft = {}, features = {}, lang = "ms", design, song, changedPath } = last;
     const e = completeDraft(structuredClone(draft), { slug: "kad", lang });
-    const on = (k) => features[k] === true;
+    const w = resolveWording(e,lang);
+    const on = (k) => features[k] === true && !(w && !e.host?.wording?.calendar && !w.religious && ["ayat","doa"].includes(k));
     const g = e.couple?.groom || {}, b = e.couple?.bride || {};
     const [first, second] = (e.couple?.first || "groom") === "bride" ? [b, g] : [g, b];
     const sections = [];
@@ -50,7 +52,7 @@ export function liveCard() {
 
     // 1. cover
     sec("cover", "",
-      h("p", { class: "lc-kicker" }, lang === "en" ? "The Wedding of" : "Walimatulurus"),
+      h("p", { class: "lc-kicker" }, w ? w.title : lang === "en" ? "The Wedding of" : "Walimatulurus"),
       h("h2", { class: "lc-names" }, first.short || h("span", { class: "lc-empty" }, t("Nama pendek")), h("span", { class: "lc-amp" }, "&"), second.short || h("span", { class: "lc-empty" }, t("Nama pendek"))),
       dayLong ? h("p", { class: "lc-date" }, dayLong) : hint(t("Tarikh majlis akan dipaparkan di sini.")),
       e.venue?.name ? h("p", { class: "lc-small" }, e.venue.name) : null,
@@ -58,21 +60,24 @@ export function liveCard() {
 
     // 2. the invitation
     sec("undangan", t("Undangan"),
-      h("p", { class: "lc-body" }, lang === "en" ? "With gratitude to Allah, we" : "Dengan penuh kesyukuran, kami"),
-      ...e.host.parents.map((p) => h("p", { class: "lc-strong" }, p)),
-      h("p", { class: "lc-body" }, lang === "en" ? "invite you to the wedding of" : "dengan segala hormatnya menjemput ke majlis perkahwinan"),
+      w?.bismillah && h("p",{dir:"rtl"},"بسم الله الرحمن الرحيم"),
+      h("p", { class: "lc-body" }, w ? w.greeting : lang === "en" ? "With gratitude to Allah, we" : "Dengan penuh kesyukuran, kami"),
+      ...(w ? [w.hosts].filter(Boolean) : e.host.parents).map((p) => h("p", { class: "lc-strong" }, p)),
+      w && w.version!==2 && e.host?.wording?.calendar && h("p",{class:"lc-kicker",dir:"auto"},w.title),
+      h("p", { class: "lc-body" }, w ? w.invitation : lang === "en" ? "invite you to the wedding of" : "dengan segala hormatnya menjemput ke majlis perkahwinan"),
       h("p", { class: "lc-strong" }, [first.name, first.full].filter(Boolean).join(" ") || t("Nama penuh")),
       h("p", { class: "lc-amp small" }, "&"),
-      h("p", { class: "lc-strong" }, [second.name, second.full].filter(Boolean).join(" ") || t("Nama penuh")));
+      h("p", { class: "lc-strong" }, [second.name, second.full].filter(Boolean).join(" ") || t("Nama penuh")), w?.alternate && h("p", {}, w.alternate));
 
     // 3. the couple (Mempelai)
     if (on("mempelai")) {
       const person = (who, p) => h("div", { class: "lc-person" },
         faceArt(e.couple?.face?.[who] || DOODLE_DEFAULTS[who], "", { greet: changedPath === `couple.face.${who}` }),
         h("p", { class: "lc-strong" }, [p.name, p.full].filter(Boolean).join(" ") || t("Nama penuh")),
+        w?.version!==2 && e.host?.wording?.[who+"Alternate"] && h("p",{class:"lc-body",dir:"auto"},e.host.wording[who+"Alternate"]),
         p.parentsHtml ? h("p", { class: "lc-small" }, who === "groom" ? (lang === "en" ? "Son of" : "Putera kepada") : (lang === "en" ? "Daughter of" : "Puteri kepada")) : null,
         p.parentsHtml ? (() => { const x = h("p", { class: "lc-body" }); x.innerHTML = p.parentsHtml; return x; })() : null);
-      sec("mempelai", t("Pengantin"), person("groom", g), person("bride", b));
+      sec("mempelai", t("Pengantin"), ...(w && e.couple?.first==="bride" ? [person("bride", b),person("groom",g)] : [person("groom", g),person("bride", b)]));
     }
 
     // 4. the day and the place, with the drawing and the QR codes
@@ -81,7 +86,7 @@ export function liveCard() {
     const qrMaps = qrImage(e.venue?.maps, refresh), qrWaze = qrImage(e.venue?.waze, refresh);
     sec("tempat", t("Tarikh & tempat"),
       dayLong ? h("p", { class: "lc-strong" }, dayLong) : hint(t("Pilih tarikh dan masa di langkah Majlis.")),
-      when ? h("p", { class: "lc-small" }, hijriOf(e.date.start, e.date.timeZone || "Asia/Kuala_Lumpur", lang)) : null,
+      when ? h("p", { class: "lc-small" }, w ? w.secondary : hijriOf(e.date.start, e.date.timeZone || "Asia/Kuala_Lumpur", lang)) : null,
       when ? h("p", { class: "lc-body" }, `${timeWords(when.h, when.min, lang)}${until ? ` – ${timeWords(until.h, until.min, lang)}` : ""}`) : null,
       art ? h("img", { class: "lc-venue", src: venueSrc(art), alt: "" }) : null,
       e.venue?.name ? h("p", { class: "lc-strong" }, e.venue.name) : hint(t("Nama tempat")),

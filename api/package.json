@@ -7,7 +7,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "migrate:local": "wrangler d1 migrations apply warkah-kad --local",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy --env production",
     "make-admin": "node scripts/make-admin.mjs"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { codeField } from "../../vendor/warkah-ui/index.js";
 import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 
@@ -63,7 +64,7 @@ const RESEND_SECONDS = 60;
 function codeForm({ request, verify }, onDone, fail, clear, onStep) {
   const emailBox = h("input", { class: "input", id: "sign-email", type: "email", inputmode: "email", autocomplete: "email", placeholder: t("nama@contoh.com") });
   const emailErr = h("span", { class: "field-err", role: "alert", hidden: true });
-  const code = h("input", { class: "input code", id: "sign-code", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "••••••", "aria-label": t("Kod 6 digit") });
+  const code = codeField(h, { class: "input code", id: "sign-code", placeholder: "••••••", "aria-label": t("Kod 6 digit") });
   const send = h("button", { class: "btn primary", type: "button" }, t("Hantar kod"));
   const confirm = h("button", { class: "btn primary", type: "button" }, t("Log masuk"));
   const resend = h("button", { class: "linkbtn", type: "button" });
