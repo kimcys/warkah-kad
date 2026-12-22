@@ -26,9 +26,8 @@ PUBLIC_ORIGIN = "https://kad.aimanhakimcy.com"
 # share its origin) or a separate one. Keep in step with CARD_DOMAIN in the engine (src/lib/system-fields.js).
 CARD_HOST = "kad.aimanhakimcy.com"
 # Online payment is CHIP: set CHIP_SECRET_KEY and CHIP_BRAND_ID as secrets (`npx wrangler secret put ...`). In CHIP, no webhook needs registering:
-# each purchase carries its own callback (/api/payments/chip/callback). Without the keys, customers are sent to this WhatsApp number instead
-# (digits only, with country code).
-CONTACT_WHATSAPP = "601165335375"
+# each purchase carries its own callback (/api/payments/chip/callback). Without the keys, the pay panel offers ordering by e-mail instead
+# (hello@warkah.com.my); no phone or WhatsApp number is published (owner, 22 Dec 2026).
 
 # The site itself: the Vite build is served from this Worker, so the pages and the API share one origin (the API refuses cross-origin writes and
 # its session cookie is same-origin). Build first: `npm run build` in the repo root. The Worker answers first for everything except the folders of
@@ -67,7 +66,6 @@ PAYMENT_MODE = "live"
 REQUIRE_GUEST_KEYS = "true"
 PUBLIC_ORIGIN = "https://kad.warkah.com.my"
 CARD_HOST = "kad.warkah.com.my"
-CONTACT_WHATSAPP = "601165335375"
 
 # Run cleanup daily at 04:00 Malaysia time and keep the builder awake while jobs are pending.
 [env.production.triggers]
@@ -121,7 +119,6 @@ PAYMENT_MODE = "test"
 REQUIRE_GUEST_KEYS = "true"
 PUBLIC_ORIGIN = "https://kad-staging.warkah.com.my"
 CARD_HOST = "kad-staging.warkah.com.my"
-CONTACT_WHATSAPP = ""
 
 [env.staging.triggers]
 crons = ["* * * * *", "0 20 * * *"]

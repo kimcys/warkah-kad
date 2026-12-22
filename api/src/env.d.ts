@@ -7,8 +7,6 @@ declare namespace Cloudflare {
     /** Hostname that serves published cards at /<slug>/. Unset = no card host. */
     CARD_HOST?: string;
     PUBLIC_ORIGIN: string;
-    /** WhatsApp number (digits, with country code) customers contact to activate their card while online payment is off. */
-    CONTACT_WHATSAPP?: string;
     /** Secret mixed into one-time code hashes. Required. */
     MIGRATE_GUEST_NAMES?: string;
     GUEST_KEYS?: string;

@@ -11,7 +11,7 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations, REQUIRE_GUEST_KEYS: "true",
-            GUEST_KEYS: JSON.stringify({ active: "test", keys: { test: btoa("x".repeat(32)) } }), OTP_PEPPER: "test-pepper", CONTACT_WHATSAPP: "60100000000",
+            GUEST_KEYS: JSON.stringify({ active: "test", keys: { test: btoa("x".repeat(32)) } }), OTP_PEPPER: "test-pepper",
             EMAIL_MODE: "", RESEND_API_KEY: "", EMAIL_FROM: "", BUILD_SECRET: ""
           }
         }

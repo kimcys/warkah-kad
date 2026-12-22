@@ -1,8 +1,13 @@
 # Read by Cloudflare Workers static assets (api/wrangler.toml [assets]).
+# Security (22 Dec 2026): HTTPS only for a year; pages may be framed only by this site (sign-in and account pages cannot be
+# clickjacked); no <base> or plugin injection. A full script policy is left out: Google sign-in, CHIP and the media hosts need care.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'
 
 # Only the public pages are for search engines; the Worker serves those itself (api/src/routes/site-pages.ts) and sets their
 # headers. Every other file path is sent noindex.
