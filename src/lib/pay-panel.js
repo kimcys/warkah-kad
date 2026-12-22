@@ -8,7 +8,7 @@ import { resolveWording } from "@warkah/card-kit";
 import { fromIso } from "@warkah/card-kit";
 import { h, icon } from "./dom.js";
 import { t } from "./i18n.js";
-import { wa } from "./chrome.js";
+import { mailTo } from "./chrome.js";
 import { MY_STATES, PRINT_CARDS, PRINT_DIMENSIONS, PRINT_PDF, PRINT_SIZE, VIDEO, printQuote } from "./print-prices.js";
 
 export function printSummary(draft, { design, edit, product } = {}) {
@@ -72,7 +72,7 @@ async function go_(api, cardId, body, onError) {
     location.assign(r.checkoutUrl);   // CHIP's payment page (or the pretend one in local testing)
     return true;
   } catch (e) {
-    onError(e?.body?.error === "payment_unavailable" ? t("Pembayaran dalam talian tidak tersedia sekarang. Cuba sebentar lagi atau hubungi kami di WhatsApp.")
+    onError(e?.body?.error === "payment_unavailable" ? t("Pembayaran dalam talian tidak tersedia sekarang. Cuba sebentar lagi atau hubungi kami melalui e-mel.")
       : e?.body?.error === "already_paid" ? t("Pakej ini sudah dibayar.")
       : e?.body?.error === "not_ready" ? t("Lengkapkan semua maklumat wajib kad anda dahulu.")
       : t("Tidak dapat memulakan pembayaran. Cuba lagi."));
@@ -224,7 +224,7 @@ export function orderPanel({ api, card, ready, product = "pdf", compact = false 
       const reorder = info.payments.some((x) => x.kind === product && x.status === "paid") && !again;
       if (isPrint && !reorder && info.online) kids.push(picker.node);
       if (!info.online) {
-        if (isVideo) kids.push(h("a", {class:"btn light slim", href:wa(t("Salam, saya mahu tempah video gerak untuk kad saya: {slug}", {slug:card.slug})), target:"_blank", rel:"noopener noreferrer"}, icon("whatsapp"), t("Tempah melalui WhatsApp")));
+        if (isVideo) kids.push(h("a", {class:"btn light slim", href:mailTo(t("Salam, saya mahu tempah video gerak untuk kad saya: {slug}", {slug:card.slug}))}, icon("envelope"), t("Tempah melalui e-mel")));
         else if (!reorder) kids.push(h("p", {class:"quiet", role:"status"}, t("Bayaran CHIP tidak tersedia buat masa ini. Sila cuba sebentar lagi.")));
       } else if (reorder) {
         if (!isVideo) kids.push(h("button", { type: "button", class: "btn light slim", onclick: () => { again = true; paint(); } }, icon("plus"), t("Tempah lagi")));
@@ -327,7 +327,7 @@ export function paymentPage(ctx, cardId, pid) {
       h("p", { class: "quiet" }, t("Tiada caj dibuat. Anda boleh cuba sekali lagi bila-bila masa.")),
       h("div", { class: "actions" },
         back(p.kind === "card" ? `/app/cards/${cardId}/terbit` : `/app/cards/${cardId}/bayar`, t("Cuba lagi"), true),
-        h("a", { class: "btn light", href: wa(t("Salam, saya ada masalah membuat bayaran untuk kad saya.")), target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp"), t("Hubungi kami"))));
+        h("a", { class: "btn light", href: mailTo(t("Salam, saya ada masalah membuat bayaran untuk kad saya.")) }, icon("envelope"), t("Hubungi kami"))));
   };
   async function load() {
     if (!body.isConnected && tries > 0) return;   // left the page

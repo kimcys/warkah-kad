@@ -8,14 +8,13 @@ import { POLICY_ROUTES } from "./legal-content.js";
 import instagram from "../assets/social/instagram.svg?raw";
 import threads from "../assets/social/threads.svg?raw";
 import tiktok from "../assets/social/tiktok.svg?raw";
-import whatsappSvg from "../assets/contact/whatsapp.svg?raw";
 import emailSvg from "../assets/contact/email.svg?raw";
 import locationSvg from "../assets/contact/location.svg?raw";
 
 const SOCIAL = { instagram, threads, tiktok };
 
-export const WHATSAPP = BUSINESS.whatsapp;   // the same number the API reports as CONTACT_WHATSAPP; shown here so the page needs no request
-export const wa = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
+// No WhatsApp or phone contact on the site for now (owner, 22 Dec 2026): every "contact us" opens an e-mail to Warkah with the message written.
+export const mailTo = (text) => `mailto:${BUSINESS.email}?subject=${encodeURIComponent("Warkah Kad")}&body=${encodeURIComponent(text)}`;
 
 /**
  * A gold pen underline under a headline, as on Warkah Kenang: drawn on like ink the first time it scrolls into view; simply there
@@ -33,7 +32,7 @@ export function pen(text) {
 }
 
 /** The public pages' header links, the same on the landing page and the policy pages. */
-export const PUBLIC_LINKS = (current = "") => [["/#rekaan", t("Koleksi"), current === "rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#soalan", getLang() === "ta" ? "கேள்விகள்" : t("Soalan lazim")]];
+export const PUBLIC_LINKS = (current = "") => [["/#rekaan", t("Koleksi"), current === "rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#video", t("Video gerak")], ["/#soalan", getLang() === "ta" ? "கேள்விகள்" : t("Soalan lazim")]];
 
 /** A link that stays in the app (pushState) but is still a real link: new tab, copy address and keyboard all work. */
 export function navLink(go, href, label, props = {}) {
@@ -128,7 +127,7 @@ export function siteHeader({ go, links = [], actions = [], home = "/", progress 
 /** The footer, as on Warkah Kenang: the brand, Laman, Terma & Polisi and Hubungi kami, then the business line. */
 /**
  * The floating help button, as on Warkah Kenang: the wax seal at the bottom right of the public pages opens a small panel with
- * WhatsApp and e-mail. Nothing is sent until the visitor chooses to; a click outside the panel or Escape closes it.
+ * Warkah's e-mail (no WhatsApp or phone for now). Nothing is sent until the visitor chooses to; a click outside the panel or Escape closes it.
  */
 function floatingContact() {
   const option = (svg, channel, value, href, newTab) => h("a", { class: "fc-link", href, ...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {}), "aria-label": `${channel}: ${value}` },
@@ -137,14 +136,13 @@ function floatingContact() {
     h("div", { class: "fc-head" },
       h("h2", { id: "fc-title", tabindex: "-1" }, t("Hubungi Warkah")),
       h("button", { type: "button", class: "fc-close", "aria-label": t("Tutup"), title: t("Tutup"), onclick: () => dialog.close() }, icon("close"))),
-    h("p", { id: "fc-desc", class: "fc-desc" }, t("Ada soalan? Hubungi kami melalui WhatsApp atau e-mel.")),
+    h("p", { id: "fc-desc", class: "fc-desc" }, t("Ada soalan? Hubungi kami melalui e-mel.")),
     h("div", { class: "fc-options" },
-      option(whatsappSvg, "WhatsApp", BUSINESS.phoneLabel, `https://wa.me/${BUSINESS.whatsapp}`, true),
       option(emailSvg, t("E-mel Warkah"), BUSINESS.email, `mailto:${BUSINESS.email}`, false)));
   const button = h("button", { type: "button", class: "fc-launch", "aria-label": t("Hubungi Warkah"), title: t("Hubungi Warkah"), "aria-haspopup": "dialog", "aria-expanded": "false",
     onclick: () => {
       if (dialog.open) return dialog.close();
-      if (typeof dialog.showModal !== "function") return location.assign(`https://wa.me/${BUSINESS.whatsapp}`);
+      if (typeof dialog.showModal !== "function") return location.assign(`mailto:${BUSINESS.email}`);
       dialog.showModal(); dialog.querySelector("#fc-title").focus(); button.setAttribute("aria-expanded", "true");
     } }, h("img", { src: "/brand/seal-w.webp", alt: "", width: 64, height: 64, draggable: "false" }));
   dialog.addEventListener("close", () => { button.setAttribute("aria-expanded", "false"); if (button.isConnected) button.focus(); });
@@ -169,7 +167,6 @@ export function siteFooter({ go }) {
       col(t("Laman"), navLink(go, "/", t("Utama")), navLink(go, "/#pakej", t("Pakej")), navLink(go, "/#koleksi", t("Koleksi")), navLink(go, "/panduan", t("Panduan & alat")), navLink(go, "/app/cards", t("Log Masuk"))),
       col(t("Terma & Polisi"), navLink(go, POLICY_ROUTES.privacy, t("Notis Privasi")), navLink(go, POLICY_ROUTES.terms, t("Terma & Syarat")), navLink(go, POLICY_ROUTES.refund, t("Polisi Bayaran Balik"))),
       h("div", {}, h("strong", {}, t("Hubungi kami")),
-        h("a", { href: `https://wa.me/${BUSINESS.whatsapp}`, target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp: ${BUSINESS.phoneLabel}` }, contactIcon(whatsappSvg), BUSINESS.phoneLabel),
         h("a", { href: `mailto:${BUSINESS.email}`, "aria-label": `${t("E-mel")}: ${BUSINESS.email}` }, contactIcon(emailSvg), BUSINESS.email),
         h("p", { class: "foot-place" }, contactIcon(locationSvg), h("span", {}, BUSINESS.address))),
       h("div", { class: "site-foot-small" },

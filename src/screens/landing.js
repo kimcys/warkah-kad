@@ -5,11 +5,11 @@ import "../hero-art.css";
 import kit from "@warkah/card-kit/catalogue.json";
 import { h, icon } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
-import { siteFooter, siteHeader, navLink, wa, PUBLIC_LINKS, pen } from "../lib/chrome.js";
+import { siteFooter, siteHeader, navLink, mailTo, PUBLIC_LINKS, pen } from "../lib/chrome.js";
 import { scrollMotion } from "../lib/scroll-motion.js";
 import { homeSeo } from "../lib/seo-site.js";
 import { getApi } from "../lib/api.js";
-import { FAMILIES, artImage, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
+import { FAMILIES, artImage, filmArtwork, openFilm, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
 import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS, VIDEO } from "../lib/print-prices.js";
 import { guidesTeaser } from "../lib/guides-kit.js";
 import { heroArt } from "../lib/hero-art.js";
@@ -76,7 +76,8 @@ const FAQ = [
   [t("Bolehkah saya pilih wajah pengantin dan lukisan tempat?"), t("Boleh, dalam pakej Premium. Pilih daripada 80 wajah lelaki dan 80 wajah perempuan, dan {n} lukisan tempat seperti masjid, rumah kaca atau jeti tasik. Semuanya dilukis dalam warna rekaan anda.", { n: VENUE_ARTS.length })],
   [t("Bolehkah saya lihat rupa kad semasa mengisi butiran?"), t("Boleh. Pratonton langsung di sebelah borang menunjukkan rekaan pilihan anda, dan setiap perubahan (nama, tarikh, tempat, atur cara, warna pakaian, kod QR lokasi) dipaparkan serta-merta. Gambar dan wajah pilihan dipaparkan dalam pratonton peribadi sebelum diterbitkan.")],
   [t("Bolehkah saya pilih ayat Al-Quran dan tema warna pakaian?"), t("Boleh, dalam pakej Premium. Pilih satu daripada {n} ayat tentang perkahwinan, lengkap dengan terjemahan. Untuk tema warna, pilih sehingga lima warna satu demi satu. Warna rekaan kad tidak berubah.", { n: AYAT_LIST.length })],
-  [t("Ada kad bercetak?"), t("Ada. Tempah kad fizikal untuk dapatkan e-kad PDF percuma atau beli PDF sahaja pada harga RM15. Kami hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Cetakan bermula selepas pengesahan anda.")]
+  [t("Ada kad bercetak?"), t("Ada. Tempah kad fizikal untuk dapatkan e-kad PDF percuma atau beli PDF sahaja pada harga RM15. Kami hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Cetakan bermula selepas pengesahan anda.")],
+  [t("Ada video jemputan?"), t("Ada. Video gerak ialah video jemputan {s} saat (MP4 menegak) mengikut rekaan pilihan anda, dengan nama, tarikh dan atur cara majlis. Harga RM{p} (biasa RM{was}). Kami hubungi anda melalui WhatsApp untuk pilihan lagu, kemudian hantar draf dengan sehingga 3 pusingan pindaan.", { s: VIDEO.seconds, p: VIDEO.priceRM, was: VIDEO.wasRM })]
 ];
 
 // the landing page's face showcase: a few of each, spread across the styles (hair, songkok, tudung)
@@ -116,6 +117,8 @@ export function openDesign(d, { onUse, useLabel = "", note = "" } = {}) {
         h("div", { class: "actions" },
           products ? null : h("button", { type: "button", class: "btn primary", onclick: () => { dialog.close(); onUse?.(d); } }, useLabel, icon("arrow")),
           h("a", { class: "btn light", href: `/preview/${d.theme}-ms/`, target: "_blank", rel: "noopener", hidden: true, "data-sample": d.theme }, icon("play"), t("Lihat contoh e-kad")),
+          // the design's 30 s Video gerak, in the same player as the tile's round badge
+          d.film ? h("button", { type: "button", class: "btn light", onclick: (e) => openFilm(d, e.currentTarget) }, icon("play"), t("Tonton video gerak")) : null,
           d.poster ? h("a", { class: "btn light", href: d.poster, target: "_blank", rel: "noopener" }, t("Poster penuh")) : null))));
   // the design's sample e-card website, when it has been built (engine: npm run previews)
   sampleSites().then((set) => { const a = dialog.querySelector("[data-sample]"); if (a && set.has(`${d.theme}-ms`)) a.hidden = false; });
@@ -433,10 +436,34 @@ function home({ go, detail }) {
       h("th", { scope: "row" }, h("a", { href: path, onclick: (event) => { event.preventDefault(); go(path); } }, t("{n} keping", { n }))),
       h("td", {}, `RM${rm}`, icon("arrow")));
   });
+  // ---- the motion video: a design's film playing beside its price ----
+  const filmStage = h("div", { class: "vid-stage" });
+  loadDesigns().then((list) => {
+    const d = list.find((x) => x.code === "B14" && x.film) || list.find((x) => x.film);
+    if (!d) return;
+    filmStage.replaceChildren(filmArtwork(d, { hd: true, lazy: true }),
+      h("button", { type: "button", class: "btn light slim", onclick: (e) => openFilm(d, e.currentTarget) }, icon("sound"), t("Tonton dengan muzik")));
+  });
+  const video = h("section", { class: "band shell", id: "video" },
+    h("div", { class: "band-head" },
+      h("h2", { class: "two-tone" }, h("span", {}, t("Video gerak")), t("Jemputan yang bergerak, untuk WhatsApp dan media sosial.")),
+      h("p", { class: "lede" }, t("Setiap rekaan dalam koleksi ada video gerak {s} saat. Tekan bulatan di atas kad dalam koleksi untuk menontonnya.", { s: VIDEO.seconds }))),
+    h("div", { class: "vid" },
+      filmStage,
+      h("article", { class: "print-card wide" },
+        h("small", {}, t("Video gerak")),
+        h("h3", {}, t("Video jemputan {s} saat", { s: VIDEO.seconds })),
+        priceLine({ priceRM: VIDEO.priceRM, regularPriceRM: VIDEO.wasRM }),
+        h("ul", { class: "ticks" },
+          h("li", {}, icon("check"), t("MP4 menegak 9:16, sedia dikongsi di WhatsApp, Instagram dan TikTok")),
+          h("li", {}, icon("check"), t("Nama, tarikh, tempat dan atur cara majlis anda")),
+          h("li", {}, icon("check"), t("Draf melalui WhatsApp, sehingga 3 pusingan pindaan"))),
+        h("a", { class: "btn primary", href: "/app/cards/new?product=video", onclick: (e) => { e.preventDefault(); go("/app/cards/new?product=video"); } }, t("Tempah video gerak"), icon("arrow")))));
+
   const print = h("section", { class: "band shell", id: "cetak" },
     h("div", { class: "band-head" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Cetakan")), t("Untuk tetamu yang mahu kad di tangan.")),
-      h("p", { class: "lede" }, t("Bayar melalui CHIP. Selepas bayaran disahkan, admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf. Sehingga 3 pusingan pindaan disertakan."))),
+      h("p", { class: "lede" }, t("Selepas bayaran disahkan, admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf. Sehingga 3 pusingan pindaan disertakan."))),
     h("div", { class: "print" },
       h("article", { class: "print-card" },
         h("small", {}, t("Cetak sendiri")),
@@ -476,13 +503,14 @@ function home({ go, detail }) {
 
   const figures = [
     [kit.themes.length, "rekaan beranimasi"], [160, "wajah doodle pengantin"],
-    [VENUE_ARTS.length, "lukisan tempat"], [Math.min(...kit.tiers.map((x) => x.priceRM)), "sekali bayar, tiada langganan", "RM"]
+    [VENUE_ARTS.length, "lukisan tempat"], [Math.min(PRINT_PDF.priceRM, ...kit.tiers.map((x) => x.priceRM)), "", "RM", "serendah"]
   ];
+  // [count, caption, prefix, lead]: the lead is a small word before the figure ("serendah RM15"); only the number counts up
   const stats = h("section", { class: "shell stats", "aria-label": t("Warkah Kad dalam angka") },
-    ...figures.map(([n, label, prefix = ""]) => h("p", {}, h("strong", {}, prefix + n), h("span", {}, t(label)))));
+    ...figures.map(([n, label, prefix = "", lead]) => h("p", {}, h("strong", {}, lead ? h("small", { class: "stat-lead" }, t(lead)) : null, h("b", {}, prefix + n)), label ? h("span", {}, t(label)) : null)));
   loadDesigns().then((list) => {
     figures[0][0] = list.length;
-    const counters = stats.querySelectorAll("strong");
+    const counters = stats.querySelectorAll("strong > b");
     const paint = (progress) => figures.forEach(([n, , prefix = ""], i) => {
       counters[i].textContent = prefix + Math.round(progress * n);
     });
@@ -541,9 +569,10 @@ function home({ go, detail }) {
       h("h2", { class: "two-tone" }, h("span", {}, t("Pakej")), t("Satu bayaran. Tiada langganan.")),
       h("div", { class: "plans" }, ...plans),
       h("p", { class: "plans-foot" }, t("Bina draf dan pratonton tanpa bayaran. Apabila sedia, bayar dalam talian dan butang Terbitkan terus dibuka."), " ",
-        h("a", { href: wa(t("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?")), target: "_blank", rel: "noopener noreferrer" }, t("Tanya di WhatsApp")))),
+        h("a", { href: mailTo(t("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?")) }, t("Tanya melalui e-mel")))),
 
     print,
+    video,
     privacySection(),
 
     // Panduan & alat: the two tools and two guides, with Dovi reading (src/lib/guides-content.js)

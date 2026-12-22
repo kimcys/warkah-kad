@@ -542,3 +542,11 @@ html[lang="ta"] .site-bar-in.shell { max-width: 1440px; width: calc(100% - 40px)
 @media (max-width: 480px) {
   html[lang="ta"] .site-bar-in.shell { width: calc(100% - 24px); }
 }
+
+/* A Video gerak order's preview: the design's film looping, at its phone shape, in place of the A6 pair. */
+video.film-artwork { display: block; width: auto; max-width: 100%; height: min(460px, 62vh); aspect-ratio: 9 / 16; object-fit: cover; border-radius: 12px; background: #e9e4de; box-shadow: var(--wk-shadow-art); }
+:is(.stage-art, .sample-stage, .confirm-art):has(> video.film-artwork, > a > video.film-artwork) { padding: 28px 0; }
+.auth-art video.film-artwork { height: min(420px, 52vh); }
+.design-thumb:has(video.film-artwork) { padding: 6px 0; }
+.design-thumb video.film-artwork { height: auto; width: 56%; border-radius: 4px; }
+.mycard-art video.film-artwork { position: absolute; top: 9%; left: 50%; height: 82%; width: auto; transform: translateX(-50%); border-radius: 8px; }

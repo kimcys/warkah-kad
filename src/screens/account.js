@@ -4,7 +4,7 @@ import { h, icon } from "../lib/dom.js";
 import { getApi } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { siteHeader, navLink } from "../lib/chrome.js";
-import { printArtwork, artImage, designFor, designLine, loadDesigns, toneOf } from "../lib/catalog.js";
+import { printArtwork, filmArtwork, artImage, designFor, designLine, loadDesigns, toneOf } from "../lib/catalog.js";
 import { signInView } from "./signin.js";
 import { staffView } from "./staff.js";
 import { adminApp } from "../lib/pwa.js";
@@ -43,7 +43,7 @@ export function account({ go, path = [] }) {
       const d = designFor(list, theme);
       if (!d) return;
       box.replaceChildren(
-        h("div", { class: "auth-art", style: `--tone:${toneOf(d)}` }, ["pdf", "print", "video"].includes(q.get("product")) ? printArtwork(d) : artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false })),
+        h("div", { class: "auth-art", style: `--tone:${toneOf(d)}` }, q.get("product") === "video" ? filmArtwork(d, { hd: true }) : ["pdf", "print"].includes(q.get("product")) ? printArtwork(d) : artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false })),
         h("p", { class: "overline" }, t("Pilihan anda")),
         h("h2", {}, d.name), h("p", { class: "quiet" }, [designLine(d), tier ? t("Pakej {tier}", { tier: tier.label }) : ""].filter(Boolean).join(" · ")),
         h("p", { class: "quiet" }, t("Pilihan ini disimpan semasa anda log masuk. Draf hanya dicipta selepas anda mengesahkannya.")));

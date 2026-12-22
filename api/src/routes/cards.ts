@@ -126,6 +126,8 @@ cardRoutes.post("/", async (c) => {
 });
 
 // Keep the address reserved and payment history intact. Revoke both links before removing media.
+// Allowed at any time, also while a build runs or an order is unfinished: the order keeps its own copy of the details (proof_json),
+// so staff can still see it, and a build that finishes later finds the card archived and is dropped.
 cardRoutes.delete("/:id", async (c) => {
   const db = c.env.DB, user = c.get("user");
   const row = await ownedCard(db, user, c.req.param("id"));
@@ -134,12 +136,8 @@ cardRoutes.delete("/:id", async (c) => {
     db.prepare(`UPDATE cards SET status='archived', draft_json='{}', draft_version=draft_version+1,
       live_job=NULL, live_json=NULL, live_version=NULL, published_at=NULL,
       preview_token=NULL, preview_job=NULL, preview_expires=NULL, preview_version=NULL, updated_at=?1
-      WHERE id=?2 AND owner_user_id=?3 AND draft_version=?4 AND status=?5
-      AND NOT EXISTS (SELECT 1 FROM card_jobs WHERE card_id=?2 AND state='building')
-      AND NOT EXISTS (SELECT 1 FROM payments WHERE card_id=?2 AND
-        ((status='paid' AND kind IN ('pdf','print','video') AND delivered_at IS NULL)
-          OR (status='pending' AND created_at > ?6)))`)
-      .bind(c.get("now"), row.id, user.id, row.draft_version, row.status, c.get("now") - 24 * HOUR),
+      WHERE id=?2 AND owner_user_id=?3 AND draft_version=?4 AND status=?5`)
+      .bind(c.get("now"), row.id, user.id, row.draft_version, row.status),
     ...["card_assets", "card_jobs", "rsvps", "wishes", "gift_claims"].map(table =>
       db.prepare(`DELETE FROM ${table} WHERE card_id=?1 AND EXISTS (SELECT 1 FROM cards WHERE id=?1 AND status='archived')`).bind(row.id))
   ]);

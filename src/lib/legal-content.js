@@ -7,7 +7,7 @@ export const LEGAL_UPDATED_LABEL = { ms: "17 Disember 2026", en: "17 December 20
 export const POLICY_ROUTES = { privacy: "/privasi", terms: "/terma", refund: "/terma/bayaran-balik" };
 
 const company = `${BUSINESS.name} (${BUSINESS.registration} / ${BUSINESS.registrationAlternate})`;
-const contact = `${BUSINESS.email} · WhatsApp ${BUSINESS.phoneLabel}`;
+const contact = BUSINESS.email;   // the phone number is not shown for now
 const section = (id, ms, en, msText, enText, kind = "p") => ({ id, ms: { h: ms, [kind]: msText }, en: { h: en, [kind]: enText } });
 const doc = (ms, en, msIntro, enIntro, sections) => Object.fromEntries(["ms", "en"].map((lang) => [lang, {
   title: lang === "ms" ? ms : en, intro: lang === "ms" ? msIntro : enIntro, sections: sections.map((s) => ({ id: s.id, ...s[lang] }))

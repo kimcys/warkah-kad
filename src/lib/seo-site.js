@@ -9,7 +9,7 @@ const ORG = {
   "@type": "Organization", "@id": "https://warkah.com.my/#org", name: "Warkah", legalName: "MYKARYA ENTERPRISE",
   url: SITE.origin + "/", logo: SITE.origin + "/brand/primary.png", email: "hello@warkah.com.my",
   address: { "@type": "PostalAddress", addressLocality: "Cyberjaya", addressRegion: "Selangor", addressCountry: "MY" },
-  sameAs: ["https://www.instagram.com/warkahmy", "https://www.threads.com/@warkahmy", "https://www.tiktok.com/@warkah.my"]
+  sameAs: ["https://www.instagram.com/warkah.my", "https://www.threads.com/@warkah.my", "https://www.tiktok.com/@warkah.my"]
 };
 const WEBSITE = { "@type": "WebSite", "@id": SITE.origin + "/#site", url: SITE.origin + "/", name: SITE.name, inLanguage: "ms-MY", publisher: { "@id": ORG["@id"] } };
 const prices = kit.tiers.map((x) => x.priceRM);

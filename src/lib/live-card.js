@@ -112,7 +112,7 @@ export function liveCard() {
         colors.length ? h("div", { class: "dabs lc-dabs" }, ...colors.map((c) => h("span", { class: "palette-dab" }, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, c.label))))
           : hint(t("Pilih sehingga lima warna.")));
     }
-    if (on("music")) sec("music", t("Lagu latar"), song ? h("p", { class: "lc-body lc-song" }, icon("check"), t("Lagu dimuat naik, dimainkan apabila kad dibuka.")) : hint(t("Muat naik lagu MP3 atau M4A.")));
+    if (on("music")) sec("music", t("Lagu latar"), song ? h("p", { class: "lc-body lc-song" }, icon("check"), t("Lagu dimuat naik, dimainkan apabila kad dibuka.")) : h("p", { class: "lc-body lc-song" }, t("Lagu asal Warkah, “Rentak Istana”, dimainkan apabila kad dibuka.")));
     const photo = (src, alt) => h("img", { src, alt, style: "width:100%;max-height:260px;object-fit:contain" });
     const portraits = Object.entries(last.portraits || {}).filter(([, url]) => url);
     if (on("portraits") && portraits.length) sec("portrait", t("Potret pengantin"), ...portraits.map(([who, url]) => photo(url, e.couple?.[who]?.short || "")));

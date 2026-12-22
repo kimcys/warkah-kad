@@ -392,8 +392,6 @@ describe("payments: the motion video", () => {
     const st = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
     expect(st.payment).toMatchObject({ status: "paid", kind: "video", size: null, delivered: false, hasVideo: false, proofState: "preparing" });
     expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, cookie)).status).toBe(404);
-    // an unfinished paid order keeps the card from being deleted
-    expect((await h.call("DELETE", `/api/cards/${id}`, undefined, cookie)).status).toBe(409);
 
     const staff = `adm-${uniq()}@example.com`;
     const sc = await h.signIn(staff);
@@ -425,5 +423,27 @@ describe("payments: the motion video", () => {
     expect(dl.headers.get("content-disposition")).toMatch(/attachment; filename="video-.+\.mp4"/);
     expect(new Uint8Array(await dl.arrayBuffer())).toEqual(mp4("the film"));
     expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, await h.signIn(`o-${uniq()}@example.com`))).status).toBe(404);
+  });
+
+  it("can be deleted by its owner while the order is unfinished; staff still see the order and its details", async () => {
+    const h = harness();
+    const gw = chip();
+    const cookie = await h.signIn(`vdel-${uniq()}@example.com`);
+    const id = (await h.json(await h.call("POST", "/api/cards", { theme: "lover", product: "video" }, cookie))).card.id;
+    await h.call("PATCH", `/api/cards/${id}`, { baseVersion: 1, patch: {
+      couple: { first: "groom", groom: { name: "Muhammad Aiman", full: "bin Azahari", short: "Aiman" }, bride: { name: "Nurul Alyana", full: "binti Che Aman", short: "Alyana" } },
+      date: { start: "2030-05-30T11:00:00+08:00", end: "2030-05-30T16:00:00+08:00" }, venue: { name: "Rumah Abang Jamil", address: "Melaka" }
+    } }, cookie);
+    const out = await h.json(await call(h, chipEnv, "POST", `/api/cards/${id}/checkout`, { kind: "video", whatsapp: "0123456789" }, cookie));
+    gw.state.get([...gw.state.keys()][0])!.status = "paid";
+    expect((await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie))).payment.status).toBe("paid");
+    expect((await h.call("DELETE", `/api/cards/${id}`, undefined, cookie)).status).toBe(200);
+    expect((await h.call("GET", `/api/cards/${id}`, undefined, cookie)).status).toBe(404);
+    const staff = `adm-${uniq()}@example.com`;
+    const sc = await h.signIn(staff);
+    await grantTestAdmin(staff);
+    const list = await h.json(await call(h, chipEnv, "GET", "/api/admin/payments?kind=video&open=1", undefined, sc));
+    expect(list.payments.find((p: any) => p.id === out.payment.id)).toMatchObject({ names: "Aiman & Alyana" });
+    expect((await h.json(await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/details`, {}, sc))).proof).toMatchObject({ whatsapp: "0123456789" });
   });
 });

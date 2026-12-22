@@ -162,11 +162,16 @@
 .film-bubble video { opacity: 0; transition: opacity var(--wk-reveal); }
 .film-bubble video.on { opacity: 1; }
 .film-bubble:hover { transform: scale(1.05); }
-dialog.dlg.film-dlg { width: min(400px, 100vw - 32px); max-width: none; height: fit-content; max-height: calc(100dvh - 32px); margin: auto; padding: 16px; border: 0; border-radius: var(--wk-r-card); background: #111; color: #fff; }
-.film-dlg::backdrop { background: rgba(0, 0, 0, .7); }
-.film-dlg video { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: calc(100dvh - 120px); border-radius: 8px; background: #000; object-fit: contain; }
-.dlg.film-dlg .close { position: absolute; top: 24px; right: 24px; z-index: 1; color: #fff; background: rgba(0, 0, 0, .45); }
-.film-cap { margin-top: 10px; font: 500 .8125rem var(--wk-sans); text-align: center; opacity: .8; }
+/* The large film: the picture floats on the dimmed page, its name above and the sound below, nothing on top of it. */
+dialog.dlg.film-dlg { width: fit-content; max-width: calc(100vw - 32px); height: fit-content; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; overflow: visible; background: none; box-shadow: none; color: #fff; }
+dialog.dlg.film-dlg::backdrop { background: rgba(17, 12, 12, .86); backdrop-filter: blur(4px); }
+.film-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.film-head strong { display: block; font: 600 1rem/1.3 var(--wk-sans); }
+.film-head span { display: block; font: 400 .8125rem/1.4 var(--wk-sans); opacity: .72; }
+.dlg.film-dlg .close { position: static; flex: none; color: #fff; background: rgba(255, 255, 255, .14); }
+.dlg.film-dlg .close:hover { background: rgba(255, 255, 255, .24); }
+.film-dlg video { display: block; width: auto; max-width: 100%; height: min(720px, calc(100dvh - 180px)); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 14px; background: #000; object-fit: cover; box-shadow: 0 24px 60px rgba(0, 0, 0, .45); cursor: pointer; }
+.film-foot { display: flex; justify-content: center; margin-top: 12px; }
 .poster:hover { transform: scale(1.05); }
 .tile-meta { display: flex; align-items: center; gap: 12px; padding: 14px 4px 0; }
 .tile-copy { flex: 1; min-width: 0; }
@@ -224,6 +229,8 @@ img.missing { visibility: hidden; }
 .stats p:first-child { border-left: 0; padding-left: 0; }
 .stats strong { font: 650 clamp(2rem, 3.6vw, 2.75rem)/1 var(--wk-sans); letter-spacing: -.045em; }
 .stats span { font: var(--wk-small); color: var(--wk-muted); }
+.stats strong b { font: inherit; }
+.stats .stat-lead { font: var(--wk-small); letter-spacing: 0; color: var(--wk-muted); margin-right: .4em; vertical-align: .35em; }
 
 /* ---------- Wajah & tempat: the two pickers as the builder shows them ---------- */
 .show { display: grid; gap: 16px; }
@@ -277,11 +284,16 @@ img.missing { visibility: hidden; }
 .print-card h3 { margin: 0; font: 650 1.5rem/1.1 var(--wk-sans); letter-spacing: -.035em; }
 .print-card .ticks { width: 100%; }
 .print-card.wide { background: #fff; box-shadow: inset 0 0 0 1px var(--wk-line); }
+/* Video gerak: the film beside its price */
+.vid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: stretch; }
+.vid-stage { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 420px; padding: 32px 16px; border-radius: var(--wk-r-card); background: var(--wk-soft); }
+.vid-stage video.film-artwork { height: min(480px, 64vh); }
+@media (max-width: 899px) { .vid { grid-template-columns: 1fr; } }
 .price-table { width: 100%; max-height: 380px; overflow: auto; border-radius: var(--wk-r-inner); background: var(--wk-soft); }
 .price-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .price-table th, .price-table td { padding: 11px 18px; text-align: right; border-bottom: 1px solid rgba(0, 0, 0, .06); }
 .price-table th[scope="row"], .price-table thead th:first-child { text-align: left; font-weight: 500; color: var(--wk-ink-2); }
-.price-table thead th { position: sticky; top: 0; background: var(--wk-soft-2); font: 600 .8125rem var(--wk-sans); color: var(--wk-ink); }
+.price-table thead th { position: sticky; top: 0; z-index: 2; background: var(--wk-soft-2); font: 600 .8125rem var(--wk-sans); color: var(--wk-ink); }
 .price-table tbody tr:last-child > * { border-bottom: 0; }
 
 @media (max-width: 899px) {
@@ -423,3 +435,6 @@ img.missing { visibility: hidden; }
 #tradisi + .band { padding-top: clamp(56px, 8vw, 108px); }
 html[lang="ta"] .hero-title { font-size: clamp(1.75rem, 4.3vw, 4rem); }
 html[lang="ta"] .two-tone { font-size: clamp(1.45rem, 3vw, 2.45rem); }
+.film-dlg .film-sound { color: #fff; background: rgba(255, 255, 255, .14); }
+.film-dlg .film-sound:hover { background: rgba(255, 255, 255, .24); }
+.film-dlg .film-sound[aria-pressed="true"] { background: #fff; color: #111; }

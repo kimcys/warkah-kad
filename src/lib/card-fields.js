@@ -328,7 +328,7 @@ function songField(field, { value, onInput, song }) {
   const pick = h("button", { type: "button", class: "btn light slim", onclick: () => input.click() }, "");
   const draw = () => {
     const have = song.current();
-    status.replaceChildren(...[have ? h("span", { class: "cd-ok" }, icon("check"), t("Lagu telah dimuat naik ({kb} KB)", { kb: Math.round(have.bytes / 1024) })) : h("span", { class: "muted" }, t("Belum ada lagu. MP3 atau M4A, kurang 6 MB.")),
+    status.replaceChildren(...[have ? h("span", { class: "cd-ok" }, icon("check"), t("Lagu telah dimuat naik ({kb} KB)", { kb: Math.round(have.bytes / 1024) })) : h("span", { class: "muted" }, t("Lagu asal Warkah, “Rentak Istana”, dimainkan. Muat naik lagu anda sendiri untuk menukarnya (MP3 atau M4A, kurang 6 MB).")),
       have ? h("button", { type: "button", class: "linkbtn bad", onclick: async () => { err.textContent = ""; try { await song.remove(have); } catch (e) { err.textContent = song.message(e); } draw(); } }, t("Buang")) : null].filter(Boolean));
     pick.textContent = have ? t("Tukar lagu") : t("Pilih lagu");
   };

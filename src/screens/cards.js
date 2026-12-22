@@ -20,7 +20,7 @@ import { h, icon, toast } from "../lib/dom.js";
 import { getLang, t } from "../lib/i18n.js";
 import { openSheet } from "../lib/sheet.js";
 import { isSignedOut } from "../lib/session.js";
-import { printArtwork, artImage, designFor, designLine, designTile, FAMILIES, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
+import { printArtwork, filmArtwork, artImage, designFor, designLine, designTile, FAMILIES, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
 import { cardErrorMessage, createAutosaver, expiryText, publishGate, publishPanelState, previewPanelState, previewWorking, nextGiftId, versionedUrl, progressText, readValue, savedText, stepFields, stepStats, writeValue } from "../lib/card-form.js";
 import { eventSchedule, ayatField, culturePill, renderField } from "../lib/card-fields.js";
 import { liveCard } from "../lib/live-card.js";
@@ -107,16 +107,18 @@ async function cardsHome(ctx) {
     return h("div", { class: "group" },
       h("h2", { class: "sec" }, t("Padam {name}?", { name: card.names || card.slug })),
       h("p", {}, t("Kad, gambar, ucapan dan RSVP akan dipadam. Pautan kad akan berhenti berfungsi. Tindakan ini tidak boleh dibatalkan.")),
+      // an order still in progress: say plainly what deleting does to it
+      card.orderStatus === "in_progress" ? h("p", { class: "quiet" }, t("Kad ini ada tempahan yang belum selesai. Selepas dipadam, anda tidak lagi boleh melihat atau memuat turunnya di sini. Hubungi Warkah melalui WhatsApp jika perlu.")) : null,
       err, h("div", { class: "actions" }, h("button", { type: "button", class: "btn light", onclick: close }, t("Batal")), remove));
   });
   const tile = (c) => {
     const d = designFor(designs, c.theme);
     const open = `/app/cards/${c.id}`;
     return h("article", { class: "mycard" },
-      linkTo(ctx, open, h("span", { class: "mycard-art", style: `--tone:${toneOf(d)}` }, c.product && c.product !== "digital" ? printArtwork(d, true) : d ? artImage(d, { alt: "" }) : h("span", { class: "quiet" }, t("Tiada rekaan")), statusBadge(c.orderStatus || c.status))),
+      linkTo(ctx, open, h("span", { class: "mycard-art", style: `--tone:${toneOf(d)}` }, c.product === "video" ? filmArtwork(d, { lazy: true }) : c.product && c.product !== "digital" ? printArtwork(d, true) : d ? artImage(d, { alt: "" }) : h("span", { class: "quiet" }, t("Tiada rekaan")), statusBadge(c.orderStatus || c.status))),
       h("div", { class: "mycard-body" },
         h("h2", {}, linkTo(ctx, open, c.names || t("Kad tanpa nama"))),
-        h("p", { class: "quiet" }, [d ? `${d.name}${d.code ? ` · ${d.code}` : ""}` : t("Rekaan belum dipilih"), c.product && c.product !== "digital" ? productLabel(c.product) : `/${c.slug}`].join(" · ")),
+        h("p", { class: "quiet" }, [d ? d.name : t("Rekaan belum dipilih"), c.product && c.product !== "digital" ? productLabel(c.product) : `/${c.slug}`].join(" · ")),
         h("div", { class: "meter", role: "img", "aria-label": t("{done} daripada {total} siap", c.completeness) }, h("i", { style: `width:${percent(c)}%` })),
         h("p", { class: "small" }, (c.product && c.product !== "digital" ? c.printReady : c.ready) ? t("Semua maklumat wajib lengkap") : t("{done} daripada {total} siap", c.completeness)),
         h("div", { class: "actions" },
@@ -203,7 +205,7 @@ async function newCard(ctx) {
     h("p", { class: "quiet" }, t("Bayar bila kad anda sudah siap. Anda boleh membina dan melihat pratonton dahulu.")));
   const paintProduct = () => {
     quantity.node.hidden = product !== "print";
-    artwork.replaceChildren(product === "digital" ? artImage(d, { alt: d.name, lazy: false }) : printArtwork(d));
+    artwork.replaceChildren(product === "digital" ? artImage(d, { alt: d.name, lazy: false }) : product === "video" ? filmArtwork(d, { hd: true }) : printArtwork(d));
     tierBox.hidden = product !== "digital";
   };
   paintProduct();
@@ -280,7 +282,7 @@ async function cardOverview(ctx, id) {
   show(page(header(card.names || t("Kad tanpa nama"), backTo(ctx, "/app/cards", t("Kad saya")), statusBadge(card.orderStatus || card.status), d ? designLine(d) + ` · ${d.name}` : ""),
     h("div", { class: "overview" },
       h("div", { class: "overview-art" },
-        h("div", { class: "stage-art", style: `--tone:${toneOf(d)}` }, printed ? printArtwork(d) : d ? artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false }) : null),
+        h("div", { class: "stage-art", style: `--tone:${toneOf(d)}` }, card.product === "video" ? filmArtwork(d, { hd: true }) : printed ? printArtwork(d) : d ? artImage(d, { alt: t("Rekaan {name}", { name: d.name }), lazy: false }) : null),
         h("div", { class: "actions" },
           h("button", { type: "button", class: "btn light slim", onclick: () => go(`/app/cards/${id}/${printed ? "pasangan" : "gaya"}`) }, t("Tukar rekaan")),
           live ? h("a", { class: "btn light slim", href: pub.url, target: "_blank", rel: "noopener noreferrer" }, t("Buka kad")) : null)),
@@ -467,10 +469,11 @@ async function cardEditor(ctx, id, stepId) {
         const d = designFor(designs, s.theme);
         if (current === d) return;
         current = d;
-        node.replaceChildren(h("div", { class: "sample-stage" }, d?.poster ? h("a", { href: d.poster, target: "_blank", rel: "noopener", title: t("Poster penuh") }, printArtwork(d)) : printArtwork(d)),
+        const film = product === "video" && d?.film;
+        node.replaceChildren(h("div", { class: "sample-stage" }, film ? filmArtwork(d, { hd: true }) : d?.poster ? h("a", { href: d.poster, target: "_blank", rel: "noopener", title: t("Poster penuh") }, printArtwork(d)) : printArtwork(d)),
           h("div", { class: "sample-copy" }, h("div", { class: "poster-title" }, h("strong", {}, d?.name || t("Contoh rekaan")),
-            d?.poster ? h("a", { href: d.poster, target: "_blank", rel: "noopener", class: "linkbtn" }, t("Poster penuh"), icon("share")) : null),
-            h("p", { class: "quiet" }, product === "video" ? t("Video gerak mengikut rekaan ini, dengan butiran anda dan muzik piano asli Warkah. Draf dihantar melalui WhatsApp.") : t("Contoh depan dan belakang A6. Warkah akan susun butiran anda pada draf PDF."))));
+            film ? null : d?.poster ? h("a", { href: d.poster, target: "_blank", rel: "noopener", class: "linkbtn" }, t("Poster penuh"), icon("share")) : null),
+            h("p", { class: "quiet" }, product === "video" ? t("Video gerak mengikut rekaan ini, dengan butiran anda. Warkah akan menghubungi anda melalui WhatsApp untuk pilihan lagu dan draf video.") : t("Contoh depan dan belakang A6. Warkah akan susun butiran anda pada draf PDF."))));
       } };
     }
     const live = liveCard();
@@ -531,7 +534,7 @@ async function cardEditor(ctx, id, stepId) {
     progress.classList.toggle("done", printed ? !!model.card.printReady : !!model.status?.ready);
     title.textContent = model.card.names || t("Kad baharu");
     const d = design();
-    overline.textContent = [d ? `${d.name}${d.code ? ` · ${d.code}` : ""}` : t("Rekaan belum dipilih"), STATUS_LABEL[model.card.orderStatus || model.card.status] ? t(STATUS_LABEL[model.card.orderStatus || model.card.status]) : ""].filter(Boolean).join(" · ");
+    overline.textContent = [d ? d.name : t("Rekaan belum dipilih"), STATUS_LABEL[model.card.orderStatus || model.card.status] ? t(STATUS_LABEL[model.card.orderStatus || model.card.status]) : ""].filter(Boolean).join(" · ");
     review.hidden = step.id === lastStep;
     const i = steps.findIndex((s) => s.id === step.id);
     prev.disabled = i <= 0;
@@ -736,7 +739,7 @@ async function cardEditor(ctx, id, stepId) {
     } }, t("Tukar rekaan"));
     const node = h("div", { class: "field design-field" },
       h("div", { class: "design-current" },
-        h("div", { class: "design-thumb", style: `--tone:${toneOf(d)}` }, printed ? printArtwork(d) : d ? artImage(d, { alt: "" }) : null),
+        h("div", { class: "design-thumb", style: `--tone:${toneOf(d)}` }, product === "video" ? filmArtwork(d, { lazy: true }) : printed ? printArtwork(d) : d ? artImage(d, { alt: "" }) : null),
         h("div", {}, h("strong", {}, d ? d.name : t("Belum ada rekaan")), d ? h("p", { class: "quiet" }, designLine(d)) : null, themeEntry() && !supportsCeremony(model.draft.theme) ? culturePill(themeEntry().culture) : null, h("div", { class: "actions" }, toggle))),
       more);
     return { node };

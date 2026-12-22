@@ -6,18 +6,18 @@ export const BUSINESS = {
   "address": "Cyberjaya, Selangor",
   "email": "hello@warkah.com.my",
   "whatsapp": "601165335375",
-  "phoneLabel": "+60 11-6533 5375",
+  "phoneLabel": "+60 11-6533 5375",   // not shown on the site for now (owner, 22 Dec 2026): WhatsApp links only
   "origin": "https://kad.warkah.com.my",
   "social": [
     {
       "id": "instagram",
       "label": "Instagram",
-      "url": "https://www.instagram.com/warkahmy"
+      "url": "https://www.instagram.com/warkah.my"
     },
     {
       "id": "threads",
       "label": "Threads",
-      "url": "https://www.threads.com/@warkahmy"
+      "url": "https://www.threads.com/@warkah.my"
     },
     {
       "id": "tiktok",

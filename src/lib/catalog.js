@@ -22,11 +22,12 @@ export const FAMILIES = {
   Batik: family("Batik", "#eee6db")
 };
 /** A design's name and description in the chosen language: the kit writes both in Malay and English. Read when shown, so the
- *  catalogue loaded once still follows the BM | EN switch. */
+ *  catalogue loaded once still follows the BM | EN switch. The name shown is the design's code (V13): the owner chose codes only
+ *  (22 Dec 2026); the written names stay searchable through `names`, and a retired theme without a code keeps its name. */
 function localised(d, th) {
   const msName = th?.label?.ms || d.name;
   return Object.defineProperties(d, {
-    name: { get: () => pick(msName, th?.label?.en), enumerable: true },
+    name: { get: () => d.code || pick(msName, th?.label?.en), enumerable: true },
     label: { get: () => pick(msName, th?.label?.en), enumerable: true },
     description: { get: () => pick(th?.description?.ms || "", th?.description?.en), enumerable: true },
     names: { value: [msName, th?.label?.en].filter(Boolean).join(" ") }
@@ -93,7 +94,8 @@ export function designFor(list, key) {
 export const familyName = (key) => FAMILIES[key]?.name || key;
 export const toneOf = (d) => FAMILIES[d?.family]?.tone || "#f1ebe3";
 /** "Moden · O14", or just the family when the design has no printed code. */
-export const designLine = (d) => [familyName(d.family), d.code].filter(Boolean).join(" · ");
+/** The line under a design's code: its family (the code is the title). */
+export const designLine = (d) => familyName(d.family);
 
 /** The two A6 faces share the centre of the original 1080 × 1440 poster. */
 export function printArtwork(d, lazy = false) {
@@ -102,6 +104,21 @@ export function printArtwork(d, lazy = false) {
   image.classList.add("print-artwork");
   image.addEventListener("error", () => image.classList.remove("print-artwork"), { once: true });
   return image;
+}
+
+/**
+ * A Video gerak order's preview: the design's 30 s film, silent, playing in a loop that never stops (its cover still until it
+ * loads). `hd` uses the sharp 720p copy for the large previews. Designs without a film show the A6 pair instead.
+ */
+export function filmArtwork(d, { hd = false, lazy = false } = {}) {
+  if (!d?.film) return printArtwork(d, lazy);
+  const still = !reduce.matches;
+  const video = h("video", { class: "film-artwork", src: (hd && d.filmHd) || d.film, poster: d.filmStill || "", muted: true, loop: true, playsinline: true,
+    autoplay: still, preload: lazy ? "metadata" : "auto", "aria-label": t("Video gerak {name}", { name: d.name }) });
+  video.muted = video.defaultMuted = video.loop = video.playsInline = true;
+  // a browser that blocks autoplay or pauses the film off screen: start it again when it comes back
+  if (still) video.addEventListener("pause", () => { if (!document.hidden && video.isConnected) video.play().catch(() => {}); });
+  return video;
 }
 
 /** An <img> of a design that falls back to the kit thumbnail, then to an empty paper, when a file is missing. */
@@ -190,13 +207,26 @@ export function releaseTiles(root) {
 
 /** The 30 s Video gerak, large, in a dialog: opened from the round badge on a tile. */
 export function openFilm(d, trigger) {
-  // the sharp copy with music (starts muted: tap the speaker to hear it), else the small silent one
-  const video = h("video", { src: d.filmHd || d.film, muted: true, loop: true, playsinline: true, autoplay: true, controls: true, "aria-label": t("Video gerak {name}", { name: d.name }) });
+  // the sharp copy with music, starting silent (the sound button turns the music on), else the small silent one
+  const video = h("video", { src: d.filmHd || d.film, poster: d.filmStill || "", muted: true, loop: true, playsinline: true, autoplay: true,
+    "aria-label": t("Video gerak {name}", { name: d.name }) });
   video.muted = video.defaultMuted = video.playsInline = true;
+  const label = h("span", {}, t("Bunyi"));
+  const sound = d.filmHd ? h("button", { type: "button", class: "btn light slim film-sound", "aria-pressed": "false" }, icon("sound"), label) : null;
+  sound?.addEventListener("click", () => {
+    video.muted = !video.muted;
+    if (video.paused) video.play().catch(() => {});
+    sound.setAttribute("aria-pressed", String(!video.muted));
+    label.textContent = video.muted ? t("Bunyi") : t("Senyap");
+  });
+  // tapping the film pauses and resumes it
+  video.addEventListener("click", () => (video.paused ? video.play().catch(() => {}) : video.pause()));
   const dialog = h("dialog", { class: "dlg film-dlg", "aria-label": t("Video gerak {name}", { name: d.name }) },
-    h("button", { type: "button", class: "iconbtn close", "aria-label": t("Tutup"), onclick: () => dialog.close() }, icon("close")),
+    h("div", { class: "film-head" },
+      h("div", {}, h("strong", {}, d.name), h("span", {}, [t("Video gerak 30 saat"), designLine(d)].join(" · "))),
+      h("button", { type: "button", class: "iconbtn close", "aria-label": t("Tutup"), onclick: () => dialog.close() }, icon("close"))),
     video,
-    h("p", { class: "film-cap" }, t("Video gerak 30 saat · {name}", { name: d.name })));
+    sound ? h("div", { class: "film-foot" }, sound) : null);
   dialog.addEventListener("close", () => { video.pause(); dialog.remove(); trigger?.focus?.(); });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
   document.body.append(dialog);
@@ -221,7 +251,7 @@ export function designTile(d, { onOpen, onPick = onOpen, pickLabel = t("Pilih re
       d.filmStill ? h("img", { src: d.filmStill, alt: "", loading: eager ? "eager" : "lazy", decoding: "async" }) : null, filmVideo);
   }
   const poster = d.poster
-    ? h("a", { class: "poster", href: d.poster, target: "_blank", rel: "noopener", title: t("Lihat poster depan dan belakang"), "aria-label": t("Buka poster depan dan belakang {name} ({code})", { name: d.name, code: d.code }) }, artImage(d, { kind: "mini" }))
+    ? h("a", { class: "poster", href: d.poster, target: "_blank", rel: "noopener", title: t("Lihat poster depan dan belakang"), "aria-label": t("Buka poster depan dan belakang {name}", { name: d.name }) }, artImage(d, { kind: "mini" }))
     : null;
   const article = h("article", { class: `tile${current ? " current" : ""}`, "data-code": d.code || d.theme },
     h("div", { class: "stage", style: `--tone:${toneOf(d)}` }, screen, bubble, poster),
