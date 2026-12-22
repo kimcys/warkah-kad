@@ -1,4 +1,4 @@
-import { printBrief, printProduct } from "../../../shared/print-details.js";
+import { printBrief, printProduct, videoClosing } from "../../../shared/print-details.js";
 import { resolveWording } from "@warkah/card-kit";
 import { recentAdmin } from "../lib/session";
 import { maskEmail } from "../lib/security";
@@ -98,7 +98,9 @@ cardPaymentRoutes.post("/:id/checkout", async (c) => {
       // Only staff preparing the selected copy need it. Leave inactive edits in the owner's draft.
       theme, lang: cardLang(row), couple, host: details ? {parents:host?.parents,inviting:host?.inviting,print:details} : wording && want.kind !== "video" ? undefined : host, date, venue, contacts,
       // the film shows the programme on its third page (Aturcara Majlis)
-      ...(want.kind === "video" && Array.isArray(aturcara) ? { aturcara } : {}) });
+      ...(want.kind === "video" && Array.isArray(aturcara) ? { aturcara } : {}),
+      // the film's closing page: the doa, or a blessing for other ceremonies, and the thank-you line
+      ...(want.kind === "video" && details ? { closing: videoClosing(details.kind, cardLang(row)) } : {}) });
     amount = want.kind === "pdf" ? PDF_PRICE_SEN : want.kind === "video" ? VIDEO_PRICE_SEN : printPriceSen(want.size, want.quantity, want.delivery.state);
     if (amount === null) return c.json({ error: "invalid_input" }, 400);
   }

@@ -47,6 +47,10 @@ function withMedia(d) {
     ...rest,
     still: `${BASE}screens/${d.theme}.jpg`,
     loop: `${BASE}screens/${d.theme}.mp4`,
+    // the 30 s Video gerak (silent catalogue copy), played in the round badge at the top of the e-card
+    film: d.film ? `${BASE}films/${d.film}` : "",
+    filmHd: d.filmHd ? `${BASE}films/${d.filmHd}` : "",
+    filmStill: d.filmStill ? `${BASE}films/${d.filmStill}` : "",
     // The phone still, never the 9:16 export: that one is cover-cropped from the phone-shaped background and loses the top and
     // bottom of framed designs (F12, O11, O12, W3, W4 and more).
     art: `${BASE}screens/${d.theme}.jpg`,
@@ -111,13 +115,17 @@ export function artImage(d, { kind = "art", alt = "", lazy = true } = {}) {
   return img;
 }
 
-/* ---------- playback: silent inline loops, only while visible, individually pausable ---------- */
+/* ---------- playback: only the active tile plays (its e-card loop and its round film) ----------
+   Active: the tile under the mouse (or with keyboard focus) on a computer; on a touch screen, the visible tile nearest the
+   middle of the screen. Every other tile shows its still pictures, so one tile at a time decodes video and downloads it. */
 
 const reduce = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false, addEventListener() {} };
-const paused = new Set();   // codes the visitor paused by hand: kept across filtering and re-renders
-const playing = new Map();  // article -> preview
+const playing = new Map();  // article -> its previews (the e-card loop, and the round film when the design has one)
+const touch = typeof matchMedia === "function" ? matchMedia("(hover: none)") : { matches: false };
+let active = null;          // the article whose previews play
 
 function update(p) {
+  if (!p.button) return;
   const on = !p.video.paused && p.video.hasAttribute("src");
   p.button.dataset.playing = String(on);
   p.button.setAttribute("aria-label", t(on ? "Jeda pratonton {name}" : "Mainkan pratonton {name}", { name: p.design.name }));
@@ -134,20 +142,65 @@ function release(p) {
 }
 function sync(p) {
   if (!p.visible || !p.design.motion) return release(p);
-  const wants = p.manual || (!reduce.matches && !paused.has(p.key));
+  const wants = p.article === active && !reduce.matches;
   if (document.hidden || !wants) { p.video.pause(); return update(p); }
-  if (!p.video.hasAttribute("src")) p.video.src = p.design.loop;
+  if (!p.video.hasAttribute("src")) p.video.src = p.src;
   p.video.play().catch(() => update(p));   // blocked autoplay: the still and a play button remain
 }
 const observer = typeof IntersectionObserver === "function"
-  ? new IntersectionObserver((entries) => { for (const e of entries) { const p = playing.get(e.target); if (!p) continue; p.visible = e.intersectionRatio >= 0.35; sync(p); } }, { threshold: [0, 0.35] })
+  ? new IntersectionObserver((entries) => {
+    for (const e of entries) for (const p of playing.get(e.target) || []) { p.visible = e.intersectionRatio >= 0.35; sync(p); }
+    if (touch.matches) centre();
+  }, { threshold: [0, 0.35] })
   : null;
-reduce.addEventListener?.("change", () => playing.forEach(sync));
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => playing.forEach(sync));
+const each = (fn) => playing.forEach((list) => list.forEach(fn));
+function activate(article) {
+  if (article === active) return;
+  const before = active;
+  active = article;
+  for (const el of [before, article]) (playing.get(el) || []).forEach(sync);
+}
+// touch screens: the visible tile whose middle is nearest the middle of the screen
+function centre() {
+  let best = null, gap = Infinity;
+  const mid = innerHeight / 2;
+  for (const [el, list] of playing) {
+    if (!list[0].visible) continue;
+    const r = el.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - mid);
+    if (d < gap) { gap = d; best = el; }
+  }
+  activate(best);
+}
+let queued = false;
+if (typeof addEventListener === "function") addEventListener("scroll", () => {
+  if (!touch.matches || queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; centre(); });
+}, { passive: true });
+reduce.addEventListener?.("change", () => each(sync));
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => each(sync));
 
 /** Stop and forget every tile that has left the page (called before a re-render). */
 export function releaseTiles(root) {
-  for (const [el, p] of playing) if (!el.isConnected || root?.contains(el)) { release(p); observer?.unobserve(el); playing.delete(el); }
+  for (const [el, list] of playing) if (!el.isConnected || root?.contains(el)) {
+    if (el === active) active = null;
+    list.forEach(release); observer?.unobserve(el); playing.delete(el);
+  }
+}
+
+/** The 30 s Video gerak, large, in a dialog: opened from the round badge on a tile. */
+export function openFilm(d, trigger) {
+  // the sharp copy with music (starts muted: tap the speaker to hear it), else the small silent one
+  const video = h("video", { src: d.filmHd || d.film, muted: true, loop: true, playsinline: true, autoplay: true, controls: true, "aria-label": t("Video gerak {name}", { name: d.name }) });
+  video.muted = video.defaultMuted = video.playsInline = true;
+  const dialog = h("dialog", { class: "dlg film-dlg", "aria-label": t("Video gerak {name}", { name: d.name }) },
+    h("button", { type: "button", class: "iconbtn close", "aria-label": t("Tutup"), onclick: () => dialog.close() }, icon("close")),
+    video,
+    h("p", { class: "film-cap" }, t("Video gerak 30 saat · {name}", { name: d.name })));
+  dialog.addEventListener("close", () => { video.pause(); dialog.remove(); trigger?.focus?.(); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 /**
@@ -157,24 +210,40 @@ export function releaseTiles(root) {
 export function designTile(d, { onOpen, onPick = onOpen, pickLabel = t("Pilih rekaan"), eager = false, current = false } = {}) {
   const video = h("video", { muted: true, loop: true, playsinline: true, preload: "none", "aria-hidden": "true" });
   video.muted = video.defaultMuted = video.loop = video.playsInline = true;
-  const button = h("button", { type: "button", class: "play" });
   const screen = h("button", { type: "button", class: "screen", "aria-label": t("Lihat butiran {name}", { name: d.name }), onclick: () => onOpen?.(d) }, artImage(d, { kind: "still", lazy: !eager }), video);
+  // The round badge at the top of the e-card: the design's 30 s Video gerak, silent, playing while the tile is in view.
+  let bubble = null, filmVideo = null;
+  if (d.film) {
+    filmVideo = h("video", { muted: true, loop: true, playsinline: true, preload: "none", "aria-hidden": "true" });
+    filmVideo.muted = filmVideo.defaultMuted = filmVideo.loop = filmVideo.playsInline = true;
+    filmVideo.addEventListener("playing", () => filmVideo.classList.add("on"));
+    bubble = h("button", { type: "button", class: "film-bubble", title: t("Tonton video gerak"), "aria-label": t("Tonton video gerak {name}", { name: d.name }), onclick: (e) => openFilm(d, e.currentTarget) },
+      d.filmStill ? h("img", { src: d.filmStill, alt: "", loading: eager ? "eager" : "lazy", decoding: "async" }) : null, filmVideo);
+  }
   const poster = d.poster
     ? h("a", { class: "poster", href: d.poster, target: "_blank", rel: "noopener", title: t("Lihat poster depan dan belakang"), "aria-label": t("Buka poster depan dan belakang {name} ({code})", { name: d.name, code: d.code }) }, artImage(d, { kind: "mini" }))
     : null;
   const article = h("article", { class: `tile${current ? " current" : ""}`, "data-code": d.code || d.theme },
-    h("div", { class: "stage", style: `--tone:${toneOf(d)}` }, screen, poster),
+    h("div", { class: "stage", style: `--tone:${toneOf(d)}` }, screen, bubble, poster),
     h("div", { class: "tile-meta" },
       h("div", { class: "tile-copy" }, h("h3", {}, d.name), h("p", {}, designLine(d))),
       current ? h("span", { class: "badge ok" }, icon("check"), t("Dipilih")) : h("button", { type: "button", class: "btn light slim", onclick: () => onPick?.(d) }, pickLabel)));
   if (d.motion) {
-    const p = { design: d, key: d.code || d.theme, video, button, visible: false, manual: false };
+    const p = { design: d, article, video, src: d.loop, button: null, visible: false };
+    const film = filmVideo && { design: d, article, video: filmVideo, src: d.film, button: null, visible: false };
+    const list = film ? [p, film] : [p];
+    // a computer: the tile under the mouse, or the one with keyboard focus, plays
+    article.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") activate(article); });
+    article.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && active === article) activate(null); });
+    article.addEventListener("focusin", () => activate(article));
+    article.addEventListener("focusout", (e) => { if (active === article && !article.contains(e.relatedTarget)) activate(null); });
+    filmVideo?.addEventListener("error", () => { release(film); bubble.hidden = true; });
     video.addEventListener("playing", () => { video.classList.add("on"); update(p); });
     video.addEventListener("pause", () => update(p));
-    video.addEventListener("error", () => { p.design = { ...d, motion: false }; release(p); button.hidden = true; });
+    video.addEventListener("error", () => { p.design = { ...d, motion: false }; release(p); });
     update(p);
-    playing.set(article, p);
-    if (observer) observer.observe(article); else { p.visible = true; }
+    playing.set(article, list);
+    if (observer) observer.observe(article); else for (const x of list) { x.visible = true; sync(x); }
   }
   return article;
 }

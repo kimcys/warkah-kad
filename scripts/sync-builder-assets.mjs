@@ -27,6 +27,9 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
 // The public catalogue uses the engine's animated artwork export, joined to the kit by theme key.
 //   public/builder/catalog/index.json                   [{ code, name, family, theme }] in the export's order
 //   public/builder/catalog/screens/<theme>.jpg|.mp4      the rounded phone still and its six-second silent loop (1080 x 2334)
+//   public/builder/catalog/films/<code>-<hash>.mp4      the silent 30 s Video gerak for the round badge (432 x 768)
+//   public/builder/catalog/films/<code>-<hash>.hd.mp4   the same film with its music for the large player (720 x 1280)
+//   public/builder/catalog/films/<code>-<hash>.jpg      the badge's still (the finished cover) until its tile is active
 //   public/builder/catalog/media/<theme>-poster.webp     the front/back miniature for the poster circle (288 x 192)
 //   public/builder/catalog/media/<theme>.jpg             the 1080 x 1920 still (landing looks, editor sample)
 //   public/builder/catalog/posters/<code>.jpg            the original front/back poster
@@ -43,17 +46,38 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
     const designs = runInNewContext(`${source}\n;catalogDesigns`, {});
     // the family names and stage tones are declared at the top of the export's catalog.js
     const families = runInNewContext(`${readFileSync(join(intro, "catalog.js"), "utf8").match(/const families = \{[\s\S]*?\n\};/)[0]}\n;families`, {});
+    // Only switch to films as a complete set. CI can also use the previously published catalogue.
+    const clipsDir = join(engine, "design-export", "motion-film", "catalogue");
+    const clipsIndex = join(clipsDir, "clips.json");
+    const clips = existsSync(clipsIndex) ? JSON.parse(readFileSync(clipsIndex, "utf8")) : null;
+    // the sharper copy with music for the large player; optional (the player falls back to the small copy)
+    const hdIndex = join(clipsDir, "clips-hd.json");
+    const hd = clips && existsSync(hdIndex) ? JSON.parse(readFileSync(hdIndex, "utf8")) : {};
+    const stillIndex = join(clipsDir, "clips-poster.json");
+    const stills = clips && existsSync(stillIndex) ? JSON.parse(readFileSync(stillIndex, "utf8")) : {};
+    if (clips) {
+      for (const { code } of designs) {
+        const file = clips[code];
+        if (!file?.startsWith(code + "-") || !/^[A-Z][0-9]+-[a-f0-9]{16}\.mp4$/.test(file) || !existsSync(join(clipsDir, file))) {
+          throw new Error(`Missing film for ${code}. Run catalogue_clips.py before syncing Kad.`);
+        }
+      }
+    }
     rmSync(out, { recursive: true, force: true });
     for (const dir of ["screens", "media", "posters"]) mkdirSync(join(out, dir), { recursive: true });
+    if (clips) mkdirSync(join(out, "films"), { recursive: true });
     const missing = [];
     const put = (from, to) => (existsSync(from) ? cpSync(from, to) : missing.push(from.replace(engine, "engine")));
     for (const d of designs) {
+      if (clips) put(join(clipsDir, clips[d.code]), join(out, "films", clips[d.code]));
+      if (hd[d.code]) put(join(clipsDir, hd[d.code]), join(out, "films", hd[d.code]));
+      if (stills[d.code]) put(join(clipsDir, stills[d.code]), join(out, "films", stills[d.code]));
       for (const ext of ["jpg", "mp4"]) put(join(intro, "screens", `${d.theme}.${ext}`), join(out, "screens", `${d.theme}.${ext}`));
       put(join(intro, "media", `${d.theme}.jpg`), join(out, "media", `${d.theme}.jpg`));
       put(join(intro, "media", `${d.theme}-poster.webp`), join(out, "media", `${d.theme}-poster.webp`));
       put(join(posters, `${d.code}.jpg`), join(out, "posters", `${d.code}.jpg`));
     }
-    const list = designs.map(({ code, name, family, theme }) => ({ code, name, family, theme }));
+    const list = designs.map(({ code, name, family, theme }) => ({ code, name, family, theme, film: clips?.[code], filmHd: hd[code], filmStill: stills[code] }));
     writeFileSync(join(out, "index.json"), JSON.stringify({ families: Object.fromEntries(Object.entries(families).map(([k, v]) => [k, { name: v.name, tone: v.tone }])), designs: list }));
     console.log(`✔ catalogue (${list.length} designs${missing.length ? `, ${missing.length} files missing: ${missing.slice(0, 3).join(", ")}…` : ""})`);
   }

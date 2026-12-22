@@ -1,7 +1,7 @@
 import { ceremonyTitle, ceremonyFor, secondaryDate } from "@warkah/card-kit";
 import { h } from "./dom.js";
 import { t, getLang } from "./i18n.js";
-import { calendars, ceremonyTitles, printDetails } from "../../shared/print-details.js";
+import { calendars, ceremonyTitles, printDetails, videoClosing } from "../../shared/print-details.js";
 
 const label = (ms,en) => getLang()==="ms"?ms:getLang()==="en"?en:t(ms);
 export function calendarLabel(id) {
@@ -17,8 +17,10 @@ function field(title,control) {
   return h("label",{class:"field"},h("span",{class:"lab"},title),control);
 }
 const option = (value,text,selected) => h("option",{value,selected},text);
+const BISMILLAH="بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ";
+const SALAM="السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ وَبَرَكَاتُهُ";   // as the film and the card show it
 
-export function ceremonyFields(draft, commit, digital=false) {
+export function ceremonyFields(draft, commit, digital=false, product="pdf") {
   const current = digital ? {...draft.host.wording} : printDetails(draft);
   const save = values => commit({host:{[digital?"wording":"print"]:values},
     ...(digital && values.mode==="general" ? {features:{ayat:false,doa:false}} : {})});
@@ -35,10 +37,36 @@ export function ceremonyFields(draft, commit, digital=false) {
   };
   const language = h("select",{onchange:e=>commit({lang:e.target.value})},
     option("ms","Bahasa Melayu",!draft.lang || draft.lang==="ms"),option("en","English",draft.lang==="en"),option("zh","简体中文",draft.lang==="zh"),option("ta","தமிழ்",draft.lang==="ta"));
+  // Read-only lines that follow the ceremony title (refreshed when it changes):
+  //   e-card: the greeting · PDF and printed card: the opening line · Video gerak: opening line, greeting, doa (or blessing) and thanks
+  const video=product==="video";
+  const readOnly=(multi=false)=>h(multi?"textarea":"input",{...(multi?{rows:8}:{type:"text"}),disabled:true,dir:"auto"});
+  const opening=readOnly(), greeting=readOnly(), closing=readOnly(true), thanks=readOnly();
+  const closingLabel=h("span",{class:"lab"});
+  const show=title=>{
+    const profile=ceremonyFor(title||ceremonyTitles[0],draft.lang||"ms",draft.host?.inviting?.mode);
+    opening.value=profile.bismillah?BISMILLAH:profile.symbol;
+    greeting.value=profile.religious?SALAM:profile.greeting;
+    const end=videoClosing(profile.kind,draft.lang||"ms");
+    closing.value=end.lines.join("\n");
+    closing.rows=end.lines.length;
+    closingLabel.textContent=end.label==="doa"?label("Doa (halaman penutup)","Prayer (closing page)"):label("Ucapan restu (halaman penutup)","Blessing (closing page)");
+    thanks.value=end.thanks;
+  };
+  show(select.value);
+  select.addEventListener("change",()=>show(select.value));
+  const lines=digital ? [field(label("Salam","Greeting"),greeting)]
+    : [field(label("Teks pembukaan","Opening line"),opening),
+       ...(video ? [field(label("Salam","Greeting"),greeting),
+         h("label",{class:"field"},closingLabel,closing),
+         field(label("Ucapan terima kasih","Thank-you line"),thanks)] : [])];
   return h("div",{class:"field"},
     field(label("Bahasa kad","Card language"),language),
-    field(label("Tajuk majlis","Ceremony title"),select));
-
+    field(label("Tajuk majlis","Ceremony title"),select),
+    ...lines,
+    h("p",{class:"muted cd-hint"},digital ? label("Salam ikut tajuk majlis.","The greeting follows the ceremony title.")
+      : video ? label("Teks ini ikut tajuk majlis dan dipaparkan dalam video.","These lines follow the ceremony title and appear in the video.")
+      : label("Teks pembukaan ikut tajuk majlis.","The opening line follows the ceremony title.")));
 }
 
 let helpId=0;

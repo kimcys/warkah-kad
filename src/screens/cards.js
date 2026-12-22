@@ -572,13 +572,15 @@ async function cardEditor(ctx, id, stepId) {
       if (where && label) intro = h("div", { class: "notice info", role: "status" }, icon("check"), h("span", { class: "msg" }, h("strong", {}, t("{name} dihidupkan", { name: t(label) })), h("span", {}, t("Maklumat untuk bahagian ini diisi di langkah {step}.", { step: t(where.title) })), h("button", { type: "button", class: "linkbtn", onclick: () => goStep(where.id) }, t("Pergi ke {step}", { step: t(where.title) }), icon("arrow"))));
     }
     const paper = printProduct(product) && supportsCeremony(model.draft.theme);
+    // An e-card on a design with ceremonies starts with its ceremony and calendar fields showing (an older draft had a button for them).
+    if (product === "digital" && supportsCeremony(model.draft.theme) && !model.draft.host?.wording) commit({host:{wording:defaultEcard()}});
     const wording = product === "digital" ? resolveWording(model.draft) : null;
     const digital = !!(wording && model.draft.host.wording.calendar);
     const ceremony = paper || digital;
     const olderWording = wording && !digital;
     for (let field of stepFields(step, features())) {
       if ((paper || wording) && field.path === "contacts") field = {...field, flexibleRole:true};
-      if (ceremony && field.path === "couple.first") nodes.push(ceremonyFields(model.draft,commit,digital));
+      if (ceremony && field.path === "couple.first") nodes.push(ceremonyFields(model.draft,commit,digital,product));
       if (digital && field.path.endsWith(".parentsHtml")) field={...field,required:false};
       if (ceremony && field.path === "host.parents") {
         nodes.push(hostFields(model.draft,commit,drawStep));
