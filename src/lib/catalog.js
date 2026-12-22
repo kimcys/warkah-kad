@@ -52,6 +52,10 @@ function withMedia(d) {
     film: d.film ? `${BASE}films/${d.film}` : "",
     filmHd: d.filmHd ? `${BASE}films/${d.filmHd}` : "",
     filmStill: d.filmStill ? `${BASE}films/${d.filmStill}` : "",
+    // the card showcase (the phone and every screen of the card), a square silent loop at the bottom left of the tile
+    showcase: d.showcase ? `${BASE}showcase/${d.showcase}` : "",
+    showcaseHd: d.showcaseHd ? `${BASE}showcase/${d.showcaseHd}` : "",
+    showcaseStill: d.showcaseStill ? `${BASE}showcase/${d.showcaseStill}` : "",
     // The phone still, never the 9:16 export: that one is cover-cropped from the phone-shaped background and loses the top and
     // bottom of framed designs (F12, O11, O12, W3, W4 and more).
     art: `${BASE}screens/${d.theme}.jpg`,
@@ -233,6 +237,23 @@ export function openFilm(d, trigger) {
   dialog.showModal();
 }
 
+/** The card showcase, large, in a dialog: opened from the square at the bottom left of a tile. Silent, looping, the 1080 px copy. */
+export function openShowcase(d, trigger) {
+  const video = h("video", { class: "showcase-big", src: d.showcaseHd || d.showcase, poster: d.showcaseStill || "", muted: true, loop: true, playsinline: true, autoplay: true,
+    "aria-label": t("Semua skrin kad {name}", { name: d.name }) });
+  video.muted = video.defaultMuted = video.loop = video.playsInline = true;
+  video.addEventListener("click", () => (video.paused ? video.play().catch(() => {}) : video.pause()));
+  const dialog = h("dialog", { class: "dlg film-dlg", "aria-label": t("Semua skrin kad {name}", { name: d.name }) },
+    h("div", { class: "film-head" },
+      h("div", {}, h("strong", {}, d.name), h("span", {}, [t("Semua skrin kad"), designLine(d)].join(" · "))),
+      h("button", { type: "button", class: "iconbtn close", "aria-label": t("Tutup"), onclick: () => dialog.close() }, icon("close"))),
+    video);
+  dialog.addEventListener("close", () => { video.pause(); dialog.remove(); trigger?.focus?.(); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 /**
  * One catalogue tile: the stage (still, the silent loop that plays while the tile is in view, the round poster link) and the name, family and code beneath.
  * onOpen(design) opens the detail; onPick(design) is the tile's own "Pilih rekaan" (defaults to onOpen).
@@ -250,24 +271,35 @@ export function designTile(d, { onOpen, onPick = onOpen, pickLabel = t("Pilih re
     bubble = h("button", { type: "button", class: "film-bubble", title: t("Tonton video gerak"), "aria-label": t("Tonton video gerak {name}", { name: d.name }), onclick: (e) => openFilm(d, e.currentTarget) },
       d.filmStill ? h("img", { src: d.filmStill, alt: "", loading: eager ? "eager" : "lazy", decoding: "async" }) : null, filmVideo);
   }
+  // The square at the bottom left: the card showcase (phone and every screen), silent, looping while the tile is in view.
+  let showcase = null, showVideo = null;
+  if (d.showcase) {
+    showVideo = h("video", { muted: true, loop: true, playsinline: true, preload: "none", "aria-hidden": "true" });
+    showVideo.muted = showVideo.defaultMuted = showVideo.loop = showVideo.playsInline = true;
+    showVideo.addEventListener("playing", () => showVideo.classList.add("on"));
+    showcase = h("button", { type: "button", class: "showcase", title: t("Semua skrin kad"), "aria-label": t("Lihat semua skrin kad {name}", { name: d.name }), onclick: (e) => openShowcase(d, e.currentTarget) },
+      d.showcaseStill ? h("img", { src: d.showcaseStill, alt: "", loading: eager ? "eager" : "lazy", decoding: "async" }) : null, showVideo);
+  }
   const poster = d.poster
     ? h("a", { class: "poster", href: d.poster, target: "_blank", rel: "noopener", title: t("Lihat poster depan dan belakang"), "aria-label": t("Buka poster depan dan belakang {name}", { name: d.name }) }, artImage(d, { kind: "mini" }))
     : null;
   const article = h("article", { class: `tile${current ? " current" : ""}`, "data-code": d.code || d.theme },
-    h("div", { class: "stage", style: `--tone:${toneOf(d)}` }, screen, bubble, poster),
+    h("div", { class: "stage", style: `--tone:${toneOf(d)}` }, screen, bubble, showcase, poster),
     h("div", { class: "tile-meta" },
       h("div", { class: "tile-copy" }, h("h3", {}, d.name), h("p", {}, designLine(d))),
       current ? h("span", { class: "badge ok" }, icon("check"), t("Dipilih")) : h("button", { type: "button", class: "btn light slim", onclick: () => onPick?.(d) }, pickLabel)));
   if (d.motion) {
     const p = { design: d, article, video, src: d.loop, button: null, visible: false };
     const film = filmVideo && { design: d, article, video: filmVideo, src: d.film, button: null, visible: false };
-    const list = film ? [p, film] : [p];
+    const show = showVideo && { design: d, article, video: showVideo, src: d.showcase, button: null, visible: false };
+    const list = [p, film, show].filter(Boolean);
     // a computer: the tile under the mouse, or the one with keyboard focus, plays
     article.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") activate(article); });
     article.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && active === article) activate(null); });
     article.addEventListener("focusin", () => activate(article));
     article.addEventListener("focusout", (e) => { if (active === article && !article.contains(e.relatedTarget)) activate(null); });
     filmVideo?.addEventListener("error", () => { release(film); bubble.hidden = true; });
+    showVideo?.addEventListener("error", () => { release(show); showcase.hidden = true; });
     video.addEventListener("playing", () => { video.classList.add("on"); update(p); });
     video.addEventListener("pause", () => update(p));
     video.addEventListener("error", () => { p.design = { ...d, motion: false }; release(p); });

@@ -35,6 +35,11 @@ export function pen(text) {
 export const PUBLIC_LINKS = (current = "") => [["/#rekaan", t("Koleksi"), current === "rekaan"], ["/#peribadi", t("Ciri")], ["/#urus", t("Pengurusan")], ["/#pakej", t("Pakej")], ["/#cetak", t("Cetakan")], ["/#video", t("Video gerak")], ["/#soalan", getLang() === "ta" ? "கேள்விகள்" : t("Soalan lazim")]];
 
 /** A link that stays in the app (pushState) but is still a real link: new tab, copy address and keyboard all work. */
+/** Back to the top of the current page: a smooth glide, or a jump when the visitor asks for reduced motion; any #section is dropped. */
+export function toTop() {
+  if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 export function navLink(go, href, label, props = {}) {
   return h("a", { href, ...props, onclick: (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
@@ -42,6 +47,8 @@ export function navLink(go, href, label, props = {}) {
     if (url.origin !== location.origin) return;
     e.preventDefault();
     if (url.pathname === location.pathname && url.hash) { if (location.hash !== url.hash) location.hash = url.hash; else window.dispatchEvent(new HashChangeEvent("hashchange")); return; }
+    // the page you are already on (the logo on the landing page, or on "Kad saya" once signed in): glide back to the top, no re-render
+    if (url.pathname === location.pathname && url.search === location.search) { toTop(); return; }
     go(url.pathname + url.search + url.hash);
   } }, label);
 }

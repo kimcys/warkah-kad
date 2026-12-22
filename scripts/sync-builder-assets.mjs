@@ -30,6 +30,10 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
 //   public/builder/catalog/films/<code>-<hash>.mp4      the silent 30 s Video gerak for the round badge (432 x 768)
 //   public/builder/catalog/films/<code>-<hash>.hd.mp4   the same film with its music for the large player (720 x 1280)
 //   public/builder/catalog/films/<code>-<hash>.jpg      the badge's still (the finished cover) until its tile is active
+//   public/builder/catalog/showcase/<code>-<hash>.mp4     the card showcase (phone and every screen), a silent 360 x 360 loop for the
+//                                                         square at the bottom left of the tile (engine design-export/card-showcase/make_tiles.py)
+//   public/builder/catalog/showcase/<code>-<hash>.hd.mp4  the same loop at 1080 x 1080 for the large player
+//   public/builder/catalog/showcase/<code>-<hash>.jpg     the square's still until the tile is active
 //   public/builder/catalog/media/<theme>-poster.webp     the front/back miniature for the poster circle (288 x 192)
 //   public/builder/catalog/media/<theme>.jpg             the 1080 x 1920 still (landing looks, editor sample)
 //   public/builder/catalog/posters/<code>.jpg            the original front/back poster
@@ -55,6 +59,12 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
     const hd = clips && existsSync(hdIndex) ? JSON.parse(readFileSync(hdIndex, "utf8")) : {};
     const stillIndex = join(clipsDir, "clips-poster.json");
     const stills = clips && existsSync(stillIndex) ? JSON.parse(readFileSync(stillIndex, "utf8")) : {};
+    // the square card-showcase loops; optional per design (a design without one shows no square)
+    const showDir = join(engine, "design-export", "card-showcase", "tiles");
+    const readJson = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
+    const shows = readJson(join(engine, "design-export", "card-showcase", "tiles.json"));
+    const showHd = readJson(join(engine, "design-export", "card-showcase", "tiles-hd.json"));
+    const showStills = readJson(join(engine, "design-export", "card-showcase", "tiles-still.json"));
     if (clips) {
       for (const { code } of designs) {
         const file = clips[code];
@@ -66,18 +76,22 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
     rmSync(out, { recursive: true, force: true });
     for (const dir of ["screens", "media", "posters"]) mkdirSync(join(out, dir), { recursive: true });
     if (clips) mkdirSync(join(out, "films"), { recursive: true });
+    if (Object.keys(shows).length) mkdirSync(join(out, "showcase"), { recursive: true });
     const missing = [];
     const put = (from, to) => (existsSync(from) ? cpSync(from, to) : missing.push(from.replace(engine, "engine")));
     for (const d of designs) {
       if (clips) put(join(clipsDir, clips[d.code]), join(out, "films", clips[d.code]));
       if (hd[d.code]) put(join(clipsDir, hd[d.code]), join(out, "films", hd[d.code]));
       if (stills[d.code]) put(join(clipsDir, stills[d.code]), join(out, "films", stills[d.code]));
+      if (shows[d.code]) put(join(showDir, shows[d.code]), join(out, "showcase", shows[d.code]));
+      if (showHd[d.code]) put(join(showDir, showHd[d.code]), join(out, "showcase", showHd[d.code]));
+      if (showStills[d.code]) put(join(showDir, showStills[d.code]), join(out, "showcase", showStills[d.code]));
       for (const ext of ["jpg", "mp4"]) put(join(intro, "screens", `${d.theme}.${ext}`), join(out, "screens", `${d.theme}.${ext}`));
       put(join(intro, "media", `${d.theme}.jpg`), join(out, "media", `${d.theme}.jpg`));
       put(join(intro, "media", `${d.theme}-poster.webp`), join(out, "media", `${d.theme}-poster.webp`));
       put(join(posters, `${d.code}.jpg`), join(out, "posters", `${d.code}.jpg`));
     }
-    const list = designs.map(({ code, name, family, theme }) => ({ code, name, family, theme, film: clips?.[code], filmHd: hd[code], filmStill: stills[code] }));
+    const list = designs.map(({ code, name, family, theme }) => ({ code, name, family, theme, film: clips?.[code], filmHd: hd[code], filmStill: stills[code], showcase: shows[code], showcaseHd: showHd[code], showcaseStill: showStills[code] }));
     writeFileSync(join(out, "index.json"), JSON.stringify({ families: Object.fromEntries(Object.entries(families).map(([k, v]) => [k, { name: v.name, tone: v.tone }])), designs: list }));
     console.log(`✔ catalogue (${list.length} designs${missing.length ? `, ${missing.length} files missing: ${missing.slice(0, 3).join(", ")}…` : ""})`);
   }

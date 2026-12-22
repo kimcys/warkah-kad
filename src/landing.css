@@ -155,6 +155,12 @@
 .play .ico svg { width: 14px; height: 14px; }
 .poster { position: absolute; right: 14px; bottom: 14px; display: grid; place-items: center; width: clamp(56px, 18cqi, 80px); aspect-ratio: 1; border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .35); transition: transform var(--wk-hover) var(--wk-ease); }
 .poster img { width: 86%; }
+/* the card showcase square, bottom left: the same size as the poster square, the whole showcase fitted inside */
+.showcase { position: absolute; left: 14px; bottom: 14px; width: clamp(56px, 18cqi, 80px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #FDFDFD; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .35); cursor: pointer; transition: transform var(--wk-hover) var(--wk-ease); }
+.showcase img, .showcase video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.showcase video { opacity: 0; transition: opacity var(--wk-reveal); }
+.showcase video.on { opacity: 1; }
+.showcase:hover { transform: scale(1.05); }
 /* the round Video gerak badge, top right of the e-card */
 .film-bubble { position: absolute; right: 14px; bottom: calc(14px + clamp(56px, 18cqi, 80px) + 10px); width: clamp(56px, 18cqi, 80px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .35); cursor: pointer; transition: transform var(--wk-hover) var(--wk-ease); }
 /* the whole 9:16 film, fitted inside the circle (its diagonal is the circle's width), never cropped */
@@ -171,6 +177,8 @@ dialog.dlg.film-dlg::backdrop { background: rgba(17, 12, 12, .86); backdrop-filt
 .dlg.film-dlg .close { position: static; flex: none; color: #fff; background: rgba(255, 255, 255, .14); }
 .dlg.film-dlg .close:hover { background: rgba(255, 255, 255, .24); }
 .film-dlg video { display: block; width: auto; max-width: 100%; height: min(720px, calc(100dvh - 180px)); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 14px; background: #000; object-fit: cover; box-shadow: 0 24px 60px rgba(0, 0, 0, .45); cursor: pointer; }
+/* the card showcase in the same player: square, on its own white page */
+.film-dlg video.showcase-big { width: min(640px, calc(100vw - 32px), calc(100dvh - 120px)); height: auto; aspect-ratio: 1; background: #FDFDFD; object-fit: contain; }
 .film-foot { display: flex; justify-content: center; margin-top: 12px; }
 .poster:hover { transform: scale(1.05); }
 .tile-meta { display: flex; align-items: center; gap: 12px; padding: 14px 4px 0; }
