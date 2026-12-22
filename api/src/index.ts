@@ -16,6 +16,7 @@ import { guestRoutes } from "./routes/guest";
 import { previewSite } from "./routes/preview-site";
 import { adminRequestRoutes, requestRoutes } from "./routes/requests";
 import { adminPaymentRoutes, cardPaymentRoutes, paymentRoutes } from "./routes/payments";
+import { backupMedia } from "./lib/backup";
 
 export interface Deps {
   /** Injected in tests; production resolves it from the environment (fails closed without credentials). */
@@ -78,11 +79,15 @@ export { Builder } from "./builder";
 export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
-    // Every minute: keep the builder awake while there is work. Daily (20:00 UTC = 04:00 Malaysia): cleanup.
+    // Every minute: keep the builder awake while there is work (and hourly, the media backup). Daily (20:00 UTC = 04:00 Malaysia): cleanup.
     if (controller.cron === DAILY) {
       ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now()));
       if (env.MIGRATE_GUEST_NAMES === "true") ctx.waitUntil(migrateGuestNames(env));
     }
-    else ctx.waitUntil((async () => { if (await buildsPending(env.DB)) await wakeBuilder(env); })().catch((e) => console.error("wake builder failed", e)));
+    else {
+      ctx.waitUntil((async () => { if (await buildsPending(env.DB)) await wakeBuilder(env); })().catch((e) => console.error("wake builder failed", e)));
+      // once an hour, at :15: copy new uploads to the backup bucket
+      if (new Date(controller.scheduledTime ?? Date.now()).getUTCMinutes() === 15) ctx.waitUntil(backupMedia(env.MEDIA, env.BACKUP, "kad").catch((e) => console.error("backup failed", e)));
+    }
   }
 } satisfies ExportedHandler<Cloudflare.Env>;

@@ -2,6 +2,8 @@ declare namespace Cloudflare {
   interface Env {
     DB: D1Database;
     MEDIA: R2Bucket;
+    /** The private warkah-backups bucket: a copy of MEDIA under kad/ (src/lib/backup.ts). Absent in staging and local dev. */
+    BACKUP?: R2Bucket;
     /** The site's own static files (landing page and builder: the Vite build). Used for every path the Worker answers first but does not own. */
     ASSETS: Fetcher;
     /** Hostname that serves published cards at /<slug>/. Unset = no card host. */

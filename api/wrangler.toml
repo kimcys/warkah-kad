@@ -19,6 +19,12 @@ migrations_dir = "migrations"
 binding = "MEDIA"
 bucket_name = "warkah-kad-media"
 
+# A second copy of every uploaded file (src/lib/backup.ts), under kad/ in the shared private backup bucket. Deleted files are kept
+# 7 days there (bucket lifecycle rule kad-deleted-7d), then erased. Staging has none: its data is synthetic.
+[[r2_buckets]]
+binding = "BACKUP"
+bucket_name = "warkah-backups"
+
 [vars]
 PAYMENT_MODE = "test"
 PUBLIC_ORIGIN = "https://kad.aimanhakimcy.com"
@@ -60,6 +66,12 @@ migrations_dir = "migrations"
 [[env.production.r2_buckets]]
 binding = "MEDIA"
 bucket_name = "warkah-kad-media"
+
+# A second copy of every uploaded file (src/lib/backup.ts), under kad/ in the shared private backup bucket. Deleted files are kept
+# 7 days there (bucket lifecycle rule kad-deleted-7d), then erased. Staging has none: its data is synthetic.
+[[env.production.r2_buckets]]
+binding = "BACKUP"
+bucket_name = "warkah-backups"
 
 [env.production.vars]
 PAYMENT_MODE = "live"
