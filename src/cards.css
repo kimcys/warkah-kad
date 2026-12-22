@@ -436,12 +436,20 @@
   padding: 0; min-height: 0; overflow: hidden; aspect-ratio: 1080 / 750; width: 100%;
 }
 .design-thumb:has(.print-artwork) { width: min(32%, 142px); }
-.design-thumb img.print-artwork {
-  width: 100%; aspect-ratio: 1080 / 750; object-position: 50% 59.42%;
+:is(.confirm-art, .stage-art, .sample-stage, .design-thumb) img.print-artwork {
+  width: 100%; height: auto; aspect-ratio: 1080 / 750;
+  object-fit: cover; object-position: 50% 59.42%;
   border-radius: 0; box-shadow: none;
 }
 .sample-stage:has(.print-artwork) > a { display: block; width: 100%; }
-.mycard-art img.print-artwork { position: static; transform: none; width: 100%; height: auto; }
+/* Frame both faces of the poster below the dashboard status badge. */
+.mycard-art img.print-artwork {
+  top: 54%; transform: translate(-50%, -50%);
+  width: 94%; height: auto; aspect-ratio: 1080 / 750;
+  object-fit: cover; object-position: 50% 59.42%;
+  border-radius: 0; box-shadow: none;
+}
+.mycard-art:has(img.print-artwork) { background: #fcfaf8; }
 .poster-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .poster-title .linkbtn { font: var(--wk-caption); }
 .pack-picker { border: 0; padding: 0; margin: 0; min-width: 0; width: 100%; }
