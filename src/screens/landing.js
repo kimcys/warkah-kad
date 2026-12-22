@@ -503,11 +503,11 @@ function home({ go, detail }) {
 
   const figures = [
     [kit.themes.length, "rekaan beranimasi"], [160, "wajah doodle pengantin"],
-    [VENUE_ARTS.length, "lukisan tempat"], [Math.min(PRINT_PDF.priceRM, ...kit.tiers.map((x) => x.priceRM)), "", "RM", "serendah"]
+    [VENUE_ARTS.length, "lukisan tempat"], [Math.min(PRINT_PDF.priceRM, ...kit.tiers.map((x) => x.priceRM)), "harga serendah, sekali bayar", "RM"]
   ];
-  // [count, caption, prefix, lead]: the lead is a small word before the figure ("serendah RM15"); only the number counts up
+  // [count, caption, prefix]: only the number counts up
   const stats = h("section", { class: "shell stats", "aria-label": t("Warkah Kad dalam angka") },
-    ...figures.map(([n, label, prefix = "", lead]) => h("p", {}, h("strong", {}, lead ? h("small", { class: "stat-lead" }, t(lead)) : null, h("b", {}, prefix + n)), label ? h("span", {}, t(label)) : null)));
+    ...figures.map(([n, label, prefix = ""]) => h("p", {}, h("strong", {}, h("b", {}, prefix + n)), h("span", {}, t(label)))));
   loadDesigns().then((list) => {
     figures[0][0] = list.length;
     const counters = stats.querySelectorAll("strong > b");

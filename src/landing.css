@@ -230,7 +230,6 @@ img.missing { visibility: hidden; }
 .stats strong { font: 650 clamp(2rem, 3.6vw, 2.75rem)/1 var(--wk-sans); letter-spacing: -.045em; }
 .stats span { font: var(--wk-small); color: var(--wk-muted); }
 .stats strong b { font: inherit; }
-.stats .stat-lead { font: var(--wk-small); letter-spacing: 0; color: var(--wk-muted); margin-right: .4em; vertical-align: .35em; }
 
 /* ---------- Wajah & tempat: the two pickers as the builder shows them ---------- */
 .show { display: grid; gap: 16px; }

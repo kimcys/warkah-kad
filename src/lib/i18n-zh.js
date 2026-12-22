@@ -1111,7 +1111,7 @@ export default {
   "Sediakan PDF": "准备PDF",
   "Sehingga 12 gambar. Menegak atau melintang.": "最多 12 张照片。肖像或风景。",
   "sekali bayar, tiada langganan": "一次性付款，无需订阅",
-  "serendah": "低至",
+  "harga serendah, sekali bayar": "最低价格，一次性付款",
   "Tonton video gerak": "观看动态视频",
   "Selepas kad diterbitkan, tetamu menjawab melalui butang RSVP pada kad dan jawapan mereka muncul di sini.": "卡片发布后，客人可以使用卡片上的 RSVP 按钮进行回复，他们的答案将显示在此处。",
   "Semak ejaan, atau cari dengan e-mel atau alamat kad.": "检查拼写，或通过电子邮件或卡地址进行搜索。",

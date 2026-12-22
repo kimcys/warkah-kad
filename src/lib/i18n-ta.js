@@ -1111,7 +1111,7 @@ export default {
   "Sediakan PDF": "தயார் PDF",
   "Sehingga 12 gambar. Menegak atau melintang.": "12 படங்கள் வரை. உருவப்படம் அல்லது நிலப்பரப்பு.",
   "sekali bayar, tiada langganan": "ஒரு முறை கட்டணம், சந்தா இல்லை",
-  "serendah": "குறைந்தது",
+  "harga serendah, sekali bayar": "குறைந்த விலை, ஒரு முறை கட்டணம்",
   "Tonton video gerak": "மோஷன் வீடியோவைப் பார்க்கவும்",
   "Selepas kad diterbitkan, tetamu menjawab melalui butang RSVP pada kad dan jawapan mereka muncul di sini.": "கார்டு வெளியிடப்பட்டதும், விருந்தினர்கள் கார்டில் உள்ள RSVP பொத்தானைப் பயன்படுத்தி பதிலளிக்கிறார்கள் மற்றும் அவர்களின் பதில்கள் இங்கே தோன்றும்.",
   "Semak ejaan, atau cari dengan e-mel atau alamat kad.": "எழுத்துப்பிழை சரிபார்க்கவும் அல்லது மின்னஞ்சல் அல்லது அட்டை முகவரி மூலம் தேடவும்.",

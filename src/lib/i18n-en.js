@@ -822,7 +822,7 @@ export default {
   "Sehingga 12 gambar. Menegak atau melintang.": "Up to 12 photos. Portrait or landscape.",
   "sekali bayar": "one-time payment",
   "sekali bayar, tiada langganan": "one-time payment, no subscription",
-  "serendah": "as low as",
+  "harga serendah, sekali bayar": "lowest price, one-time payment",
   "Selepas kad diterbitkan, tetamu menjawab melalui butang RSVP pada kad dan jawapan mereka muncul di sini.": "Once the card is published, guests reply using the RSVP button on the card and their answers appear here.",
   "Selesai": "Done",
   "Semak & bayar": "Review & pay",
