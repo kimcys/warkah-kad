@@ -7,7 +7,7 @@ export const SITE = { origin: "https://kad.warkah.com.my", name: "Warkah Kad", i
 
 const ORG = {
   "@type": "Organization", "@id": "https://warkah.com.my/#org", name: "Warkah", legalName: "MYKARYA ENTERPRISE",
-  url: SITE.origin + "/", logo: SITE.origin + "/brand/primary.png", email: "hello@warkah.com.my",
+  url: "https://warkah.com.my/", logo: SITE.origin + "/brand/primary.png", email: "hello@warkah.com.my",
   address: { "@type": "PostalAddress", addressLocality: "Cyberjaya", addressRegion: "Selangor", addressCountry: "MY" },
   sameAs: ["https://www.instagram.com/warkah.my", "https://www.threads.com/@warkah.my", "https://www.tiktok.com/@warkah.my"]
 };
