@@ -194,15 +194,15 @@ const word = (text, i) => h("span", { class: "hero-word", style: `--d:${i * 70}m
 // for smaller screens, two above the headline and three under the buttons (src/lib/hero-art.js).
 const HERO_ART = {
   items: [
-    { src: "/brand/hero/bunga-telur.webp", wide: [5, 9, 220, -8], narrow: [5, "top", 4, 70] },
-    { src: "/brand/hero/music.webp", wide: [20, 7, 140, 6], narrow: [78, "top", 10, 58] },
+    { src: "/brand/hero/bunga-telur.webp", small: "/brand/hero/bunga-telur-200.webp", priority: "high", wide: [5, 9, 220, -8], narrow: [5, "top", 4, 70] },
+    { src: "/brand/hero/music.webp", small: "/brand/hero/music-200.webp", wide: [20, 7, 140, 6], narrow: [78, "top", 10, 58] },
     { src: "/brand/hero/calendar.webp", wide: [81, 8, 200, 7] },
-    { src: "/brand/hero/location-pin.webp", wide: [85, 36, 160, 5], narrow: [60, "bottom", 22, 70] },
-    { src: "/brand/hero/ring-box.webp", wide: [3, 50, 190, 6], narrow: [4, "bottom", 30, 84] },
+    { src: "/brand/hero/location-pin.webp", small: "/brand/hero/location-pin-200.webp", wide: [85, 36, 160, 5], narrow: [60, "bottom", 22, 70] },
+    { src: "/brand/hero/ring-box.webp", small: "/brand/hero/ring-box-200.webp", wide: [3, 50, 190, 6], narrow: [4, "bottom", 30, 84] },
     { src: "/brand/hero/envelope.webp", wide: [17, 78, 180, -4] },
     { src: "/brand/hero/gift-box.webp", wide: [57, 80, 160, -6] }
   ],
-  dovi: { still: "/brand/mascot/dovi-terbang.webp", moving: "/brand/mascot/dovi-terbang-anim.webp", wide: [75, 60, 290], narrow: [27, "bottom", 0, 128] }
+  dovi: { still: "/brand/mascot/dovi-terbang.webp", stillSmall: "/brand/mascot/dovi-terbang-200.webp", moving: "/brand/mascot/dovi-terbang-anim.webp", movingSmall: "/brand/mascot/dovi-terbang-anim-256.webp", wide: [75, 60, 290], narrow: [27, "bottom", 0, 128] }
 };
 
 function home({ go, detail }) {

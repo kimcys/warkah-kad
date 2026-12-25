@@ -5,23 +5,32 @@
 // as the page scrolls; with reduced motion everything stands still. Dovi is a small still picture first; the moving one (about 400 KB)
 // loads only after the page has finished loading, and only while the hero is on screen.
 //
-// items: [{ src, wide: [left %, top %, width px at 1440 wide, turn °], narrow?: [left %, "top" | "bottom", px from that edge, width px] }]
+// items: [{ src, small?, priority?, wide: [left %, top %, width px at 1440 wide, turn °], narrow?: [left %, "top" | "bottom", px from that edge, width px] }]
 //   wide is for screens 1100 px and up (top % of the hero), narrow for smaller ones; an object with no narrow place is left out there.
-// dovi:  { still, moving, wide: [...], narrow: [...] } in the same shape.
+//   src is 400 px square; small (optional) the same picture 200 px square, which phones get through srcset/sizes. priority "high"
+//   marks the picture that is the page's largest above the fold (fetchpriority). Objects with no narrow place load lazily, so a phone,
+//   which hides them, never downloads them.
+// dovi:  { still, stillSmall?, moving, movingSmall?, wide: [...], narrow: [...] } (movingSmall: the 256 px animation for screens under 1100 px) in the same shape; the still is fetched with high priority.
+//   The moving Dovi (about 190 KB, 130 KB on phones) waits for the page to load and for the visitor's first scroll, tap or key: swapping the picture
+//   earlier made it the page's Largest Contentful Paint, seconds after the page was ready.
 import { h } from "./dom.js";
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function item({ src, wide, narrow }, k, cls = "") {
+function item({ src, small, priority, wide, narrow }, k, cls = "") {
   const [x, y, w, r = 0] = wide;
   const style = [`--x:${x}%`, `--y:${y}%`, `--w:${w}`, `--r:${r}deg`, `--dur:${(5.2 + (k * 1.37) % 2.6).toFixed(2)}s`, `--delay:${(-(k * 0.83) % 3).toFixed(2)}s`, `--in:${200 + k * 90}ms`];
   if (narrow) { const [nx, edge, d, nw] = narrow; style.push(`--nx:${nx}%`, `--nw:${nw}`, edge === "bottom" ? `--nb:${d}px` : `--nt:${d}px`); }
-  const img = h("img", { src, alt: "", width: 400, height: 400, decoding: "async", draggable: "false", fetchpriority: "low" });
+  // drawn width: narrow calc(nw * min(1.5px, 100vw / 390)), wide calc(w * min(.92px, 100vw / 1565)) (src/hero-art.css in Kad, src/styles/hero-art.css in Kenang)
+  const across = (n, px, perVw) => `min(${Math.round(n * px)}px, ${(n / perVw).toFixed(2)}vw)`;
+  const sizes = small ? `${narrow ? `(max-width: 1099px) ${across(narrow[3], 1.5, 3.9)}, ` : ""}${across(w, 0.92, 15.65)}` : null;
+  const img = h("img", { src, srcset: small ? `${small} 200w, ${src} 400w` : null, sizes, alt: "", width: 400, height: 400, decoding: "async", draggable: "false",
+    loading: narrow ? "eager" : "lazy", fetchpriority: priority || "auto" });
   return h("span", { class: `ha-item${narrow ? "" : " ha-wide-only"}${narrow?.[1] === "bottom" ? " ha-from-bottom" : ""}${cls}`, style: style.join(";"), "data-depth": String(0.04 + (k % 4) * 0.035) }, img);
 }
 
 export function heroArt({ items, dovi }) {
-  const doviEl = dovi ? item({ src: dovi.still, wide: dovi.wide, narrow: dovi.narrow }, items.length, " ha-dovi") : null;
+  const doviEl = dovi ? item({ src: dovi.still, small: dovi.stillSmall, priority: "high", wide: dovi.wide, narrow: dovi.narrow }, items.length, " ha-dovi") : null;
   const el = h("div", { class: "ha", "aria-hidden": "true" }, ...items.map((x, k) => item(x, k)), doviEl);
   const stops = [];
   if (!reduced() && typeof window !== "undefined") {
@@ -37,15 +46,22 @@ export function heroArt({ items, dovi }) {
       requestAnimationFrame(() => io.observe(el));
       stops.push(() => io.disconnect());
     }
-    // Dovi starts flying once everything else has loaded
+    // Dovi starts flying once everything else has loaded and the visitor has scrolled, tapped or pressed a key (the browser stops
+    // measuring Largest Contentful Paint at the first input, so the swap no longer counts as the page's main picture arriving late)
     if (doviEl && dovi.moving) {
-      const start = () => setTimeout(() => {
+      const fly = () => {
         if (!el.isConnected || !visible) return;
         const next = new Image();
-        next.onload = () => { const img = doviEl.querySelector("img"); if (img?.isConnected) img.src = dovi.moving; };
-        next.src = dovi.moving;
-      }, 600);
+        const moving = dovi.movingSmall && typeof matchMedia === "function" && matchMedia("(max-width: 1099px)").matches ? dovi.movingSmall : dovi.moving;
+        next.onload = () => { const img = doviEl.querySelector("img"); if (img?.isConnected) { img.removeAttribute("srcset"); img.removeAttribute("sizes"); img.src = moving; } };
+        next.src = moving;
+      };
+      const inputs = ["scroll", "pointerdown", "keydown"];
+      const offInput = () => inputs.forEach((type) => removeEventListener(type, onInput));
+      const onInput = () => { offInput(); setTimeout(fly, 600); };
+      const start = () => inputs.forEach((type) => addEventListener(type, onInput, { once: true, passive: true }));
       if (document.readyState === "complete") start(); else { addEventListener("load", start, { once: true }); stops.push(() => removeEventListener("load", start)); }
+      stops.push(offInput);
     }
   }
   el.cleanup = () => stops.forEach((f) => f());
