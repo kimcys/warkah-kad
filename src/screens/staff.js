@@ -7,7 +7,7 @@ import { installAdminButton } from "../lib/pwa.js";
 
 // Staff tool at /app/admin: find the customer who wrote to us on WhatsApp, set the tier they chose and mark their card paid so they can publish.
 // Only accounts with the admin role get past the server (api/src/routes/admin.ts); this screen also refuses everyone else.
-const STATUS = { draft: t("Draf"), paid: t("Sudah dibayar"), live: t("Diterbitkan") };
+const STATUS = { draft: "Draf", paid: "Sudah dibayar", live: "Diterbitkan" };
 const DOT = { draft: "#B98A3E", paid: "#2F7A4E", live: "#2F7A4E" };
 
 export async function staffView(ctx) {
@@ -37,7 +37,7 @@ export async function staffView(ctx) {
       row.replaceChildren(
         h("button", { type: "button", class: "stf-head", "aria-expanded": String(isOpen), onclick: () => { open = open === card.id ? "" : card.id; redraw(); } },
           h("span", { class: "stf-t" }, h("b", {}, card.names || card.slug), h("small", {}, `${card.ownerEmail} · /${card.slug}`)),
-          h("span", { class: "stf-st" }, h("i", { style: `background:${DOT[card.status] || "#B98A3E"}` }), `${tierLabel} · ${STATUS[card.status] || card.status}`)),
+          h("span", { class: "stf-st" }, h("i", { style: `background:${DOT[card.status] || "#B98A3E"}` }), `${tierLabel} · ${STATUS[card.status] ? t(STATUS[card.status]) : card.status}`)),
         isOpen ? body() : null);
     };
     function body() {

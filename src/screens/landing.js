@@ -64,7 +64,7 @@ function privacySection() {
     h("a", { class: "privacy-notice", href: "/privasi" }, t("Baca Notis Privasi"), icon("arrow")));
 }
 
-const FAQ = [
+const faq = () => [
   [t("Gambar apa yang muncul apabila saya kongsi pautan di WhatsApp?"), t("Setiap rekaan kad digital disertakan dengan gambar paparan pautan yang sepadan. Di bahagian Pautan kad, pilih Tukar gambar untuk memuat naik gambar sendiri. Pilih Kembali ke gambar asal untuk menggunakan semula gambar rekaan.")],
   [t("Perlukah tetamu memuat turun aplikasi?"), t("Tidak. Tetamu hanya membuka pautan di pelayar telefon. RSVP dan ucapan dihantar terus dari kad.")],
   [t("Bolehkah saya ubah kad selepas diterbitkan?"), t("Boleh. Ubah butiran, bina pratonton baharu, kemudian terbitkan semula. Pautan kad anda kekal sama.")],
@@ -580,7 +580,7 @@ function home({ go, detail }) {
 
     h("section", { class: "band shell faq-band", id: "soalan" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Soalan lazim")), t("Sebelum anda bermula.")),
-      h("div", { class: "faq" }, ...FAQ.map(([q, a]) => h("details", {}, h("summary", {}, q, icon("plus")), h("p", {}, a))))),
+      h("div", { class: "faq" }, ...faq().map(([q, a]) => h("details", {}, h("summary", {}, q, icon("plus")), h("p", {}, a))))),
 
     h("section", { class: "band shell final" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Jemputan anda,")), pen(t("siap dalam satu petang."))),
