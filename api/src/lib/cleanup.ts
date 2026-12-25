@@ -4,7 +4,7 @@ import { removalNotice } from "./emails";
 import { deletePrefix, previewPrefix } from "./previews";
 
 const DAY = 86_400_000;
-const DRAFT_IDLE = 90 * DAY;   // a card draft nobody touched for this long is archived and its files deleted
+export const DRAFT_IDLE = 90 * DAY;   // a card draft nobody touched for this long is archived and its files deleted
 const REMOVE_BATCH = 50;       // cards removed per run (each lists and deletes its files); the rest follow the next night
 const NOTICE_BATCH = 100;      // reminder emails per run
 const NOTICE_LATE = 30 * DAY;  // a card whose reminder could not be sent is removed anyway this long after its date
@@ -14,7 +14,7 @@ const NOTICE_LATE = 30 * DAY;  // a card whose reminder could not be sent is rem
  * and date.end, as its Malaysian calendar day, plus 61 days, at 00:00 Malaysian time. julianday reads the ISO offset the draft stores.
  */
 const EVENT_JD = "(CASE WHEN json_valid(draft_json) THEN max(coalesce(julianday(json_extract(draft_json, '$.date.start')), 0), coalesce(julianday(json_extract(draft_json, '$.date.end')), 0)) ELSE 0 END)";   // a row that is not JSON must not stop the job
-const REMOVE_AT_SQL = `(CASE WHEN ${EVENT_JD} > 0 THEN CAST(round((julianday(date(${EVENT_JD}, '+8 hours'), '+${REMOVE_AFTER_DAYS + 1} days') - 2440587.5) * 86400000) AS INTEGER) - 28800000 END)`;
+export const REMOVE_AT_SQL = `(CASE WHEN ${EVENT_JD} > 0 THEN CAST(round((julianday(date(${EVENT_JD}, '+8 hours'), '+${REMOVE_AFTER_DAYS + 1} days') - 2440587.5) * 86400000) AS INTEGER) - 28800000 END)`;
 
 /**
  * Takes a card away and keeps its row (the address stays reserved, payments keep pointing at it): the card goes offline at once, its draft,

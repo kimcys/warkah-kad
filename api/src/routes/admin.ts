@@ -4,9 +4,10 @@ import * as v from "valibot";
 import { ADDONS, ADDON_KEYS, TIERS } from "@warkah/card-kit";
 import { cardView, parseDraft, assetsOf, statusOf, type CardRow } from "../lib/cards";
 import { wakeBuilder } from "../builder";
-import { requireAdmin, requireUser, type AppEnv } from "../lib/session";
+import { recentAdmin, requireAdmin, requireUser, type AppEnv } from "../lib/session";
 import { readJson } from "../lib/validate";
-import { adminStats } from "../lib/admin-stats";
+import { adminStats, parsePeriod } from "../lib/admin-stats";
+import { adminLeads, adminWork, leadEmail, leadRows, type LeadFilter, type LeadSort } from "../lib/admin-work";
 
 // Staff tools for the days when payment is manual: find the customer who wrote to us, then set the tier they paid for and mark the card paid.
 export const adminRoutes = new Hono<AppEnv>();
@@ -85,8 +86,45 @@ async function liveState(db: D1Database) {
 
 adminRoutes.get("/live", async (c) => c.json(await liveState(c.env.DB)));
 
-// The dashboard (Ringkasan): last 30 days of sign-ups, cards and sales, and the work waiting. Counts only, no customer details.
-adminRoutes.get("/stats", async (c) => c.json(await adminStats(c.env.DB, c.get("now"))));
+// The dashboard (Ringkasan, Analitik): sign-ups, cards and sales over ?days=7|30|90|all (30 by default), and the work waiting. Counts only, no customer details.
+adminRoutes.get("/stats", async (c) => c.json(await adminStats(c.env.DB, c.get("now"), parsePeriod(c.req.query("days")))));
+
+// Kerja: every paid order not yet delivered, oldest first, against the promised working days; and the other things to look at.
+adminRoutes.get("/work", async (c) => c.json({ ...(await adminWork(c.env.DB, c.get("now"))), live: await liveState(c.env.DB) }));
+
+// Prospek: accounts with unpaid cards, most likely to buy first. ?filter=hot|soon|all &sort=score|event|recent &offset= &limit= (at most 50).
+const leadFilter = (s: string | undefined): LeadFilter => (s === "soon" || s === "all" ? s : "hot");
+adminRoutes.get("/leads", async (c) => {
+  const sort: LeadSort = c.req.query("sort") === "event" ? "event" : c.req.query("sort") === "recent" ? "recent" : "score";
+  const offset = Math.max(0, Math.min(10_000, Number.parseInt(c.req.query("offset") ?? "0", 10) || 0));
+  const limit = Math.max(1, Math.min(50, Number.parseInt(c.req.query("limit") ?? "25", 10) || 25));
+  return c.json(await adminLeads(c.env.DB, c.get("now"), { filter: leadFilter(c.req.query("filter")), sort, offset, limit }));
+});
+
+// One lead's email address, shown on request (as a request's WhatsApp number is): staff who signed in again within 15 minutes.
+adminRoutes.post("/leads/:uid/contact", recentAdmin, async (c) => {
+  const email = await leadEmail(c.env.DB, c.req.param("uid"));
+  return email ? c.json({ email }) : c.json({ error: "not_found" }, 404);
+});
+
+/** A spreadsheet must not run a customer's text as a formula, so a cell that starts like one is made plain text (as the guest CSV does). */
+const cell = (value: unknown) => {
+  let s = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+};
+const iso = (ms: number | null) => (ms ? new Date(ms + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ") : "");
+
+// The leads as a spreadsheet (one row per card, with the full email): a POST, for staff who signed in again within 15 minutes; recorded like every staff call.
+adminRoutes.post("/leads/export", recentAdmin, async (c) => {
+  const filter = leadFilter(c.req.query("filter"));
+  const rows = await leadRows(c.env.DB, c.get("now"), filter);
+  const header = ["Email", "Nama", "Alamat kad", "Produk", "Pakej", "Rekaan", "Bahasa", "Kemajuan %", "Pratonton", "Mula bayar", "Bayaran gagal", "Tarikh majlis", "Hari lagi", "Nilai RM", "Skor", "Aktif terakhir", "Dicipta"];
+  const body = "\ufeff" + [header, ...rows.map(({ email, card: k }) => [email, k.names, k.slug, k.product, k.tier, k.theme ?? "", k.lang, k.progress, k.previewed ? "ya" : "", iso(k.checkoutAt), iso(k.failedAt),
+    k.event ?? "", k.eventInDays ?? "", k.valueSen === null ? "" : (k.valueSen / 100).toFixed(2) + (k.estimate ? "~" : ""), k.score, iso(k.updatedAt), iso(k.createdAt)])]
+    .map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="prospek-${filter}.csv"`, "Cache-Control": "no-store" } });
+});
 
 adminRoutes.post("/live/refresh", async (c) => {
   const db = c.env.DB;

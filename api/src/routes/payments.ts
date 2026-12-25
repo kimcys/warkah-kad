@@ -2,6 +2,7 @@ import { printBrief, printProduct, videoClosing } from "../../../shared/print-de
 import { resolveWording } from "@warkah/card-kit";
 import { recentAdmin } from "../lib/session";
 import { maskEmail } from "../lib/security";
+import { workingDaysBetween } from "../lib/admin-work";
 // Online payment (CHIP). Three groups of routes:
 //   /api/cards/:id/...        the owner: start a checkout, follow it, download a delivered PDF or video
 //   /api/payments/...         CHIP's callback (no session: it is checked against CHIP's API), and the pretend payment page (PAYMENT_MODE=fake)
@@ -259,12 +260,17 @@ adminPaymentRoutes.post("/payments/:pid/proof", async (c) => {
   }));
   if (!body) return c.json({ error: "invalid_input" }, 400);
   const next = { sent: "sent", amend: "preparing", approve: "approved" }[body.action];
+  const now = c.get("now");
+  // The delivery clock pauses while the customer has the draft: note when it went, and on their answer add the working days they took.
+  const cur = await c.env.DB.prepare("SELECT proof_sent_at FROM payments WHERE id = ?").bind(c.req.param("pid")).first<{ proof_sent_at: number | null }>();
+  const waited = body.action !== "sent" && cur?.proof_sent_at ? workingDaysBetween(cur.proof_sent_at, now) : 0;
   const result = await c.env.DB.prepare(`UPDATE payments SET proof_state = ?1, amendments = amendments + ?2,
-    delivered_at = CASE WHEN kind = 'pdf' AND ?1 = 'approved' THEN ?3 ELSE delivered_at END
+    delivered_at = CASE WHEN kind = 'pdf' AND ?1 = 'approved' THEN ?3 ELSE delivered_at END,
+    proof_sent_at = CASE WHEN ?1 = 'sent' THEN ?3 ELSE NULL END, proof_wait_days = proof_wait_days + ?7
     WHERE id = ?4 AND kind IN ('pdf','print','video') AND status = 'paid' AND delivered_at IS NULL
     AND proof_state = ?5 AND amendments = ?6 AND amendments + ?2 <= 3`)
-    .bind(next, Number(body.action === "amend"), c.get("now"), c.req.param("pid"),
-      body.action === "sent" ? "preparing" : "sent", body.round).run();
+    .bind(next, Number(body.action === "amend"), now, c.req.param("pid"),
+      body.action === "sent" ? "preparing" : "sent", body.round, waited).run();
   if (!result.meta.changes) return c.json({ error: "proof_conflict" }, 409);
   return c.json({ ok: true });
 });

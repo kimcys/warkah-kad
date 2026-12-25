@@ -107,7 +107,16 @@ export function createApi({ base = "", fetch: fetchImpl } = {}) {
     adminPatchRequest: (id, body) => api(`/api/admin/requests/${enc(id)}`, { method: "PATCH", json: body }),
     adminCards: (q = "") => api(`/api/admin/cards?q=${enc(q)}`, { fresh: true }),
     adminLive: () => api("/api/admin/live", { fresh: true }),
-    adminStats: () => api("/api/admin/stats", { fresh: true }),
+    adminStats: (days = 30) => api(`/api/admin/stats?days=${enc(days)}`, { fresh: true }),
+    adminWork: () => api("/api/admin/work", { fresh: true }),
+    adminLeads: (query = "") => api(`/api/admin/leads${query}`, { fresh: true }),
+    adminLeadContact: (uid) => api(`/api/admin/leads/${enc(uid)}/contact`, { method: "POST" }),
+    /** The leads spreadsheet (full emails): a POST that needs a recent second factor, answered as a file. */
+    async adminLeadsCsv(filter = "hot") {
+      const res = await send(`${base}/api/admin/leads/export?filter=${enc(filter)}`, { method: "POST", credentials: "same-origin", cache: "no-store" });
+      if (!res.ok) { const e = new Error(`export ${res.status}`); e.status = res.status; e.body = await res.json().catch(() => null); throw e; }
+      return res.blob();
+    },
     adminRefreshLive: () => api("/api/admin/live/refresh", { method: "POST", json: {} }),
     adminSetCard: (id, body) => api(`/api/admin/cards/${enc(id)}`, { method: "PATCH", json: body }),
     /** Where the editor shows one of the customer's own uploads (private to them). */

@@ -18,6 +18,7 @@ export interface PaymentRow {
   // Pre-existing orders retain their original size. New checkouts accept A6 only.
   id: string; card_id: string; user_id: string; kind: "card" | "pdf" | "print" | "video"; tier: PaidTier | null; size: "A5" | "A6" | null;
   proof_json: string | null; proof_state: "preparing" | "sent" | "approved"; amendments: number; test_mode: number;
+  proof_sent_at?: number | null; proof_wait_days?: number;
   quantity: number | null; delivery_json: string | null; tracking: string | null;
   amount_sen: number; currency: string; status: "pending" | ChipStatus; provider: "chip" | "fake"; provider_id: string | null;
   checkout_url: string | null; fake_result: string | null; created_at: number; paid_at: number | null; file_key: string | null; delivered_at: number | null;

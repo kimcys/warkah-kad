@@ -1,11 +1,19 @@
-import { printSummary, orderProgress } from "../lib/pay-panel.js";
 import { confirmDialog } from "../lib/confirm.js";
 import { h, icon, toast } from "../lib/dom.js";
 import { isSignedOut } from "../lib/session.js";
 import { t } from "../lib/i18n.js";
 import { installAdminButton } from "../lib/pwa.js";
+import { workTab } from "./staff-work.js";
+import { leadsTab } from "./staff-leads.js";
+import { summaryTab, analyticsTab } from "./staff-stats.js";
 
-// Staff tool at /app/admin: find the customer who wrote to us on WhatsApp, set the tier they chose and mark their card paid so they can publish.
+// Staff tool at /app/admin, in tabs (a left column on wide screens, a row of pills on phones; ?t= keeps the open one):
+//   Ringkasan   the work waiting and the last 30 days                       (staff-stats.js)
+//   Kerja       paid orders to deliver, oldest first, and the rest to check  (staff-work.js)
+//   Prospek     unpaid cards most likely to buy                              (staff-leads.js)
+//   Analitik    sales, the customer journey, designs, guests, delivery times (staff-stats.js)
+//   Kad         find a card, set its package and add-ons, mark it paid (offline payment)
+//   Permintaan  Reka Khas requests
 // Only accounts with the admin role get past the server (api/src/routes/admin.ts); this screen also refuses everyone else.
 const STATUS = { draft: "Draf", paid: "Sudah dibayar", live: "Diterbitkan" };
 const DOT = { draft: "#B98A3E", paid: "#2F7A4E", live: "#2F7A4E" };
@@ -99,26 +107,6 @@ export async function staffView(ctx) {
   query.addEventListener("input", () => { clearTimeout(timer); clear.hidden = !query.value; timer = setTimeout(search, 250); });
   query.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); search(); } });
 
-  // live card updates: how many published cards were built by an older engine, and one button to rebuild them
-  const liveBox = h("div", { class: "stf-live", role: "status" });
-  async function drawLive() {
-    let s;
-    try { s = await api.adminLive(); } catch (e) { if (isSignedOut(e)) return signIn(); liveBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan status kad terbit."))); return; }
-    const lines = [h("strong", {}, t("Kad terbit: {n}", { n: s.live }))];
-    if (!s.engine) lines.push(h("span", { class: "muted" }, t("Belum ada pelayan binaan yang melapor, jadi versi terkini belum diketahui.")));
-    else {
-      lines.push(h("span", {}, s.outdated ? t("{n} dibina dengan versi lama dan boleh dikemas kini.", { n: s.outdated }) : t("Semua kad terbit menggunakan versi terkini.")));
-      if (s.editedSinceLive) lines.push(h("span", { class: "muted" }, t("{n} ada ubahan yang belum diterbitkan; ia dilangkau dan mendapat versi baharu apabila pelanggan menerbitkannya.", { n: s.editedSinceLive })));
-      if (s.pending) lines.push(h("span", { class: "muted" }, t("{n} sedang menunggu atau dibina.", { n: s.pending })));
-    }
-    const go = h("button", { class: "btn light slim", type: "button", disabled: !s.engine || !s.outdated, onclick: async () => {
-      if (!(await confirmDialog({ title: t("Kemas kini {n} kad?", { n: s.outdated }), text: t("Setiap kad dibina semula seperti yang sedia diterbitkan, tanpa mengubah kandungannya. Pelanggan tidak perlu berbuat apa-apa dan kad tidak terhenti."), confirmLabel: t("Kemas kini") }))) return;
-      go.disabled = true;
-      try { const r = await api.adminRefreshLive(); toast(t("{n} kad dimasukkan dalam giliran", { n: r.queued }), "check"); } catch (e) { if (isSignedOut(e)) return signIn(); toast(t("Tidak dapat mengemas kini."), "alert"); }
-      drawLive();
-    } }, icon("check"), t("Kemas kini kad terbit"));
-    liveBox.replaceChildren(h("div", { class: "stf-live-text" }, ...lines), go);
-  }
   // Reka Khas requests: who asked, how to reach them, where it stands, and a private note
   const REQ = { new: "Baharu", talking: "Sedang berbincang", accepted: "Diterima", declined: "Tidak diteruskan", done: "Siap" };
   const reqBox = h("div", { class: "stf-reqs" });
@@ -126,7 +114,7 @@ export async function staffView(ctx) {
     let r;
     try { r = await api.adminRequests(); } catch (e) { if (isSignedOut(e)) return signIn(); reqBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan permintaan Reka Khas."))); return; }
     const waiting = r.requests.filter((x) => x.status === "new" || x.status === "talking").length;
-    reqBox.replaceChildren(h("h2", { class: "sec" }, t("Permintaan Reka Khas"), waiting ? h("span", { class: "stf-n" }, String(waiting)) : null),
+    reqBox.replaceChildren(h("div", { class: "stf-tab-head" }, h("h2", { class: "sec" }, t("Permintaan Reka Khas"), waiting ? h("span", { class: "stf-n" }, String(waiting)) : null)),
       ...(r.requests.length ? r.requests.map((x) => {
         const select = h("select", { "aria-label": t("Status") }, ...r.statuses.map((s) => h("option", { value: s, selected: s === x.status }, t(REQ[s]))));
         const note = h("input", { type: "text", maxlength: 500, value: x.adminNote || "", placeholder: t("Catatan untuk pasukan"), "aria-label": t("Catatan") });
@@ -145,194 +133,46 @@ export async function staffView(ctx) {
           } }, t("Lihat WhatsApp {n}", { n: x.phone })), select, note, save));
       }) : [h("p", { class: "muted" }, t("Belum ada permintaan."))]));
   }
-  // Staff send the PDF (or the draft video) and record requests and approval from WhatsApp before dispatch.
-  const pdfBox = h("section", { class: "stf-reqs" });
-  const videoBox = h("section", { class: "stf-reqs" });
-  const printBox = h("section", { class: "stf-reqs" });
-  function proofActions(x, redraw) {
-    if (!x.revealed) return h("button", { class: "btn light slim", type: "button", onclick: async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        const details = await api.orderDetails(x.id);
-        const d = details.delivery;
-        button.replaceWith(h("div", {},
-          d ? h("p", {}, [d.name, d.phone, d.address, d.postcode, d.city, d.state].filter(Boolean).join(", ")) : null,
-          proofActions({ ...x, ...details, revealed: true }, redraw)));
-      } catch (e) { if (isSignedOut(e)) return signIn(); button.disabled = false; toast(t("Tidak dapat memuatkan butiran."), "alert"); }
-    } }, t("Lihat butiran tempahan"));
-    const number = (x.proof?.whatsapp || x.delivery?.phone || "").replace(/\D/g, "").replace(/^0/, "60");
-    const err = h("p", { role: "alert", class: "err" });
-    const action = (key, label) => h("button", { class: "btn light slim", type: "button", onclick: async (event) => {
-      if (!window.confirm(label + "?")) return;
-      const button = event.currentTarget;
-      button.disabled = true;
-      try { await api.adminProof(x.id, key, x.amendments); await redraw(); }
-      catch (e) {
-        if (isSignedOut(e)) return signIn();
-        button.disabled = false;
-        err.textContent = t("Tidak dapat menyimpan. Muat semula untuk menyemak status tempahan.");
-      }
-    } }, label);
-    return h("div", { class: "proof-actions" },
-      x.proof ? h("details", {}, h("summary", {}, t("Lihat butiran asal")), printSummary(x.proof)) : null,
-      // the film generator (warkah-engine skill warkah-motion-film) renders a customer's video from exactly these details: film.py --order order.json
-      x.kind === "video" && x.proof ? h("button", { type: "button", class: "btn light slim", onclick: async () => {
-        try { await navigator.clipboard.writeText(JSON.stringify(x.proof, null, 1)); toast(t("Butiran disalin. Simpan sebagai order.json untuk film.py."), "check"); }
-        catch { toast(t("Tidak dapat menyalin."), "alert"); }
-      } }, icon("copy"), t("Salin butiran untuk video")) : null,
-      h("p", {}, t("Pindaan {n}/3", { n: x.amendments }), " · ",
-        x.proofState === "approved" ? t("Disahkan") : x.proofState === "sent" ? t("Menunggu jawapan") : x.kind === "video" ? t("Sediakan draf video") : t("Sediakan PDF")),
-      h("div", { class: "cd-pv-acts" },
-        number ? h("a", { class: "btn light slim", target: "_blank", rel: "noopener noreferrer", href: `https://wa.me/${number}` }, icon("whatsapp"), t("Hubungi pelanggan melalui WhatsApp"), " · ", number) : null,
-        x.proofState === "preparing" ? action("sent", x.kind === "video" ? t("Rekod draf video dihantar melalui WhatsApp") : t("Rekod PDF dihantar melalui WhatsApp")) : null,
-        x.proofState === "sent" && x.amendments < 3 ? action("amend", t("Rekod permintaan pindaan")) : null,
-        x.proofState === "sent" ? action("approve", x.kind === "print" ? t("Pelanggan sahkan untuk cetakan") : x.kind === "video" ? t("Pelanggan sahkan video") : t("Pelanggan sahkan PDF")) : null), err);
-  }
-  async function drawPrints() {
-    let list = [];
-    try { list = (await api.adminPayments("?kind=print")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); printBox.replaceChildren(); return; }
-    const open = list.filter((x) => !x.delivered);
-    printBox.replaceChildren(h("h3", {}, t("Tempahan kad fizikal"), " ", h("span", { class: "badge" }, String(open.length))),
-      ...(list.length ? list.slice(0, 30).map((x) => {
-        const track = h("input", { type: "text", value: x.tracking || "", placeholder: t("No. penjejakan (pilihan)"), maxlength: 60, "aria-label": t("No. penjejakan") });
-        const err = h("span", { class: "err", role: "alert" });
-        const posted = async () => {
-          err.textContent = "";
-          try { await api.adminMarkPosted(x.id, track.value.trim()); toast(t("Ditanda sudah dipos"), "check"); drawPrints(); }
-          catch (e) { if (isSignedOut(e)) return signIn(); err.textContent = t("Tidak dapat menyimpan. Cuba lagi."); }
-        };
-        return h("div", { class: "stf-req" },
-          h("p", {}, h("b", {}, x.names || x.slug), ` · ${x.quantity} × ${x.size} · RM${x.amountRM}${x.test ? " · " + t("ujian") : ""}`),
-          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}`),
-          orderProgress(x), proofActions(x, drawPrints),
-          x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
-            x.delivered ? h("span", { class: "badge live" }, t("Sudah dipos")) : null,
-            track, h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: posted }, x.delivered ? t("Kemas kini") : t("Tanda sudah dipos")), err));
-      }) : [h("p", { class: "muted" }, t("Belum ada tempahan kad fizikal."))]));
-  }
-  async function drawPdfs() {
-    let list = [];
-    try { list = (await api.adminPayments("?kind=pdf")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); pdfBox.replaceChildren(); return; }
-    const open = list.filter((x) => !x.delivered);
-    pdfBox.replaceChildren(h("h3", {}, t("Tempahan PDF"), " ", h("span", { class: "badge" }, String(open.length))),
-      ...(list.length ? list.slice(0, 30).map((x) => {
-        const file = h("input", { type: "file", accept: "application/pdf", hidden: true });
-        const err = h("span", { class: "err", role: "alert" });
-        file.addEventListener("change", async () => {
-          const f = file.files?.[0]; if (!f) return;
-          err.textContent = "";
-          try { await api.adminUploadPdf(x.id, f); toast(t("PDF dihantar kepada pelanggan"), "check"); drawPdfs(); }
-          catch (e) { err.textContent = e?.body?.error === "not_pdf" ? t("Fail ini bukan PDF.") : e?.body?.error === "too_large" ? t("Fail terlalu besar (had 30 MB).") : t("Tidak dapat memuat naik. Cuba lagi."); }
-        });
-        return h("div", { class: "stf-req" },
-          h("p", {}, h("b", {}, x.names || x.slug), ` · PDF ${x.size} · RM${x.amountRM} · /${x.slug}`),
-          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.test ? " · " + t("ujian") : ""}`),
-          orderProgress(x), proofActions(x, drawPdfs),
-          x.hasProof && x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
-            x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null,
-            h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasPdf ? t("Ganti PDF") : t("Muat naik PDF")), file, err));
-      }) : [h("p", { class: "muted" }, t("Belum ada tempahan PDF."))]));
-  }
-  // The motion video: the draft goes out on WhatsApp (up to 3 rounds), then the approved MP4 is uploaded and the customer downloads it.
-  async function drawVideos() {
-    let list = [];
-    try { list = (await api.adminPayments("?kind=video")).payments.filter((x) => x.status === "paid"); } catch (e) { if (isSignedOut(e)) return signIn(); videoBox.replaceChildren(); return; }
-    const open = list.filter((x) => !x.delivered);
-    videoBox.replaceChildren(h("h3", {}, t("Tempahan video gerak"), " ", h("span", { class: "badge" }, String(open.length))),
-      ...(list.length ? list.slice(0, 30).map((x) => {
-        const file = h("input", { type: "file", accept: "video/mp4", hidden: true });
-        const err = h("span", { class: "err", role: "alert" });
-        const pick = h("button", { type: "button", class: `btn ${x.delivered ? "light" : "primary"} slim`, onclick: () => file.click() }, x.hasVideo ? t("Ganti video") : t("Muat naik video"));
-        file.addEventListener("change", async () => {
-          const f = file.files?.[0]; if (!f) return;
-          err.textContent = "";
-          pick.disabled = true; pick.textContent = t("Memuat naik…");
-          try { await api.adminUploadVideo(x.id, f); toast(t("Video dihantar kepada pelanggan"), "check"); drawVideos(); }
-          catch (e) {
-            if (isSignedOut(e)) return signIn();
-            pick.disabled = false; pick.textContent = x.hasVideo ? t("Ganti video") : t("Muat naik video");
-            err.textContent = e?.body?.error === "not_mp4" ? t("Fail ini bukan MP4.") : e?.body?.error === "too_large" ? t("Fail terlalu besar (had 95 MB).") : e?.body?.error === "approval_required" ? t("Pelanggan belum mengesahkan draf.") : t("Tidak dapat memuat naik. Cuba lagi.");
-          }
-        });
-        return h("div", { class: "stf-req" },
-          h("p", {}, h("b", {}, x.names || x.slug), ` · ${t("Video gerak")} · RM${x.amountRM} · /${x.slug}`),
-          h("p", { class: "muted" }, `${x.email} · ${t("dibayar")} ${new Date(x.paidAt).toLocaleString("ms-MY")}${x.test ? " · " + t("ujian") : ""}`),
-          proofActions(x, drawVideos),
-          x.proofState !== "approved" ? null : h("div", { class: "cd-pv-acts" },
-            x.delivered ? h("span", { class: "badge live" }, t("Sudah dihantar")) : null, pick, file, err));
-      }) : [h("p", { class: "muted" }, t("Belum ada tempahan video gerak."))]));
+
+  // ----- the tabs
+  const TABS = [["ringkasan", t("Ringkasan")], ["kerja", t("Kerja")], ["prospek", t("Prospek")], ["analitik", t("Analitik")], ["kad", t("Kad")], ["permintaan", t("Permintaan")]];
+  const ctxTab = { api, signIn, gotoTab: (k, filter) => open_(k, filter) };
+  const summary = summaryTab(ctxTab);
+  const work = workTab({ ...ctxTab, onData: (d) => { summary.setWork(d); badge("kerja", d.counts.overdue || d.counts.total, d.counts.overdue ? "overdue" : ""); badge("permintaan", d.other.requests.new); } });
+  const leads = leadsTab(ctxTab);
+  const analytics = analyticsTab(ctxTab);
+  const cardsPane = h("div", { class: "stf-tab" },
+    h("div", { class: "stf-tab-head" }, h("h2", { class: "sec" }, t("Cari kad")),
+      h("span", { class: "muted" }, t("Kad yang dibayar melalui CHIP aktif dengan sendirinya. Untuk bayaran di luar talian, cari pelanggan di sini dan tandakan kadnya sudah dibayar."))),
+    h("div", { class: "stf-search" }, icon("search"), query, clear), count, results);
+  const panes = {
+    ringkasan: { el: summary.el, load: summary.load }, kerja: { el: work.el, load: work.load }, prospek: { el: leads.el, load: leads.load },
+    analitik: { el: analytics.el, load: analytics.load }, kad: { el: cardsPane, load: search }, permintaan: { el: reqBox, load: drawRequests }
+  };
+  const loaded = new Set();
+  const buttons = {};
+  const nav = h("nav", { class: "stf-nav", "aria-label": t("Bahagian admin") }, ...TABS.map(([k, label]) => (buttons[k] = h("button", { type: "button", class: "stf-nav-b", "aria-current": "false", onclick: () => open_(k) }, h("span", {}, label), h("small", { class: "stf-nav-n", hidden: true })))));
+  function badge(k, n, tone = "") { const b = buttons[k]?.querySelector(".stf-nav-n"); if (!b) return; b.hidden = !n; b.textContent = String(n || ""); b.className = `stf-nav-n${tone ? " " + tone : ""}`; }
+  const stage = h("div", { class: "stf-stage" });
+  let current = "";
+  function open_(k, filter) {
+    if (!panes[k]) k = "ringkasan";
+    for (const [key, b] of Object.entries(buttons)) b.setAttribute("aria-current", key === k ? "page" : "false");
+    stage.replaceChildren(panes[k].el);
+    if (k === "kerja" && filter) work.filter(filter);
+    if (!loaded.has(k) || current === k) { loaded.add(k); panes[k].load(); }
+    current = k;
+    const url = new URL(location.href);
+    url.searchParams.set("t", k);
+    history.replaceState(history.state, "", url.pathname + url.search);
+    buttons[k].scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (k === "kad") requestAnimationFrame(() => query.focus());
+    if (filter !== undefined || k !== "kad") window.scrollTo?.(0, 0);
   }
 
-  // ----- Ringkasan: the last 30 days (Malaysian days), and the work waiting. Counts only; no customer details. (api/src/lib/admin-stats.ts)
-  const dashBox = h("section", { class: "stf-dash", "aria-label": t("Ringkasan") });
-  const RM = (sen) => "RM" + (sen / 100).toLocaleString("ms-MY", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  const shortDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("ms-MY", { day: "numeric", month: "short" });
-  function bars(values, label, fmt = String) {
-    const max = Math.max(1, ...values), w = 100 / values.length;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 100 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "stf-bars");
-    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", label);
-    values.forEach((v, i) => {
-      const r = document.createElementNS(svg.namespaceURI, "rect");
-      const bh = v ? Math.max(1.2, (v / max) * 38) : 0.6;
-      Object.entries({ x: i * w + w * 0.15, y: 40 - bh, width: w * 0.7, height: bh, rx: 0.6 }).forEach(([k, val]) => r.setAttribute(k, val));
-      if (!v) r.setAttribute("class", "zero");
-      const tip = document.createElementNS(svg.namespaceURI, "title"); tip.textContent = `${shortDay(stats.days[i])}: ${fmt(v)}`; r.append(tip);
-      svg.append(r);
-    });
-    return svg;
-  }
-  let stats = null;
-  const tile = (value, label, sub = "") => h("div", { class: "stf-kpi" }, h("strong", {}, /^\d+$/.test(value) ? Number(value).toLocaleString("en-MY") : value), h("span", {}, label), sub ? h("small", {}, sub) : null);
-  const goTo = (box) => () => box.scrollIntoView({ behavior: "smooth", block: "start" });
-  async function drawDash() {
-    try { stats = await api.adminStats(); } catch (e) { if (isSignedOut(e)) return signIn(); dashBox.replaceChildren(h("p", { class: "muted" }, t("Tidak dapat memuatkan ringkasan."))); return; }
-    const s = stats, q = s.queue, f = s.funnel;
-    const work = [
-      [q.draftToSend, t("Draf PDF/cetak/video untuk dihantar"), printBox],
-      [q.withCustomer, t("Draf sedang disemak pelanggan"), printBox],
-      [q.pdfToUpload, t("PDF untuk dimuat naik"), pdfBox],
-      [q.printToPost, t("Kad cetak untuk dipos"), printBox],
-      [q.videoToUpload ?? 0, t("Video untuk dimuat naik"), videoBox],
-      [q.requests, t("Permintaan Reka Khas baharu"), reqBox],
-      [q.paidNotLive, t("Kad dibayar, belum diterbitkan"), null]
-    ];
-    const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
-    dashBox.replaceChildren(
-      h("div", { class: "stf-dash-head" }, h("h2", { class: "sec" }, t("Ringkasan")), h("span", { class: "muted" }, t("{from} – {to} · 30 hari", { from: shortDay(s.from), to: shortDay(s.to) }))),
-      h("div", { class: "stf-kpis" },
-        tile(RM(s.totals.todaySen), t("Jualan hari ini")),
-        tile(RM(s.totals.windowSen), t("Jualan 30 hari"), t("{n} pesanan", { n: s.series.orders.reduce((a, b) => a + b, 0) })),
-        tile(String(s.totals.signups), t("Pendaftaran baharu"), t("{n} semua", { n: s.totals.users })),
-        tile(String(s.totals.created), t("Kad dicipta")),
-        tile(String(s.totals.published), t("Kad diterbitkan"), t("{n} sedang live", { n: s.totals.live })),
-        tile(String(s.guests.rsvps), t("RSVP tetamu"), t("{n} ucapan", { n: s.guests.wishes }))),
-      h("div", { class: "stf-chart" }, h("div", { class: "stf-chart-head" }, h("b", {}, t("Jualan sehari")), h("span", { class: "muted" }, t("Kad {a} · PDF {b} · Cetak {c} · Video {d}", { a: RM(s.sales.card.sen), b: RM(s.sales.pdf.sen), c: RM(s.sales.print.sen), d: RM(s.sales.video?.sen ?? 0) }))),
-        bars(s.series.revenueSen, t("Jualan sehari, 30 hari"), RM),
-        h("div", { class: "stf-chart-head" }, h("b", {}, t("Kad baharu sehari"))), bars(s.series.cards, t("Kad baharu sehari, 30 hari"))),
-      h("div", { class: "stf-funnel" }, h("b", {}, t("Daripada kad yang dicipta dalam 30 hari")),
-        ...[["digital", t("Kad laman web")], ["pdf", t("PDF")], ["print", t("Kad cetak")], ["video", t("Video gerak")]].filter(([k]) => f[k]).map(([k, label]) => h("div", { class: "stf-fn-row" },
-          h("span", {}, label),
-          h("span", {}, t("{n} dicipta", { n: f[k].created })),
-          h("span", {}, t("{n} dibayar ({p})", { n: f[k].paid, p: pct(f[k].paid, f[k].created) })),
-          k === "digital" ? h("span", {}, t("{n} diterbitkan ({p})", { n: f[k].live, p: pct(f[k].live, f[k].created) })) : h("span", {})))),
-      h("div", { class: "stf-work" }, h("b", {}, t("Kerja menunggu")),
-        h("div", { class: "stf-work-grid" }, ...work.map(([n, label, box]) => box
-          ? h("button", { type: "button", class: `stf-job${n ? " due" : ""}`, onclick: goTo(box) }, h("strong", {}, String(n)), h("span", {}, label))
-          : h("div", { class: `stf-job${n ? " due" : ""}` }, h("strong", {}, String(n)), h("span", {}, label))))));
-  }
   show(wide(page(header(t("Admin"), back, installAdminButton()),
-    h("div", { class: "stf" },
-      dashBox, liveBox, printBox, pdfBox, videoBox, reqBox,
-      h("p", { class: "stf-lead" }, t("Kad yang dibayar melalui CHIP aktif dengan sendirinya. Untuk bayaran di luar talian, cari pelanggan di sini dan tandakan kadnya sudah dibayar.")),
-      h("div", { class: "stf-search" }, icon("search"), query, clear), count, results))));
-  search();
-  drawDash();
-  drawLive();
-  drawRequests();
-  drawPdfs();
-  drawPrints();
-  drawVideos();
-  requestAnimationFrame(() => query.focus());
+    h("div", { class: "stf stf-shell" }, nav, stage))));
+  // Kerja's numbers are wanted on Ringkasan and on the tab itself, so it loads first whichever tab opens
+  loaded.add("kerja"); work.load();
+  open_(new URLSearchParams(location.search).get("t") || "ringkasan");
 }
