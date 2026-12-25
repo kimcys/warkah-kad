@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { serveObject } from "../lib/media";
 import { previewPrefix } from "../lib/previews";
 import type { AppEnv } from "../lib/session";
+import { BOARD_LOOK, BOARD_PAGE } from "../lib/card-app";
 
 const gone = (c: import("hono").Context<AppEnv>) => c.text("Tidak dijumpai", 404);   // a real 404: the app's single-page fallback must not answer for a card
 
@@ -22,6 +23,12 @@ async function serve(c: import("hono").Context<AppEnv>, token: string, rest: str
   let res = await serveObject(c.env.MEDIA, previewPrefix(token, row.preview_job) + path, c.req.raw, "private, max-age=30");
   if (!res && !path.includes(".")) res = await serveObject(c.env.MEDIA, previewPrefix(token, row.preview_job) + path + "/index.html", c.req.raw, "private, max-age=30");
   if (!res) return gone(c);
+  // The preview's Papan RSVP in the Warkah Kad look, the same as the live card's (lib/card-app.ts), but without the app
+  if (/(^|\/)admin\/index\.html$/.test(path) && res.status === 200) {
+    res = new HTMLRewriter()
+      .on('meta[name="theme-color"]', { element: (el) => { el.setAttribute("content", BOARD_PAGE); } })
+      .on("head", { element: (el) => { el.append(BOARD_LOOK, { html: true }); } }).transform(res);
+  }
   const out = new Response(res.body, res);
   out.headers.set("X-Robots-Tag", "noindex, nofollow");
   out.headers.set("Referrer-Policy", "no-referrer");

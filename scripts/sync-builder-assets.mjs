@@ -23,6 +23,21 @@ copy(join(engine, "samples", "thumbnails"), join(root, "public", "builder", "thu
 copy(join(engine, "src", "link-previews"), join(root, "public", "builder", "link-previews"), "design link previews");
 copy(join(engine, "models"), join(root, "public", "builder", "models"), "builder models", (src) => !src.endsWith(".json") && !src.endsWith(".md"));
 copy(join(engine, "previews"), join(root, "public", "preview"), `builder previews (${existsSync(join(engine, "previews")) ? readdirSync(join(engine, "previews"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).length : 0} cards)`);
+// Each sample's Papan RSVP in the Warkah Kad look, the same as a live card's (api/src/lib/card-app.ts BOARD_LOOK): the stylesheet and a white phone bar.
+{
+  const dir = join(root, "public", "preview");
+  let boards = 0;
+  for (const entry of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+    const file = join(dir, entry.name, "admin", "index.html");
+    if (!entry.isDirectory() || !existsSync(file)) continue;
+    const page = readFileSync(file, "utf8");
+    if (page.includes("/brand/pwa/board.css")) continue;
+    writeFileSync(file, page.replace(/<meta name="theme-color" content="[^"]*"/, '<meta name="theme-color" content="#ffffff"')
+      .replace("</head>", '<link rel="stylesheet" href="/brand/pwa/board.css?v=2"></head>'));
+    boards++;
+  }
+  console.log(`✔ sample boards in the Warkah Kad look (${boards})`);
+}
 
 // The public catalogue uses the engine's animated artwork export, joined to the kit by theme key.
 //   public/builder/catalog/index.json                   [{ code, name, family, theme }] in the export's order

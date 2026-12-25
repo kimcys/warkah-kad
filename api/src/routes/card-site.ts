@@ -5,7 +5,7 @@ import { RESERVED_SLUGS } from "@warkah/card-kit";
 import { serveObject } from "../lib/media";
 import { livePrefix } from "../lib/previews";
 import type { AppEnv } from "../lib/session";
-import { CARD_APP_FILES, CARD_APP_SW, cardAppHead, cardAppManifest, type CardAppRow } from "../lib/card-app";
+import { BOARD_PAGE, CARD_APP_FILES, CARD_APP_SW, cardAppHead, cardAppManifest, type CardAppRow } from "../lib/card-app";
 
 const gone = (c: import("hono").Context<AppEnv>) => c.text("Tidak dijumpai", 404);
 
@@ -37,7 +37,9 @@ export const cardSite: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!res) return gone(c);
   if (path === "admin/index.html" && res.status === 200) {
     const head = cardAppHead(row);
-    const page = new HTMLRewriter().on("head", { element: (el) => { el.append(head, { html: true }); } }).transform(res);
+    const page = new HTMLRewriter()
+      .on('meta[name="theme-color"]', { element: (el) => { el.setAttribute("content", BOARD_PAGE); } })
+      .on("head", { element: (el) => { el.append(head, { html: true }); } }).transform(res);
     page.headers.set("Cache-Control", "private, no-cache");   // the board page carries no guest data, but it changes with this app
     page.headers.delete("ETag");
     return page;

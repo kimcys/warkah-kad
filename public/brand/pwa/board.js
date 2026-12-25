@@ -5,30 +5,42 @@
 //   - sign-in inside the installed app (an installed app on iPhone does not share Safari's sign-in)
 //   - the end of the app: 30 days after the event the installed app says so; the lists stay in Kad saya
 const $ = (s) => document.querySelector(s);
-const en = document.documentElement.lang === "en";
+// The board's language (the card's): Bahasa Melayu, English, 中文 or தமிழ், in that order in every entry below.
+const LANG = { en: 1, zh: 2, ta: 3 }[(document.documentElement.lang || "ms").slice(0, 2)] ?? 0;
 const T = {
-  install: ["Pasang Papan RSVP di telefon", "Put your RSVP board on your phone"],
+  install: ["Pasang Papan RSVP di telefon", "Put your RSVP board on your phone", "把出席回复管理安装到手机", "வருகைப் பதில் நிர்வாகத்தை உங்கள் தொலைபேசியில் நிறுவுங்கள்"],
   installText: ["Buka RSVP dan ucapan tetamu terus dari skrin utama telefon, seperti aplikasi. Tiada muat turun dari App Store atau Play Store.",
-    "Open your guests' RSVPs and wishes straight from your phone's home screen, like an app. Nothing to download from the App Store or Play Store."],
-  installBtn: ["Pasang aplikasi", "Install the app"],
-  how: ["Cara pasang", "How to add it"],
-  later: ["Tutup", "Close"],
+    "Open your guests' RSVPs and wishes straight from your phone's home screen, like an app. Nothing to download from the App Store or Play Store.",
+    "像应用一样，直接从手机主屏幕查看宾客的出席回复和祝福。无需从 App Store 或 Play Store 下载。",
+    "விருந்தினர்களின் வருகைப் பதில்களையும் வாழ்த்துகளையும் ஒரு செயலியைப் போல தொலைபேசியின் முகப்புத் திரையிலிருந்தே திறக்கலாம். App Store அல்லது Play Store இலிருந்து பதிவிறக்க வேண்டியதில்லை."],
+  installBtn: ["Pasang aplikasi", "Install the app", "安装应用", "செயலியை நிறுவு"],
+  how: ["Cara pasang", "How to add it", "安装方法", "நிறுவும் முறை"],
+  later: ["Tutup", "Close", "关闭", "மூடு"],
   ios: [["Tekan butang Kongsi (petak dengan anak panah ke atas) di bawah atau atas skrin.", "Pilih “Tambah ke Skrin Utama” (Add to Home Screen).", "Tekan “Tambah” (Add). Ikon mohor Warkah akan muncul di skrin utama."],
-    ["Tap the Share button (the square with an arrow) at the bottom or top of the screen.", "Choose “Add to Home Screen”.", "Tap “Add”. The Warkah seal appears on your home screen."]],
+    ["Tap the Share button (the square with an arrow) at the bottom or top of the screen.", "Choose “Add to Home Screen”.", "Tap “Add”. The Warkah seal appears on your home screen."],
+    ["点按屏幕底部或顶部的“分享”按钮（带向上箭头的方框）。", "选择“添加到主屏幕”（Add to Home Screen）。", "点按“添加”（Add）。Warkah 印章图标会出现在主屏幕上。"],
+    ["திரையின் கீழே அல்லது மேலே உள்ள பகிர் பொத்தானை (மேல்நோக்கிய அம்புக்குறியுடன் கூடிய சதுரம்) தட்டுங்கள்.", "“முகப்புத் திரையில் சேர்” (Add to Home Screen) என்பதைத் தேர்ந்தெடுங்கள்.", "“சேர்” (Add) என்பதைத் தட்டுங்கள். Warkah முத்திரை முகப்புத் திரையில் தோன்றும்."]],
   android: [["Tekan menu pelayar (⋮) di penjuru atas.", "Pilih “Pasang aplikasi” atau “Tambah ke skrin utama”."],
-    ["Tap the browser menu (⋮) in the top corner.", "Choose “Install app” or “Add to Home screen”."]],
-  offline: ["Luar talian · ini data terakhir yang dimuatkan", "Offline · showing the last data loaded"],
-  email: ["E-mel", "Email"], sendCode: ["Hantar kod", "Send code"], code: ["Kod 6 digit dari e-mel", "6-digit code from your email"],
-  signIn: ["Log masuk", "Sign in"], auth: ["Kod aplikasi pengesah", "Authenticator app code"], other: ["Guna e-mel lain", "Use another email"],
-  sent: ["Kod dihantar ke {email}. Semak juga folder spam.", "Code sent to {email}. Check your spam folder too."],
-  failed: ["Tidak berjaya. Semak dan cuba lagi.", "That didn't work. Check and try again."],
-  wait: ["Terlalu banyak percubaan. Cuba lagi sebentar nanti.", "Too many tries. Try again in a little while."],
-  ended: ["Aplikasi ini telah tamat", "This app has ended"],
+    ["Tap the browser menu (⋮) in the top corner.", "Choose “Install app” or “Add to Home screen”."],
+    ["点按右上角的浏览器菜单（⋮）。", "选择“安装应用”或“添加到主屏幕”。"],
+    ["மேல் மூலையில் உள்ள உலாவி மெனுவை (⋮) தட்டுங்கள்.", "“செயலியை நிறுவு” அல்லது “முகப்புத் திரையில் சேர்” என்பதைத் தேர்ந்தெடுங்கள்."]],
+  offline: ["Luar talian · ini data terakhir yang dimuatkan", "Offline · showing the last data loaded", "离线 · 显示最后载入的资料", "இணைப்பு இல்லை · கடைசியாக ஏற்றிய தரவு காட்டப்படுகிறது"],
+  email: ["E-mel", "Email", "电子邮件", "மின்னஞ்சல்"], sendCode: ["Hantar kod", "Send code", "发送验证码", "குறியீட்டை அனுப்பு"],
+  code: ["Kod 6 digit dari e-mel", "6-digit code from your email", "电子邮件中的 6 位验证码", "மின்னஞ்சலில் வந்த 6 இலக்கக் குறியீடு"],
+  signIn: ["Log masuk", "Sign in", "登录", "உள்நுழைக"], auth: ["Kod aplikasi pengesah", "Authenticator app code", "身份验证器应用代码", "அங்கீகரிப்புச் செயலிக் குறியீடு"],
+  other: ["Guna e-mel lain", "Use another email", "使用其他电子邮件", "வேறு மின்னஞ்சலைப் பயன்படுத்து"],
+  sent: ["Kod dihantar ke {email}. Semak juga folder spam.", "Code sent to {email}. Check your spam folder too.", "验证码已发送至 {email}。也请查看垃圾邮件文件夹。", "குறியீடு {email} க்கு அனுப்பப்பட்டது. ஸ்பேம் கோப்புறையையும் பாருங்கள்."],
+  failed: ["Tidak berjaya. Semak dan cuba lagi.", "That didn't work. Check and try again.", "未成功。请检查后再试。", "வெற்றிபெறவில்லை. சரிபார்த்து மீண்டும் முயலுங்கள்."],
+  wait: ["Terlalu banyak percubaan. Cuba lagi sebentar nanti.", "Too many tries. Try again in a little while.", "尝试次数过多。请稍后再试。", "அதிக முயற்சிகள். சிறிது நேரம் கழித்து மீண்டும் முயலுங்கள்."],
+  ended: ["Aplikasi ini telah tamat", "This app has ended", "此应用已结束", "இந்தச் செயலி முடிவடைந்தது"],
   endedText: ["Aplikasi Papan RSVP berhenti 30 hari selepas majlis. Senarai RSVP, ucapan dan hadiah anda masih ada dalam Kad saya, dan boleh dimuat turun sebagai CSV.",
-    "The RSVP board app stops 30 days after the event. Your RSVPs, wishes and gifts are still in My cards, where you can download them as CSV."],
-  openAccount: ["Buka Kad saya", "Open My cards"], remove: ["Anda boleh membuang ikon ini dari skrin utama.", "You can remove this icon from your home screen."]
+    "The RSVP board app stops 30 days after the event. Your RSVPs, wishes and gifts are still in My cards, where you can download them as CSV.",
+    "出席回复管理应用在婚礼 30 天后停止。您的出席回复、祝福和礼物仍保存在“我的请柬”中，可下载为 CSV。",
+    "வருகைப் பதில் நிர்வாகச் செயலி நிகழ்வுக்கு 30 நாட்களுக்குப் பிறகு நின்றுவிடும். உங்கள் வருகைப் பதில்கள், வாழ்த்துகள், பரிசுகள் “எனது அழைப்பிதழ்கள்” பகுதியில் இருக்கும்; அவற்றை CSV ஆகப் பதிவிறக்கலாம்."],
+  openAccount: ["Buka Kad saya", "Open My cards", "打开我的请柬", "எனது அழைப்பிதழ்களைத் திற"],
+  remove: ["Anda boleh membuang ikon ini dari skrin utama.", "You can remove this icon from your home screen.", "您可以从主屏幕移除此图标。", "இந்த ஐகானை முகப்புத் திரையிலிருந்து நீக்கலாம்."]
 };
-const t = (k, vars = {}) => String(T[k][en ? 1 : 0]).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
+const t = (k, vars = {}) => String(T[k][LANG] ?? T[k][0]).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : v !== false && v != null && el.setAttribute(k, v === true ? "" : v);
@@ -82,7 +94,7 @@ function installPanel() {
     h("div", { class: "wk-app-copy" }, h("strong", {}, t("install")), h("p", {}, t("installText")), action, steps),
     h("button", { type: "button", class: "wk-app-close", "aria-label": t("later"), onclick: () => { localStorage.setItem(key, "1"); panel.remove(); } }, "×"));
   const showSteps = (list) => {
-    steps.replaceChildren(...T[list][en ? 1 : 0].map((s) => h("li", {}, s)));
+    steps.replaceChildren(...(T[list][LANG] ?? T[list][0]).map((s) => h("li", {}, s)));
     action.replaceChildren(h("button", { type: "button", class: "admin-button", onclick: () => { steps.hidden = !steps.hidden; } }, t("how")));
   };
   const paint = () => {

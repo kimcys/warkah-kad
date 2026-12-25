@@ -30,12 +30,16 @@ export function cardAppManifest(row: CardAppRow) {
   const icon = (size: number, purpose = "any", file = `card-${size}.png`) => ({ src: `/brand/pwa/${file}`, sizes: `${size}x${size}`, type: "image/png", purpose });
   return {
     id: scope, start_url: scope, scope, display: "standalone", orientation: "portrait",
-    name: `${names} · ${lang==="zh"?"出席回复管理":lang==="ta"?"வருகைப் பதில் பலகை":en ? "RSVP board" : "Papan RSVP"}`, short_name: names.length <= 24 ? names : names.slice(0, 23) + "…",
+    name: `${names} · ${lang==="zh"?"出席回复管理":lang==="ta"?"வருகைப் பதில் நிர்வாகம்":en ? "RSVP board" : "Papan RSVP"}`, short_name: names.length <= 24 ? names : names.slice(0, 23) + "…",
     description: lang==="zh"?"在手机上管理宾客回复、祝福与礼物。":lang==="ta"?"உங்கள் தொலைபேசியில் விருந்தினர்களின் வருகைப் பதில்கள், வாழ்த்துகள் மற்றும் பரிசுகள்.":en ? "Your guests' RSVPs, wishes and gifts, on your phone." : "RSVP, ucapan dan hadiah tetamu anda, di telefon anda.",
-    lang, background_color: "#F5EFE4", theme_color: "#6B2119",
+    lang, background_color: BOARD_PAGE, theme_color: BOARD_PAGE,
     icons: [icon(192), icon(512), icon(512, "maskable", "card-maskable-512.png")]
   };
 }
+
+/** The board is shown in the Warkah Kad look (public/brand/pwa/board.css), whatever the card's design: a white page, so a white phone bar. */
+export const BOARD_PAGE = "#ffffff";
+export const BOARD_LOOK = `<link rel="stylesheet" href="/brand/pwa/board.css?v=2">`;
 
 /** The tags added to the board's <head>. */
 export function cardAppHead(row: CardAppRow) {
@@ -47,8 +51,8 @@ export function cardAppHead(row: CardAppRow) {
     `<meta name="mobile-web-app-capable" content="yes">`,
     `<meta name="apple-mobile-web-app-title" content="${esc(names)}">`,
     `<meta name="warkah-event-day" content="${esc(day)}">`,
-    `<link rel="stylesheet" href="/brand/pwa/board.css?v=1">`,
-    `<script type="module" src="/brand/pwa/board.js?v=1"></script>`
+    BOARD_LOOK,
+    `<script type="module" src="/brand/pwa/board.js?v=2"></script>`
   ].join("");
 }
 
@@ -59,7 +63,7 @@ export const CARD_APP_SW = `// Warkah Kad · Papan RSVP app
 const CACHE = "warkah-board-v1";
 const KEEP_API = (p) => p === "/api/cards" || /^\\/api\\/cards\\/[^/]+\\/guests$/.test(p);
 const OFFLINE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Warkah</title>' +
-  '<body style="font:16px system-ui;padding:40px 24px;text-align:center;color:#3a2a26;background:#F5EFE4"><p style="font-size:40px;margin:0">⌁</p>' +
+  '<body style="font:16px system-ui;padding:40px 24px;text-align:center;color:#141414;background:#ffffff"><p style="font-size:40px;margin:0">⌁</p>' +
   '<h1 style="font-size:20px">Tiada sambungan internet</h1><p>Sambung semula ke internet, kemudian buka aplikasi ini sekali lagi.</p>' +
   '<p style="color:#7a6a64">No internet connection. Reconnect, then open the app again.</p></body>';
 self.addEventListener("install", () => self.skipWaiting());

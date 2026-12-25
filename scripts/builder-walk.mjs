@@ -333,6 +333,21 @@ try {
     let seen = {}; for (let i = 0; i < 40; i++) { seen = await answers(); if (seen.rsvps?.length && seen.wishes?.length) break; await sleep(250); }
     check("Warkah Kad holds the guest's RSVP and wish, with the name", seen.rsvps?.some((r) => r.name === "Tetamu Walk" && r.attendance === "Hadir" && r.guests === 2) && seen.wishes?.some((w) => w.message === "Selamat pengantin baru"), JSON.stringify(seen).slice(0, 200));
     await sleep(500); await shot("guest-rsvp-sent");
+    // ---------- the couple's app: the live card's Papan RSVP, in the Warkah Kad look, installable on a phone
+    await send("Page.navigate", { url: pub.url.replace(/\/?$/, "/") + "admin/" }); await sleep(2500);
+    check("the board opens for the owner with the guest's RSVP", await waitFor(`!document.querySelector('#dashboard').hidden && document.body.innerText.includes('Tetamu Walk')`, 8000));
+    const look = await ev(`(()=>{const cs=(el)=>el?getComputedStyle(el):{};return {sheet:!!document.querySelector('link[href*="/brand/pwa/board.css"]'),bar:document.querySelector('meta[name=theme-color]')?.content,page:cs(document.body).backgroundColor,font:cs(document.querySelector('.admin-heading h1')).fontFamily,btn:cs(document.querySelector('.admin-primary')||document.querySelector('.admin-tab[aria-pressed=true]')).borderRadius}})()`);
+    check("the board is in the Warkah Kad look: white page and phone bar, Plus Jakarta Sans", look.sheet && look.bar === "#ffffff" && look.page === "rgb(255, 255, 255)" && /Plus Jakarta Sans/.test(look.font), JSON.stringify(look));
+    const app = await ev(`fetch('app.webmanifest').then(r=>r.json())`);
+    check("the board's app manifest names the couple, is scoped to this board and is white", app.name.includes("Farid") && app.scope === new URL(pub.url).pathname.replace(/\/?$/, "/") + "admin/" && app.theme_color === "#ffffff" && app.display === "standalone", JSON.stringify({ name: app.name, scope: app.scope, theme: app.theme_color }));
+    check("the board's service worker is running", await ev(`Promise.race([navigator.serviceWorker.ready.then(r=>!!r.active),new Promise(r=>setTimeout(()=>r(false),6000))])`));
+    await send("Page.reload"); await sleep(2500);
+    const boardErrors = (await send("Page.getInstallabilityErrors")).result?.installabilityErrors || [];
+    check("Chrome says the board can be installed", boardErrors.length === 0, JSON.stringify(boardErrors));
+    await ev(`(()=>{const e=new Event('beforeinstallprompt');e.prompt=()=>{};e.userChoice=Promise.resolve({outcome:'dismissed'});dispatchEvent(e)})()`);
+    check("the owner is offered \"Pasang aplikasi\" on the board", await waitFor(`(()=>{const p=document.querySelector('.wk-app-install');return p&&!p.hidden&&[...p.querySelectorAll('button')].some(b=>b.textContent.includes('Pasang aplikasi'))})()`, 4000));
+    check("the install panel's close button stays clear of its words", await ev(`(()=>{const x=document.querySelector('.wk-app-close').getBoundingClientRect();return [...document.querySelectorAll('.wk-app-copy strong, .wk-app-copy p')].every(el=>{const r=el.getBoundingClientRect();return x.right<=r.left||x.left>=r.right||x.bottom<=r.top||x.top>=r.bottom})})()`));
+    await shot("board-app");
     const stats = await ev(`fetch('/api/g/${BRIDE.toLowerCase()}-farid/rsvp-stats').then(r=>r.json())`);
     check("the public count the card shows is 2 guests coming", stats.guests === 2 && stats.attending === 1, JSON.stringify(stats));
     // the customer reads it in their account
@@ -375,6 +390,15 @@ try {
   const made = await ev(`fetch('/api/cards',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme:'modern-lover'})}).then(r=>r.json())`);
   await nav("/app/admin");
   check("the admin screen opens with a search box", await waitFor(`document.querySelector('.stf-in')`));
+  // ---------- the staff app: Warkah Admin installs from /app/admin, and only from there
+  check("the admin screen carries the Warkah Admin app", await ev(`document.querySelector('link[rel=manifest]')?.getAttribute('href')==='/brand/pwa/admin.webmanifest'`));
+  check("the staff app's service worker runs for /app/admin", await ev(`Promise.race([navigator.serviceWorker.ready.then(r=>r.scope.endsWith('/app/admin')),new Promise(r=>setTimeout(()=>r(false),6000))])`));
+  await sleep(800);
+  const staffErrors = (await send("Page.getInstallabilityErrors")).result?.installabilityErrors || [];
+  check("Chrome says Warkah Admin can be installed", staffErrors.length === 0, JSON.stringify(staffErrors));
+  await ev(`(()=>{const e=new Event('beforeinstallprompt');e.prompt=()=>{};e.userChoice=Promise.resolve({outcome:'dismissed'});dispatchEvent(e)})()`);
+  check("staff are offered \"Pasang aplikasi admin\"", await waitFor(`[...document.querySelectorAll('.pwa-install button')].some(b=>b.textContent.includes('Pasang aplikasi admin'))`, 4000));
+  await shot("admin-app");
   await setInput(".stf-in", made.card.slug);
   check("searching by address finds the new draft, opened, with its state", await waitFor(`document.querySelector('.stf-row') && document.querySelectorAll('.stf-row').length===1 && document.querySelector('.stf-row').innerText.includes('Draf') && document.querySelector('.stf-row').innerText.includes('${email}')`));
   await shot("admin-draft");
@@ -399,6 +423,7 @@ try {
   check("editing opens where there is still something missing, with everything kept", await waitFor(`document.querySelector('.cd-form .field')`));
   check("the saved names are in the form again", (await ev(`[...document.querySelectorAll('.cd-form .field input')].some(i=>i.value==='Muhammad Farid')`)) || (await ev(`location.pathname`)) !== "");
   await nav("/app/cards");
+  check("away from /app/admin the staff app is switched off", !(await ev(`!!document.querySelector('link[rel=manifest][href*="admin"]')`)));
   check("the list shows the card with its names and a progress bar", await waitFor(`[...document.querySelectorAll('.mycard h2')].some(h=>h.textContent==='${BRIDE} & Farid')`));
   await shot("cards-list");
   check("no JavaScript errors anywhere", jsErrors.length === 0, jsErrors.slice(0, 3).join(" | "));

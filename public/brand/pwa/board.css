@@ -1,21 +1,118 @@
-/* Warkah Kad · the couple's app on the Papan RSVP (board.js). It uses the board's own panels and buttons (the card's design),
-   and only adds the layout of what board.js puts there. */
-.wk-app-install { position: relative; display: flex; gap: 14px; align-items: flex-start; margin-block: 14px; }
-.wk-app-install > img { flex: none; width: 56px; height: 56px; border-radius: 14px; }
+/* Warkah Kad · the couple's Papan RSVP in the Warkah Kad look (the same clean system as the site, Kad saya and the staff screen, src/style.css):
+   a white page, one near-black ink, one grey surface, pill buttons, borderless cards, Plus Jakarta Sans. The engine builds the board in the
+   card's theme (core/admin.css, driven by --admin-* tokens); this file resets those tokens and the few theme touches, so every board looks
+   like Warkah Kad whatever the invitation's design. The Worker adds it to every board it serves: a live card's (lib/card-app.ts), a customer's
+   preview (routes/preview-site.ts) and the samples (scripts/sync-builder-assets.mjs). It also lays out what board.js adds (the app). */
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/brand/fonts/plusjakartasans-normal-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/brand/fonts/plusjakartasans-normal-latin-ext.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+html:has(> body.admin-page) { background: #fff !important; color-scheme: light; }
+html body.admin-page {
+  --wk-ink: #141414; --wk-ink-2: #404040; --wk-muted: #707070; --wk-soft: #f3f3f3; --wk-line: #e8e8e8; --wk-field: #fff;
+  --wk-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ink: var(--wk-ink) !important;
+  --admin-paper: #fff !important;
+  --admin-accent: var(--wk-ink) !important;
+  --admin-surface: var(--wk-soft) !important;
+  --admin-field: var(--wk-field) !important;
+  --admin-edge: var(--wk-line) !important;
+  --admin-muted: var(--wk-muted) !important;
+  --admin-action: var(--wk-ink) !important;
+  --admin-on-action: #fff !important;
+  --admin-font: var(--wk-sans) !important;
+  --admin-display: var(--wk-sans) !important;
+  --admin-radius: 20px !important;
+  background: #fff !important;
+  background-image: none !important;
+  color: var(--wk-ink);
+  font: 440 1rem/1.55 var(--wk-sans);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+}
+body.admin-page::before, body.admin-page::after { content: none !important; }
+body.admin-page ::selection { background: rgba(20, 20, 20, .12); }
+body.admin-page :focus-visible { outline: 2px solid var(--wk-ink); outline-offset: 3px; }
+
+/* the bar at the top: "Lihat kad" · Papan RSVP · "Kad saya" */
+body.admin-page .admin-nav { min-height: 64px; color: var(--wk-ink-2); font: 500 .9375rem/1.3 var(--wk-sans); }
+body.admin-page .admin-nav span { font-weight: 650; color: var(--wk-ink); }
+body.admin-page .admin-nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+body.admin-page .admin-nav a:hover { text-decoration: underline; }
+
+/* the couple's names on their own design: the chosen card's artwork (--admin-art, set by the engine from the design the couple picked
+   and paid for, in their palette's tint) softly behind a white veil, so the board feels like theirs and the names stay easy to read */
+body.admin-page .admin-header { min-height: clamp(150px, 30vw, 200px); padding: clamp(28px, 6vw, 48px) 20px; border: 0; border-radius: 24px; background: var(--wk-soft); }
+body.admin-page .admin-header::before {
+  content: ""; opacity: 1; filter: var(--admin-art-filter, none);
+  background: linear-gradient(rgba(255, 255, 255, .18), rgba(255, 255, 255, .18)), var(--admin-art, none) center 42% / cover no-repeat;
+}
+body.admin-page .admin-heading { padding: 10px 18px; border-radius: 18px; background: rgba(255, 255, 255, .82); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+body.admin-page .admin-heading h1 { color: var(--wk-ink); font: 650 clamp(2rem, 7vw, 3.25rem)/1.05 var(--wk-sans); letter-spacing: -.025em; text-wrap: balance; }
+body.admin-page .admin-heading p { margin-top: 10px; color: var(--wk-muted); font: 450 .9375rem/1.45 var(--wk-sans); }
+
+/* the four figures: separate grey tiles */
+body.admin-page .admin-stats { gap: 10px; border: 0; background: none; }
+body.admin-page .admin-stat { padding: 18px 18px 16px; border: 0 !important; border-radius: 20px; background: var(--wk-soft); }
+body.admin-page .admin-stat strong { color: var(--wk-ink); font: 650 clamp(1.75rem, 5vw, 2.25rem)/1.1 var(--wk-sans); letter-spacing: -.02em; }
+body.admin-page .admin-stat span { margin-top: 6px; color: var(--wk-muted); font: 500 .875rem/1.35 var(--wk-sans); }
+
+/* panels, tabs, buttons, search */
+body.admin-page .admin-panel { border: 0; border-radius: 24px; background: var(--wk-soft); }
+body.admin-page .admin-toolbar { gap: 8px; padding: 14px; border-bottom-color: var(--wk-line); }
+body.admin-page .admin-tabs { gap: 4px; padding: 4px; border-radius: 9999px; background: #e9e9e9; }
+body.admin-page .admin-tab { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 9999px; background: transparent; color: var(--wk-ink-2); font: 600 .9375rem/1.2 var(--wk-sans); }
+body.admin-page .admin-tab[aria-pressed="true"] { background: #fff; color: var(--wk-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+body.admin-page .admin-button { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 9999px; background: #fff; color: var(--wk-ink); font: 600 .9375rem/1.2 var(--wk-sans); transition: background-color .16s, transform .12s; }
+body.admin-page .admin-button:hover:not(:disabled) { background: #fafafa; }
+body.admin-page .admin-button:active:not(:disabled) { transform: scale(.98); }
+body.admin-page .admin-primary { background: var(--wk-ink); color: #fff; }
+body.admin-page .admin-primary:hover:not(:disabled) { background: #2b2b2b; }
+body.admin-page input[type="search"] { min-height: 44px; padding: 10px 16px; border: 1px solid var(--wk-line); border-radius: 9999px; background: #fff; color: var(--wk-ink); font: 450 1rem/1.3 var(--wk-sans); }
+body.admin-page input::placeholder { color: #a3a3a3; }
+
+/* the lists */
+body.admin-page .admin-list { padding: 0 18px; }
+body.admin-page .admin-list li + li { border-top-color: var(--wk-line); }
+body.admin-page .admin-list b, body.admin-page .admin-list strong { font-weight: 650; }
+body.admin-page .admin-list small { color: var(--wk-muted); font-size: .8125rem; }
+body.admin-page .admin-pill { padding: 3px 10px; border: 0; background: #e9e9e9; color: var(--wk-ink-2); font: 600 .75rem/1.4 var(--wk-sans); }
+body.admin-page .admin-pill.yes { background: #e7f3ea; color: #1f7a3d; }
+body.admin-page .admin-status, body.admin-page .admin-who { color: var(--wk-muted); font: 450 .9375rem/1.45 var(--wk-sans); }
+body.admin-page .admin-who button { color: var(--wk-ink); }
+body.admin-page .admin-signin { padding: 28px 20px; }
+
+@media (max-width: 560px) {
+  body.admin-page .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.admin-page .admin-stat:nth-child(n+3) { border-top: 0; }
+  body.admin-page .admin-tabs { flex-basis: auto; }
+  body.admin-page .admin-toolbar input[type="search"] { flex-basis: 100%; order: 3; }
+}
+
+/* ---------- what board.js adds ---------- */
+/* "Pasang Papan RSVP di telefon": seal, words and action on a grey card; the close button in its own corner, clear of the words */
+.wk-app-install { position: relative; display: flex; gap: 16px; align-items: flex-start; margin-block: 14px; padding: 18px 56px 18px 18px; }
+.wk-app-install > img { flex: none; width: 56px; height: 56px; border-radius: 14px; background: #fff; }
 .wk-app-copy { flex: 1; min-width: 0; }
-.wk-app-copy strong { display: block; margin-bottom: 4px; }
-.wk-app-copy p { margin: 0 0 10px; line-height: 1.5; }
+.wk-app-copy strong { display: block; margin-bottom: 4px; font: 650 1.0625rem/1.3 var(--wk-sans, system-ui); color: var(--wk-ink, #141414); }
+.wk-app-copy p { margin: 0 0 12px; color: var(--wk-ink-2, #404040); font: 450 .9375rem/1.5 var(--wk-sans, system-ui); }
 .wk-app-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.wk-app-steps { margin: 12px 0 0; padding-left: 1.3em; line-height: 1.55; }
-.wk-app-steps li + li { margin-top: 4px; }
-.wk-app-close { position: absolute; top: 6px; right: 8px; width: 36px; height: 36px; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; opacity: .6; cursor: pointer; }
-.wk-app-close:hover { opacity: 1; }
-.wk-app-offline { position: sticky; top: 0; z-index: 5; margin: 0 0 10px; padding: 8px 14px; border-radius: 999px; background: #3a2a26; color: #fff; font-size: 14px; text-align: center; }
+.wk-app-steps { margin: 14px 0 0; padding-left: 1.3em; color: var(--wk-ink-2, #404040); font: 450 .9375rem/1.55 var(--wk-sans, system-ui); }
+.wk-app-steps li + li { margin-top: 6px; }
+.wk-app-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: transparent; color: var(--wk-ink-2, #404040); font: 400 24px/1 var(--wk-sans, system-ui); cursor: pointer; }
+.wk-app-close:hover { background: rgba(64, 64, 64, .08); color: var(--wk-ink, #141414); }
+@media (max-width: 420px) {
+  .wk-app-install { flex-direction: column; gap: 12px; padding-right: 18px; }
+  .wk-app-install > img { width: 48px; height: 48px; }
+}
+.wk-app-offline { position: sticky; top: 8px; z-index: 5; margin: 8px 0 10px; padding: 10px 16px; border-radius: 9999px; background: var(--wk-ink, #141414); color: #fff; font: 600 .875rem/1.3 var(--wk-sans, system-ui); text-align: center; }
 .wk-app-offline[hidden], .wk-app-install[hidden] { display: none; }
+/* sign-in inside the installed app */
 .wk-app-form { display: grid; gap: 10px; width: min(100%, 360px); margin-inline: auto; }
-.wk-app-form input { width: 100%; min-height: 46px; padding: 10px 14px; border: 1px solid rgba(0, 0, 0, .18); border-radius: 12px; font: inherit; font-size: 16px; background: #fff; color: #222; }
+.wk-app-form input { width: 100%; min-height: 48px; padding: 12px 16px; border: 1px solid var(--wk-line, #e8e8e8); border-radius: 12px; background: #fff; color: var(--wk-ink, #141414); font: 450 16px/1.3 var(--wk-sans, system-ui); }
 .wk-app-form input[hidden] { display: none; }
 .wk-app-note { margin-top: 10px; }
-.wk-app-ended { display: grid; justify-items: center; gap: 12px; margin-top: 40px; text-align: center; }
+/* the app's end, 30 days after the event */
+.wk-app-ended { display: grid; justify-items: center; gap: 12px; margin-top: 40px; padding: 32px 22px; text-align: center; }
+.wk-app-ended h1 { font: 650 1.625rem/1.15 var(--wk-sans, system-ui); letter-spacing: -.02em; }
 .wk-app-ended img { border-radius: 18px; }
-.wk-app-small { font-size: 14px; opacity: .75; }
+.wk-app-small { color: var(--wk-muted, #707070); font-size: 14px; }
