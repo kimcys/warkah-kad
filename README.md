@@ -64,7 +64,6 @@ Done:
 
 Not done yet:
 - Production secrets that still need their real values: `GUEST_KEYS`, the live CHIP keys (`CHIP_SECRET_KEY`, `CHIP_BRAND_ID`), `ADMIN_TOTP_KEYS`.
-- Print shipping rates (`shared/print-prices.js`) are placeholders.
 - Cloudflare's SSL/TLS setting for the zone (Full (strict), Always Use HTTPS).
 - A script policy (`script-src`) for published cards: they run inline scripts and load Firebase, Google Fonts and the map and music hosts, so it needs testing against every theme first.
 - A review of the Chinese and Tamil text by native speakers.

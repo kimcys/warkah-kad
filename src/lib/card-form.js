@@ -206,6 +206,19 @@ export function savedText(timestamp) {
 }
 
 /** "22 Nov", in Malaysia time: when a preview link stops working. */
+/**
+ * Every card is removed automatically 60 days after its event (the API's card.removesAt; null without a date): when, and what to save first.
+ * A card website keeps a guest list to download; a PDF, printed cards or a video keep their files.
+ */
+export function removalText(card, lang = "ms") {
+  if (!card?.removesAt) return "";
+  const locale = { en: "en-MY", zh: "zh-Hans-MY", ta: "ta-MY" }[lang] || "ms-MY";
+  const date = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "long", year: "numeric" }).format(new Date(card.removesAt));
+  return (card.product || "digital") === "digital"
+    ? t("Kad ini akan dipadam secara automatik pada {date} (60 hari selepas majlis). Muat turun senarai tetamu sebelum tarikh itu.", { date })
+    : t("Kad ini akan dipadam secara automatik pada {date} (60 hari selepas majlis). Muat turun fail anda sebelum tarikh itu.", { date });
+}
+
 export function expiryText(timestamp) {
   if (!timestamp) return "";
   return t("Pautan sah sehingga {date}", { date: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short" }).format(new Date(timestamp)) });

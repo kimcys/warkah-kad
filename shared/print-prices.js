@@ -10,8 +10,13 @@ export const PRINT_CARDS = [
   [50, 68], [100, 115], [150, 155], [200, 185], [250, 215], [300, 245], [350, 265],
   [400, 280], [500, 300], [600, 330], [700, 365], [800, 410], [1000, 495]
 ];
-/** Posting printed cards (Pos Laju / courier), by where they go. PLACEHOLDER rates: set the real ones before taking orders. */
+/** Posting printed cards (Pos Laju / courier), by where they go: the owner's rates (Dec 2026). */
 export const PRINT_DELIVERY = { semenanjung: { label: "Semenanjung Malaysia", priceRM: 10 }, borneo: { label: "Sabah, Sarawak & Labuan", priceRM: 15 } };
+/**
+ * How long each product takes after payment, as the owner confirmed (Dec 2026), in working days. The website card is ready at once;
+ * printed cards are then posted (PRINT_DELIVERY). The site's wording for these is deliveryNote / deliveryShort in src/lib/print-prices.js.
+ */
+export const DELIVERY = { ecard: { min: 0, max: 0 }, pdf: { min: 3, max: 5 }, video: { min: 3, max: 5 }, print: { min: 5, max: 8 } };
 export const BORNEO_STATES = ["Sabah", "Sarawak", "W.P. Labuan"];
 export const MY_STATES = ["Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis", "Pulau Pinang", "Selangor", "Terengganu", "W.P. Kuala Lumpur", "W.P. Putrajaya", "Sabah", "Sarawak", "W.P. Labuan"];
 

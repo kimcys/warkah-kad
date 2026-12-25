@@ -1280,5 +1280,20 @@ export default {
   "Merah & merah jambu": "Red & pink",
   "Oren & kuning": "Orange & yellow",
   "Coklat & bumi": "Brown & earth",
-  "Putih, kelabu & hitam": "White, grey & black"
+  "Putih, kelabu & hitam": "White, grey & black",
+
+  // how long each product takes (DELIVERY in shared/print-prices.js)
+  "Siap dalam {min}–{max} hari bekerja, tidak termasuk pos": "Ready in {min}–{max} working days, plus posting",
+  "Siap dalam {min}–{max} hari bekerja": "Ready in {min}–{max} working days",
+  "Pautan siap serta-merta selepas bayaran": "Link ready as soon as you pay",
+  "Kad bercetak siap dalam {min} hingga {max} hari bekerja selepas bayaran, kemudian dipos kepada anda.": "Printed cards are ready within {min} to {max} working days of payment, then posted to you.",
+  "Video gerak siap dalam {min}–{max} hari bekerja selepas bayaran.": "Your motion video is ready within {min}–{max} working days of payment.",
+  "E-kad PDF siap dalam {min}–{max} hari bekerja selepas bayaran.": "Your PDF e-card is ready within {min}–{max} working days of payment.",
+  "Pautan e-kad boleh siap serta-merta selepas anda selesai mengisi butiran majlis dan membuat pembayaran.": "Your e-card link can be ready straight away, once you have filled in the event details and paid.",
+  "Berapa lama kad saya siap?": "How long until my card is ready?",
+  "Pautan e-kad boleh siap serta-merta selepas anda selesai mengisi butiran majlis dan membuat pembayaran. E-kad PDF siap dalam {p}–{q} hari bekerja dan video gerak dalam {v}–{w} hari bekerja. Kad bercetak siap dalam {a} hingga {b} hari bekerja, kemudian dipos kepada anda. Tempoh dikira selepas bayaran. Jika semakan draf dan pindaan mengambil masa lebih lama, kad anda juga siap lebih lewat.": "Your e-card link can be ready straight away, once you have filled in the event details and paid. The PDF e-card is ready in {p}–{q} working days and the motion video in {v}–{w} working days. Printed cards are ready in {a} to {b} working days, then posted to you. Times count from payment. If reviewing the proof and revisions takes longer, your card will be ready later too.",
+  "Berapa lama kad saya kekal?": "How long does my card stay?",
+  "Kad anda kekal sehingga 60 hari selepas tarikh majlis. Selepas itu kad, jawapan RSVP, ucapan tetamu, gambar dan fail dipadam secara automatik. Kami menghantar e-mel peringatan kira-kira 7 hari sebelum itu, supaya anda sempat memuat turun senarai tetamu dan fail anda. Rekod bayaran disimpan.": "Your card stays until 60 days after the event date. After that the card, RSVP replies, guest wishes, photos and files are deleted automatically. We email you a reminder about 7 days before, so you have time to download your guest list and files. Payment records are kept.",
+  "Kad ini akan dipadam secara automatik pada {date} (60 hari selepas majlis). Muat turun senarai tetamu sebelum tarikh itu.": "This card will be deleted automatically on {date} (60 days after the event). Download your guest list before then.",
+  "Kad ini akan dipadam secara automatik pada {date} (60 hari selepas majlis). Muat turun fail anda sebelum tarikh itu.": "This card will be deleted automatically on {date} (60 days after the event). Download your files before then."
 };

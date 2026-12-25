@@ -34,7 +34,13 @@ export async function notFound(c: Context<AppEnv>): Promise<Response> {
       return out;
     }
   } catch (e) { console.error("not-found page unavailable", e); }
-  return new Response("Tidak dijumpai", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", ...headers } });
+  // The app's files could not be read (or there are none, as in the API's own tests): a plain page of our own, still HTML and still a 404
+  const page = '<!doctype html><html lang="ms"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tidak dijumpai · Warkah Kad</title>'
+    + '<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1.5rem;color:#141414"><h1 style="font-size:1.6rem">Halaman tidak dijumpai</h1>'
+    + '<p>Pautan ini tiada atau sudah tamat. / This link does not exist or has expired.</p><p><a href="/" style="color:#141414">Warkah Kad</a></p></body></html>';
+  const out = new Response(c.req.method === "HEAD" ? null : page, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", ...headers } });
+  for (const [k, v] of Object.entries(CARD_HEADERS)) out.headers.set(k, v);
+  return out;
 }
 
 /**

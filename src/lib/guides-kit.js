@@ -173,11 +173,11 @@ const field = (label, control, hint) => h("label", { class: "gd-field" }, h("spa
 // [days from the wedding, title, what to do], each as [ms, en, zh, ta]. Advice, not rules: the page says so.
 const TIMELINE = [
   [-90, ["Hantar makluman 'simpan tarikh'", "Send a save-the-date", "发送“预留日期”通知", "'தேதியை ஒதுக்குங்கள்' அறிவிப்பை அனுப்புங்கள்"], ["Untuk keluarga, kawan rapat dan tetamu dari jauh yang perlu memohon cuti atau merancang perjalanan.", "For family, close friends and guests from far away who need to book leave or plan travel.", "通知家人、好友，以及需要请假或安排行程的远方宾客。", "விடுப்பு எடுக்கவோ பயணத்தைத் திட்டமிடவோ வேண்டிய குடும்பத்தினர், நெருங்கிய நண்பர்கள், தொலைவில் உள்ள விருந்தினர்களுக்கு."]],
-  [-42, ["Hantar kad jemputan", "Send the invitation", "发送请柬", "அழைப்பிதழை அனுப்புங்கள்"], ["Enam hingga lapan minggu sebelum majlis: cukup masa untuk merancang, tidak terlalu awal sehingga terlupa.", "Six to eight weeks before: enough time to plan, not so early that guests forget.", "婚礼前六至八周：宾客有足够时间安排，又不会因太早而忘记。", "திருமணத்துக்கு ஆறு முதல் எட்டு வாரங்களுக்கு முன்: திட்டமிட போதுமான நேரம், விருந்தினர் மறந்துவிடும் அளவுக்கு முன்கூட்டியும் அல்ல."]],
-  [-21, ["Ingatkan tetamu yang belum menjawab", "Remind guests who have not replied", "提醒尚未回复的宾客", "பதில் அளிக்காத விருந்தினர்களுக்கு நினைவூட்டுங்கள்"], ["Satu mesej ringkas kepada yang belum RSVP sahaja, bukan kepada semua.", "One short message to those who have not replied, not to everyone.", "只给尚未回复 RSVP 的人发一则简短讯息，不必群发给所有人。", "RSVP பதில் அளிக்காதவர்களுக்கு மட்டும் ஒரு சிறிய செய்தி, எல்லோருக்கும் அல்ல."]],
-  [-14, ["Tutup RSVP dan sahkan jumlah", "Close RSVP and confirm numbers", "截止 RSVP，确认人数", "RSVP-ஐ முடித்து எண்ணிக்கையை உறுதிசெய்யுங்கள்"], ["Semak tarikh akhir yang katering anda perlukan, dan tutup RSVP beberapa hari lebih awal.", "Check the deadline your caterer needs, and close RSVP a few days before it.", "先问清楚酒席或餐饮商需要人数的截止日期，再提前几天截止 RSVP。", "உணவு வழங்குநருக்குத் தேவையான கடைசி தேதியைக் கேட்டு, அதற்குச் சில நாட்கள் முன்பே RSVP-ஐ முடியுங்கள்."]],
+  [-42, ["Hantar kad jemputan", "Send the invitation", "发送请柬", "அழைப்பிதழை அனுப்புங்கள்"], ["Enam hingga lapan minggu sebelum majlis: cukup masa untuk merancang, tidak terlalu awal sehingga terlupa.", "Six to eight weeks before: enough time to plan, not so early that guests forget.", "婚礼前六至八周：宾客有足够时间安排，又不会因太早而忘记。", "திருமணத்துக்கு ஆறு முதல் எட்டு வாரங்களுக்கு முன்: விருந்தினர்கள் திட்டமிடப் போதுமான நேரம்; மறந்துவிடும் அளவுக்கு மிக முன்கூட்டியும் அல்ல."]],
+  [-21, ["Ingatkan tetamu yang belum menjawab", "Remind guests who have not replied", "提醒尚未回复的宾客", "பதில் அளிக்காத விருந்தினர்களுக்கு நினைவூட்டுங்கள்"], ["Satu mesej ringkas kepada yang belum RSVP sahaja, bukan kepada semua.", "One short message to those who have not replied, not to everyone.", "只给尚未回复 RSVP 的人发一则简短讯息，不必群发给所有人。", "RSVP பதில் அளிக்காதவர்களுக்கு மட்டும் ஒரு சிறிய செய்தி; எல்லோருக்கும் வேண்டாம்."]],
+  [-14, ["Tutup RSVP dan sahkan jumlah", "Close RSVP and confirm numbers", "截止 RSVP，确认人数", "RSVP-ஐ முடித்து எண்ணிக்கையை உறுதிசெய்யுங்கள்"], ["Semak tarikh akhir yang katering anda perlukan, dan tutup RSVP beberapa hari lebih awal.", "Check the deadline your caterer needs, and close RSVP a few days before it.", "先问清楚酒席或餐饮商需要人数的截止日期，再提前几天截止 RSVP。", "உணவு வழங்குநருக்குத் தேவையான கடைசி தேதியைக் கேட்டு, அதற்குச் சில நாட்கள் முன்பே RSVP-ஐ முடித்துவிடுங்கள்."]],
   [-7, ["Kongsi semula lokasi dan atur cara", "Share the location and programme again", "再次分享地点和流程", "இடத்தையும் நிகழ்ச்சி நிரலையும் மீண்டும் பகிருங்கள்"], ["Pautan peta, masa ketibaan pengantin, parkir dan kod pakaian jika ada.", "The map link, the couple's arrival time, parking and any dress code.", "地图链接、新人抵达时间、停车安排，以及服装要求（如有）。", "வரைபட இணைப்பு, மணமக்கள் வருகை நேரம், வாகன நிறுத்தம், ஆடை நெறி ஏதேனும் இருந்தால் அதுவும்."]],
-  [-1, ["Peringatan terakhir", "A last reminder", "最后一次提醒", "இறுதி நினைவூட்டல்"], ["Satu mesej pendek: masa, tempat dan pautan kad.", "One short message: time, place and the card link.", "一则简短讯息：时间、地点和请柬链接。", "ஒரு சிறிய செய்தி: நேரம், இடம், அட்டை இணைப்பு."]],
+  [-1, ["Peringatan terakhir", "A last reminder", "最后一次提醒", "இறுதி நினைவூட்டல்"], ["Satu mesej pendek: masa, tempat dan pautan kad.", "One short message: time, place and the card link.", "一则简短讯息：时间、地点和请柬链接。", "ஒரு சிறிய செய்தி: நேரம், இடம், அழைப்பிதழ் இணைப்பு."]],
   [2, ["Ucapan terima kasih", "Say thank you", "向宾客致谢", "நன்றி சொல்லுங்கள்"], ["Terima kasih kepada tetamu, dengan pautan gambar atau dinding kenangan jika ada.", "Thank your guests, with a link to the photos or memory wall if you have one.", "感谢宾客光临，如有照片或纪念留言墙，也附上链接。", "விருந்தினர்களுக்கு நன்றி கூறுங்கள்; புகைப்படங்கள் அல்லது நினைவுச் சுவர் இருந்தால் அதன் இணைப்பையும் சேருங்கள்."]]
 ];
 
@@ -202,13 +202,13 @@ export function timelineTool() {
         h("span", { class: "gd-tl-what" }, h("strong", {}, tr(...title)), h("span", {}, tr(...note))));
     }));
     warn.hidden = left >= 42;
-    warn.replaceChildren(icon("clock"), h("span", {}, left < 0 ? tr("Tarikh ini sudah lepas. Pilih tarikh majlis yang akan datang.", "This date has passed. Pick an upcoming wedding date.", "这个日期已经过去了。请选择即将举行婚礼的日期。", "இந்தத் தேதி கடந்துவிட்டது. வரவிருக்கும் திருமணத் தேதியைத் தேர்ந்தெடுங்கள்.")
+    warn.replaceChildren(icon("clock"), h("span", {}, left < 0 ? tr("Tarikh ini sudah lepas. Pilih tarikh majlis yang akan datang.", "This date has passed. Pick an upcoming wedding date.", "此日期已过，请选择尚未到来的婚礼日期。", "இந்தத் தேதி கடந்துவிட்டது. வரவிருக்கும் திருமணத் தேதியைத் தேர்ந்தெடுங்கள்.")
       : tr(`Majlis anda ${left} hari lagi. Hantar jemputan secepat mungkin, dan beri tetamu tarikh tutup RSVP yang jelas.`, `Your wedding is ${left} days away. Send the invitation as soon as you can, with a clear RSVP deadline.`,
-        `距离婚礼只剩 ${left} 天。请尽快发出请柬，并清楚注明 RSVP 截止日期。`, `உங்கள் திருமணத்துக்கு இன்னும் ${left} நாட்களே உள்ளன. அழைப்பிதழை விரைவில் அனுப்புங்கள், தெளிவான RSVP கடைசி தேதியுடன்.`)));
+        `距离婚礼只剩 ${left} 天。请尽快发出请柬，并清楚注明 RSVP 截止日期。`, `உங்கள் திருமணத்துக்கு இன்னும் ${left} நாட்களே உள்ளன. தெளிவான RSVP கடைசி தேதியைக் குறிப்பிட்டு, அழைப்பிதழை விரைவில் அனுப்புங்கள்.`)));
   };
   input.addEventListener("input", draw);
   draw();
-  return h("section", { class: "gd-tool", "aria-label": tr("Perancang tarikh jemputan", "Invitation timeline planner", "请柬时间规划器", "அழைப்பிதழ் கால அட்டவணைத் திட்டமிடுபவர்") },
+  return h("section", { class: "gd-tool", "aria-label": tr("Perancang tarikh jemputan", "Invitation timeline planner", "请柬时间规划器", "அழைப்பிதழ் தேதித் திட்டமிடல் கருவி") },
     h("div", { class: "gd-tool-controls" },
       field(tr("Tarikh majlis", "Wedding date", "婚礼日期", "திருமணத் தேதி"), input),
       copyButton(() => lines.join("\n"), tr("Salin senarai", "Copy the list", "复制清单", "பட்டியலை நகலெடு"), "gd-btn light")),
@@ -237,8 +237,8 @@ const MESSAGES = {
   },
   ta: {
     formal: "{hi}வணக்கம்.\n\n*{names}* திருமண விழாவுக்குத் தாங்கள் குடும்பத்துடன் வருகை தந்து சிறப்பிக்குமாறு அன்புடன் அழைக்கிறோம்.\n\nதேதி: {date}\nநேரம்: {time}\nஇடம்: {place}\n\nஅழைப்பிதழ், இடம், RSVP:\n{link}\n\nதங்கள் வருகையும் ஆசீர்வாதமும் எங்களுக்கு மிகுந்த மகிழ்ச்சி தரும்.",
-    casual: "{hi}எங்களுக்குக் கல்யாணம்! 🎉\n\n*{names}* உடன் கொண்டாட வாருங்கள்:\n📅 {date}, {time}\n📍 {place}\n\nஎல்லா விவரங்களும் RSVP-யும் இந்த அட்டையில்:\n{link}\n\nஅங்கே சந்திப்போம்! 🤍",
-    doa: "{hi}Assalamualaikum warahmatullahi wabarakatuh.\n\nஅல்லாஹ்வுக்கு நன்றி செலுத்தி, *{names}* திருமண விழாவுக்குத் தாங்களையும் தங்கள் குடும்பத்தினரையும் அன்புடன் அழைக்கிறோம்.\n\nதேதி: {date}\nநேரம்: {time}\nஇடம்: {place}\n\nஅழைப்பிதழ், RSVP:\n{link}\n\nஅல்லாஹ் தங்கள் பயணத்தை எளிதாக்கி, நம் சந்திப்பை அருள்வானாக. தங்கள் துஆவும் ஆசீர்வாதமும் எங்களுக்கு மிகவும் அர்த்தமுள்ளவை."
+    casual: "{hi}எங்களுக்குக் கல்யாணம்! 🎉\n\n*{names}* உடன் கொண்டாட வாருங்கள்:\n📅 {date}, {time}\n📍 {place}\n\nஎல்லா விவரங்களும் RSVP-யும் இந்த அழைப்பிதழில்:\n{link}\n\nஅங்கே சந்திப்போம்! 🤍",
+    doa: "{hi}Assalamualaikum warahmatullahi wabarakatuh.\n\nஅல்லாஹ்வுக்கு நன்றி செலுத்தி, *{names}* திருமண விழாவுக்குத் தங்களையும் தங்கள் குடும்பத்தினரையும் அன்புடன் அழைக்கிறோம்.\n\nதேதி: {date}\nநேரம்: {time}\nஇடம்: {place}\n\nஅழைப்பிதழ், RSVP:\n{link}\n\nஅல்லாஹ் தங்கள் பயணத்தை எளிதாக்கி, நம் சந்திப்புக்கு அருள் புரிவானாக. தங்கள் துஆவும் வாழ்த்தும் எங்களுக்கு மிகவும் அர்த்தமுள்ளவை."
   }
 };
 /** How a message opens when it names the person: "Pak Long," / "Dear Uncle Hamid," / "王伯伯，您好！" / "அன்புள்ள மாமா,". */
@@ -276,15 +276,15 @@ export function whatsappTool({ sampleLink }) {
   return h("section", { class: "gd-tool gd-wa", "aria-label": tr("Penulis mesej jemputan WhatsApp", "WhatsApp invitation writer", "WhatsApp 邀请讯息生成器", "WhatsApp அழைப்புச் செய்தி எழுதி") },
     h("div", { class: "gd-wa-form" },
       h("div", { class: "gd-field" }, h("span", {}, tr("Nada", "Tone", "语气", "தொனி")),
-        choice(tr("Nada", "Tone", "语气", "தொனி"), [["formal", tr("Rasmi", "Formal", "正式", "முறையான")], ["casual", tr("Santai", "Casual", "轻松", "இயல்பான")], ["doa", tr("Dengan doa", "With a prayer", "附祈祷", "துஆவுடன்")]], () => tone, (v) => { tone = v; })),
+        choice(tr("Nada", "Tone", "语气", "தொனி"), [["formal", tr("Rasmi", "Formal", "正式", "முறைசார்")], ["casual", tr("Santai", "Casual", "轻松", "இயல்பான")], ["doa", tr("Dengan doa", "With a prayer", "附祈祷", "துஆவுடன்")]], () => tone, (v) => { tone = v; })),
       h("div", { class: "gd-field" }, h("span", {}, tr("Bahasa mesej", "Message language", "讯息语言", "செய்தியின் மொழி")),
         choice(tr("Bahasa mesej", "Message language", "讯息语言", "செய்தியின் மொழி"), [["ms", "BM"], ["en", "English"], ["zh", "中文"], ["ta", "தமிழ்"]], () => msgLang, (v) => { msgLang = v; })),
       field(tr("Nama pengantin", "The couple", "新人姓名", "மணமக்கள் பெயர்"), names),
       field(tr("Nama penerima (pilihan)", "Who it's for (optional)", "收件人称呼（可选）", "பெறுநர் பெயர் (விருப்பத்தேர்வு)"), hi,
-        tr("Mesej dengan nama terasa lebih peribadi.", "A message with their name feels more personal.", "写上对方的称呼，讯息更显亲切。", "பெயருடன் வரும் செய்தி மிகவும் தனிப்பட்டதாக உணரப்படும்.")),
+        tr("Mesej dengan nama terasa lebih peribadi.", "A message with their name feels more personal.", "写上对方的称呼，讯息更显亲切。", "பெயரைக் குறிப்பிட்டால் செய்தி மேலும் நெருக்கமாக இருக்கும்.")),
       h("div", { class: "gd-two" }, field(tr("Tarikh", "Date", "日期", "தேதி"), date), field(tr("Masa", "Time", "时间", "நேரம்"), time)),
       field(tr("Tempat", "Venue", "地点", "இடம்"), place),
-      field(tr("Pautan kad", "Card link", "请柬链接", "அட்டை இணைப்பு"), link)),
+      field(tr("Pautan kad", "Card link", "请柬链接", "அழைப்பிதழ் இணைப்பு"), link)),
     h("div", { class: "gd-wa-out" },
       h("p", { class: "gd-wa-label" }, tr("Pratonton mesej", "Message preview", "讯息预览", "செய்தி முன்னோட்டம்")),
       h("div", { class: "gd-chat" }, bubble),
@@ -305,5 +305,5 @@ export function wishesTool({ sets }) {
   draw();
   return h("section", { class: "gd-tool", "aria-label": tr("Idea ucapan", "Wish ideas", "祝福语灵感", "வாழ்த்து யோசனைகள்") }, tabs, list,
     h("p", { class: "gd-small" }, tr("Tambah nama mereka dan satu kenangan kecil: ucapan terasa lebih ikhlas.", "Add their name and one small memory: it reads as more sincere.",
-      "加上对方的名字和一段小回忆，祝福会显得更真诚。", "அவர்களின் பெயரையும் ஒரு சிறிய நினைவையும் சேருங்கள்: வாழ்த்து இன்னும் உண்மையானதாகத் தோன்றும்.")));
+      "加上对方的名字和一段小回忆，祝福会显得更真诚。", "அவர்களின் பெயரையும் ஒரு சிறிய நினைவையும் சேருங்கள்: வாழ்த்து இன்னும் மனப்பூர்வமாக இருக்கும்.")));
 }

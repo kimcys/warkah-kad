@@ -9,6 +9,7 @@ import { UPLOAD_STATUS, inspect, place, ruleFor, unreference } from "../lib/card
 import { serveObject } from "../lib/media";
 import { deletePrefix, livePrefix, livePreview, newToken, previewView, publishView, type JobRow } from "../lib/previews";
 import { wakeBuilder } from "../builder";
+import { removeCard } from "../lib/cleanup";
 import { allow } from "../lib/ratelimit";
 import { requireUser, type AppEnv } from "../lib/session";
 import { randomSuffix } from "../lib/text";
@@ -129,23 +130,10 @@ cardRoutes.post("/", async (c) => {
 // Allowed at any time, also while a build runs or an order is unfinished: the order keeps its own copy of the details (proof_json),
 // so staff can still see it, and a build that finishes later finds the card archived and is dropped.
 cardRoutes.delete("/:id", async (c) => {
-  const db = c.env.DB, user = c.get("user");
-  const row = await ownedCard(db, user, c.req.param("id"));
+  const user = c.get("user");
+  const row = await ownedCard(c.env.DB, user, c.req.param("id"));
   if (!row || row.owner_user_id !== user.id) return c.json({ error: "not_found" }, 404);
-  const [result] = await db.batch([
-    db.prepare(`UPDATE cards SET status='archived', draft_json='{}', draft_version=draft_version+1,
-      live_job=NULL, live_json=NULL, live_version=NULL, published_at=NULL,
-      preview_token=NULL, preview_job=NULL, preview_expires=NULL, preview_version=NULL, updated_at=?1
-      WHERE id=?2 AND owner_user_id=?3 AND draft_version=?4 AND status=?5`)
-      .bind(c.get("now"), row.id, user.id, row.draft_version, row.status),
-    ...["card_assets", "card_jobs", "rsvps", "wishes", "gift_claims"].map(table =>
-      db.prepare(`DELETE FROM ${table} WHERE card_id=?1 AND EXISTS (SELECT 1 FROM cards WHERE id=?1 AND status='archived')`).bind(row.id))
-  ]);
-  if (!result.meta.changes) return c.json({ error: "card_busy" }, 409);
-  const prefixes = [`cards/${row.id}/`];
-  if (row.preview_token) prefixes.push(`previews/${row.preview_token}/`);
-  if (row.live_job) prefixes.push(livePrefix(row.slug, row.live_job));
-  await Promise.all(prefixes.map(prefix => deletePrefix(c.env.MEDIA, prefix).catch(e => console.error("Card media cleanup failed", e))));
+  if (!(await removeCard(c.env, row, c.get("now")))) return c.json({ error: "card_busy" }, 409);
   return c.json({ ok: true });
 });
 

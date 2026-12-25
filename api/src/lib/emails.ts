@@ -89,3 +89,32 @@ export function signInAlert(now: number): Content {
     html: layout(ms, heading("Log masuk baharu") + para(ms) + para(escapeHtml(time)) + para(action) + rule + label("In English") + para(en))
   };
 }
+
+/**
+ * About a week before a card is removed (60 days after its event): what goes, when, and what to save first. `link` opens the card in the
+ * account (its guest list, for a card website). Names may be empty (a draft with a date but no names yet).
+ */
+export function removalNotice(o: { names: string; removeAt: number; link: string; website: boolean }): Content {
+  const day = (locale: string) => new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "long", year: "numeric" }).format(o.removeAt);
+  const ms = day("ms-MY"), en = day("en-MY");
+  const which = o.names ? `kad ${o.names}` : "kad anda";
+  const whichEn = o.names ? `the card for ${o.names}` : "your card";
+  const subject = oneLine(`Warkah Kad · ${o.names ? o.names + " · " : ""}Kad akan dipadam pada ${ms} / Card removed on ${en}`);
+  const msBody = o.website
+    ? `Majlis anda sudah berlalu. Seperti yang dinyatakan dalam notis privasi kami, ${which} akan dipadam secara automatik pada ${ms} (60 hari selepas majlis): pautan kad akan ditutup, dan senarai RSVP, ucapan tetamu, pilihan hadiah serta gambar dan fail kad akan dipadam.`
+    : `Majlis anda sudah berlalu. Seperti yang dinyatakan dalam notis privasi kami, ${which} akan dipadam secara automatik pada ${ms} (60 hari selepas majlis), bersama butiran dan fail yang disediakan untuk anda.`;
+  const msAction = o.website ? "Muat turun senarai tetamu dan ucapan (fail CSV) sebelum tarikh itu jika anda mahu menyimpannya." : "Muat turun fail anda sebelum tarikh itu jika anda mahu menyimpannya.";
+  const enBody = o.website
+    ? `Your event has passed. As our privacy notice explains, ${whichEn} will be removed automatically on ${en} (60 days after the event): the card's link will close, and its RSVPs, guest wishes, gift choices, photos and files will be deleted. Download your guest list and wishes (CSV files) before then if you want to keep them.`
+    : `Your event has passed. As our privacy notice explains, ${whichEn} will be removed automatically on ${en} (60 days after the event), with its details and the files prepared for you. Download your files before then if you want to keep them.`;
+  const keep = "Rekod pembayaran anda disimpan. / Your payment records are kept.";
+  const button = `<p style="margin:6px 0 20px"><a href="${escapeHtml(o.link)}" style="display:inline-block;background:${INK};color:#FFFFFF;text-decoration:none;font-family:${SANS};font-size:14px;font-weight:600;padding:11px 18px;border-radius:8px">${o.website ? "Buka senarai tetamu" : "Buka kad saya"}</a></p>`;
+  return {
+    subject,
+    text: ["Salam sejahtera,", msBody, msAction, o.link, enBody, keep, "Yang benar,\nPasukan Warkah Kad\nhello@warkah.com.my"].join("\n\n"),
+    html: layout(`Kad akan dipadam pada ${ms}`,
+      heading("Kad anda akan dipadam") + para("Salam sejahtera,") + para(escapeHtml(msBody)) + para(escapeHtml(msAction)) + button +
+      small(escapeHtml(keep)) + rule + label("In English") + para(escapeHtml(enBody), "font-size:14px;line-height:22px;")),
+    tags: [{ name: "kind", value: "card_removal" }]
+  };
+}

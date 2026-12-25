@@ -10,17 +10,17 @@ import { scrollMotion } from "../lib/scroll-motion.js";
 import { homeSeo } from "../lib/seo-site.js";
 import { getApi } from "../lib/api.js";
 import { FAMILIES, artImage, filmArtwork, openFilm, printArtwork, designLine, designTile, familyName, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
-import { PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS, VIDEO } from "../lib/print-prices.js";
+import { DELIVERY, PRINT_CARDS, PRINT_PDF, PRINT_DIMENSIONS, VIDEO, deliveryNote, deliveryShort } from "../lib/print-prices.js";
 import { guidesTeaser } from "../lib/guides-kit.js";
 import { heroArt } from "../lib/hero-art.js";
 import { GUIDES, HOME_GUIDES, MASCOT } from "../lib/guides-content.js";
 
-/** What a design can be bought as: the website (a package), the PDF only, printed cards, or the motion video. `was`: a promo's old price, struck through. */
+/** What a design can be bought as: the website (a package), the PDF only, printed cards, or the motion video. `was`: a promo's old price, struck through; `time`: how long it takes. */
 export const PRODUCT_CHOICES = () => [
-  { id: "digital", title: t("Kad digital (laman web)"), sub: t("Satu pautan dengan RSVP, ucapan, lokasi dan atur cara. Pakej Asas atau Premium."), price: t("RM{a} · RM{b}", { a: kit.tiers.find((x) => x.id === "basic")?.priceRM ?? 39, b: kit.tiers.find((x) => x.id === "full")?.priceRM ?? 59 }) },
-  { id: "pdf", title: t("PDF sahaja"), sub: t("E-kad PDF A6 sedia cetak, dengan nama dan butiran majlis anda."), price: `RM${PRINT_PDF.priceRM}` },
-  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma.", { n: PRINT_CARDS[0][0] }), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) },
-  { id: "video", title: t("Video gerak"), sub: t("Video jemputan {s} saat untuk WhatsApp dan media sosial, dengan nama dan butiran majlis anda.", { s: VIDEO.seconds }), price: `RM${VIDEO.priceRM}`, was: `RM${VIDEO.wasRM}` }
+  { id: "digital", title: t("Kad digital (laman web)"), sub: t("Satu pautan dengan RSVP, ucapan, lokasi dan atur cara. Pakej Asas atau Premium."), time: deliveryShort("digital"), price: t("RM{a} · RM{b}", { a: kit.tiers.find((x) => x.id === "basic")?.priceRM ?? 39, b: kit.tiers.find((x) => x.id === "full")?.priceRM ?? 59 }) },
+  { id: "pdf", title: t("PDF sahaja"), sub: t("E-kad PDF A6 sedia cetak, dengan nama dan butiran majlis anda."), time: deliveryShort("pdf"), price: `RM${PRINT_PDF.priceRM}` },
+  { id: "print", title: t("Kad fizikal A6"), sub: t("Dari {n} keping, termasuk e-kad PDF percuma.", { n: PRINT_CARDS[0][0] }), time: deliveryShort("print"), price: t("dari RM{n}", { n: PRINT_CARDS[0][1] }) },
+  { id: "video", title: t("Video gerak"), sub: t("Video jemputan {s} saat untuk WhatsApp dan media sosial, dengan nama dan butiran majlis anda.", { s: VIDEO.seconds }), time: deliveryShort("video"), price: `RM${VIDEO.priceRM}`, was: `RM${VIDEO.wasRM}` }
 ];
 /** A product's price, with the old one struck through during a promo. */
 export const priceTag = (p) => [p.was ? h("s", { class: "price-was", "aria-label": t("Harga asal {p}", { p: p.was }) }, p.was) : null, p.was ? " " : null, p.price];
@@ -77,6 +77,8 @@ const faq = () => [
   [t("Bolehkah saya lihat rupa kad semasa mengisi butiran?"), t("Boleh. Pratonton langsung di sebelah borang menunjukkan rekaan pilihan anda, dan setiap perubahan (nama, tarikh, tempat, atur cara, warna pakaian, kod QR lokasi) dipaparkan serta-merta. Gambar dan wajah pilihan dipaparkan dalam pratonton peribadi sebelum diterbitkan.")],
   [t("Bolehkah saya pilih ayat Al-Quran dan tema warna pakaian?"), t("Boleh, dalam pakej Premium. Pilih satu daripada {n} ayat tentang perkahwinan, lengkap dengan terjemahan. Untuk tema warna, pilih sehingga lima warna satu demi satu. Warna rekaan kad tidak berubah.", { n: AYAT_LIST.length })],
   [t("Ada kad bercetak?"), t("Ada. Tempah kad fizikal untuk dapatkan e-kad PDF percuma atau beli PDF sahaja pada harga RM15. Kami hantar draf melalui WhatsApp untuk semakan dan sehingga 3 pusingan pindaan. Cetakan bermula selepas pengesahan anda.")],
+  [t("Berapa lama kad saya siap?"), t("Pautan e-kad boleh siap serta-merta selepas anda selesai mengisi butiran majlis dan membuat pembayaran. E-kad PDF siap dalam {p}–{q} hari bekerja dan video gerak dalam {v}–{w} hari bekerja. Kad bercetak siap dalam {a} hingga {b} hari bekerja, kemudian dipos kepada anda. Tempoh dikira selepas bayaran. Jika semakan draf dan pindaan mengambil masa lebih lama, kad anda juga siap lebih lewat.", { p: DELIVERY.pdf.min, q: DELIVERY.pdf.max, v: DELIVERY.video.min, w: DELIVERY.video.max, a: DELIVERY.print.min, b: DELIVERY.print.max })],
+  [t("Berapa lama kad saya kekal?"), t("Kad anda kekal sehingga 60 hari selepas tarikh majlis. Selepas itu kad, jawapan RSVP, ucapan tetamu, gambar dan fail dipadam secara automatik. Kami menghantar e-mel peringatan kira-kira 7 hari sebelum itu, supaya anda sempat memuat turun senarai tetamu dan fail anda. Rekod bayaran disimpan.")],
   [t("Ada video jemputan?"), t("Ada. Video gerak ialah video jemputan {s} saat (MP4 menegak) mengikut rekaan pilihan anda, dengan nama, tarikh dan atur cara majlis. Harga RM{p} (biasa RM{was}). Kami hubungi anda melalui WhatsApp untuk pilihan lagu, kemudian hantar draf dengan sehingga 3 pusingan pindaan.", { s: VIDEO.seconds, p: VIDEO.priceRM, was: VIDEO.wasRM })]
 ];
 
@@ -112,7 +114,7 @@ export function openDesign(d, { onUse, useLabel = "", note = "" } = {}) {
         products ? h("div", { class: "product-pick", role: "group", "aria-label": t("Pilih produk") },
           h("p", { class: "product-pick-head" }, t("Pilih cara anda mahu rekaan ini")),
           ...PRODUCT_CHOICES().map((p, i) => h("button", { type: "button", class: `product-opt${i === 0 ? " main" : ""}`, onclick: () => { dialog.close(); onUse?.(d, p.id); } },
-            h("span", { class: "product-opt-text" }, h("strong", {}, p.title), h("small", {}, p.sub)),
+            h("span", { class: "product-opt-text" }, h("strong", {}, p.title), h("small", {}, p.sub), h("small", { class: "product-opt-time" }, p.time)),
             h("span", { class: "product-opt-price" }, ...priceTag(p), icon("arrow"))))) : null,
         h("div", { class: "actions" },
           products ? null : h("button", { type: "button", class: "btn primary", onclick: () => { dialog.close(); onUse?.(d); } }, useLabel, icon("arrow")),
@@ -457,7 +459,8 @@ function home({ go, detail }) {
         h("ul", { class: "ticks" },
           h("li", {}, icon("check"), t("MP4 menegak 9:16, sedia dikongsi di WhatsApp, Instagram dan TikTok")),
           h("li", {}, icon("check"), t("Nama, tarikh, tempat dan atur cara majlis anda")),
-          h("li", {}, icon("check"), t("Draf melalui WhatsApp, sehingga 3 pusingan pindaan"))),
+          h("li", {}, icon("check"), t("Draf melalui WhatsApp, sehingga 3 pusingan pindaan")),
+          h("li", {}, icon("check"), deliveryShort("video"))),
         h("a", { class: "btn primary", href: "/app/cards/new?product=video", onclick: (e) => { e.preventDefault(); go("/app/cards/new?product=video"); } }, t("Tempah video gerak"), icon("arrow")))));
 
   const print = h("section", { class: "band shell", id: "cetak" },
@@ -473,12 +476,14 @@ function home({ go, detail }) {
           h("li", {}, icon("check"), t("Muka depan dan belakang, dengan nama dan butiran anda")),
           h("li", {}, icon("check"), t("Saiz A6 ({size})", { size: PRINT_DIMENSIONS })),
           h("li", {}, icon("check"), t("Fail sedia cetak untuk kedai cetak pilihan anda")),
-          h("li", {}, icon("check"), t("Terima PDF melalui WhatsApp"))),
+          h("li", {}, icon("check"), t("Terima PDF melalui WhatsApp")),
+          h("li", {}, icon("check"), deliveryShort("pdf"))),
         h("a", { class: "btn light", href: "/app/cards/new?product=pdf", onclick: (e) => { e.preventDefault(); go("/app/cards/new?product=pdf"); } }, t("Beli PDF"))),
       h("article", { class: "print-card wide" },
         h("small", {}, t("Kad fizikal")),
         h("h3", {}, t("Kad Fizikal A6")),
         h("p", { class: "quiet" }, t("Pilih kuantiti untuk menempah. Harga termasuk e-kad PDF percuma. Caj penghantaran mengikut negeri.")),
+        h("p", { class: "quiet" }, deliveryNote("print")),
         h("div", { class: "price-table" },
           h("table", {},
             h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Kuantiti")), h("th", { scope: "col" }, t("Harga A6")))),
@@ -568,7 +573,7 @@ function home({ go, detail }) {
     h("section", { class: "band shell", id: "pakej" },
       h("h2", { class: "two-tone" }, h("span", {}, t("Pakej")), t("Satu bayaran. Tiada langganan.")),
       h("div", { class: "plans" }, ...plans),
-      h("p", { class: "plans-foot" }, t("Bina draf dan pratonton tanpa bayaran. Apabila sedia, bayar dalam talian dan butang Terbitkan terus dibuka."), " ",
+      h("p", { class: "plans-foot" }, t("Bina draf dan pratonton tanpa bayaran. Apabila sedia, bayar dalam talian dan butang Terbitkan terus dibuka."), " ", deliveryNote("digital"), " ",
         h("a", { href: mailTo(t("Salam, saya berminat dengan Warkah Kad. Boleh bantu saya pilih pakej?")) }, t("Tanya melalui e-mel")))),
 
     print,

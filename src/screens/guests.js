@@ -1,7 +1,8 @@
 import { confirmDialog } from "../lib/confirm.js";
 import { h, icon, toast } from "../lib/dom.js";
 import { isSignedOut } from "../lib/session.js";
-import { t } from "../lib/i18n.js";
+import { getLang, t } from "../lib/i18n.js";
+import { removalText } from "../lib/card-form.js";
 
 // /app/cards/<id>/guests: what guests sent from the published card: RSVPs (with names), wishes and gift claims, with a spreadsheet file of each.
 // Guests write to the card directly (/api/g/<slug>/...); only the card's owner reads the names, here.
@@ -75,6 +76,7 @@ export async function guestsView(ctx, id) {
   show(page(header(t("Ucapan & RSVP"), back, board, card.card.names || ""),
     h("div", { class: "gst" },
       live ? null : h("div", { class: "notice warning", role: "status" }, icon("alert"), h("span", { class: "msg" }, h("strong", {}, t("Kad ini belum diterbitkan")), h("span", {}, t("Tetamu belum boleh menghantar apa-apa. Jawapan yang sudah diterima kekal di sini.")))),
+      card.card.removesAt ? h("div", { class: "notice warning", role: "status" }, icon("clock"), h("span", { class: "msg" }, h("span", {}, removalText(card.card, getLang())))) : null,
       stats, h("p", { class: "small quiet" }, t("Tetamu akan hadir mengira orang (jumlah tetamu dalam setiap jawapan hadir). RSVP hadir dan tidak hadir mengira jawapan.")),
       h("div", { class: "gst-bar" }, tabs, h("div", { class: "actions" }, csv, refresh)),
       h("label", { class: "search" }, icon("search"), search), list)));

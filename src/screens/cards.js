@@ -22,13 +22,14 @@ import { getLang, t } from "../lib/i18n.js";
 import { openSheet } from "../lib/sheet.js";
 import { isSignedOut } from "../lib/session.js";
 import { printArtwork, filmArtwork, artImage, designFor, designLine, designTile, FAMILIES, loadDesigns, matches, releaseTiles, themeCoverUrl, toneOf } from "../lib/catalog.js";
-import { cardErrorMessage, createAutosaver, expiryText, publishGate, publishPanelState, previewPanelState, previewWorking, nextGiftId, versionedUrl, progressText, readValue, savedText, stepFields, stepStats, writeValue } from "../lib/card-form.js";
+import { cardErrorMessage, createAutosaver, expiryText, removalText, publishGate, publishPanelState, previewPanelState, previewWorking, nextGiftId, versionedUrl, progressText, readValue, savedText, stepFields, stepStats, writeValue } from "../lib/card-form.js";
 import { eventSchedule, ayatField, culturePill, renderField } from "../lib/card-fields.js";
 import { liveCard } from "../lib/live-card.js";
 import { designLive } from "../lib/design-live.js";
 import { packPicker, rememberQuantity, printSummary, orderPanel, packagePanel, paymentPage, pdfPanel } from "../lib/pay-panel.js";
 import { featureToggles, galleryField, giftsField, imageBox } from "../lib/card-media.js";
 import { PrepError, prepMessage, prepareImage } from "../lib/image-prep.js";
+import { deliveryShort } from "../lib/print-prices.js";
 // the design details dialog lives with the public catalogue: loaded when first opened (a static import would tie the chunks in a cycle)
 const openDesign = (...args) => import("./landing.js").then((m) => m.openDesign(...args));
 
@@ -124,6 +125,8 @@ async function cardsHome(ctx) {
         h("p", { class: "quiet" }, [d ? d.name : t("Rekaan belum dipilih"), c.product && c.product !== "digital" ? productLabel(c.product) : `/${c.slug}`].join(" · ")),
         h("div", { class: "meter", role: "img", "aria-label": t("{done} daripada {total} siap", c.completeness) }, h("i", { style: `width:${percent(c)}%` })),
         h("p", { class: "small" }, (c.product && c.product !== "digital" ? c.printReady : c.ready) ? t("Semua maklumat wajib lengkap") : t("{done} daripada {total} siap", c.completeness)),
+        // a paid PDF, video or print run still being made: how long it takes
+        c.orderStatus === "in_progress" && c.product && c.product !== "digital" ? h("p", { class: "small" }, deliveryShort(c.product)) : null,
         h("div", { class: "actions" },
           h("button", { type: "button", class: "btn primary slim", onclick: () => go(open) }, t("Urus kad")),
           h("button", { type: "button", class: "btn light slim", onclick: () => go(`${open}/pasangan`) }, t("Edit maklumat")),
@@ -179,7 +182,7 @@ async function newCard(ctx) {
   const radios = (name, options, value, onPick) => {
     const group = h("div", { class: "choice-row", role: "radiogroup", "aria-label": name });
     const draw = (v) => group.replaceChildren(...options.map((o) => h("button", { type: "button", role: "radio", class: "choice", "aria-checked": String(o.id === v), onclick: () => { draw(o.id); onPick(o.id); } },
-      h("span", { class: "choice-mark", "aria-hidden": "true" }), h("span", { class: "choice-text" }, h("strong", {}, ...[].concat(o.label)), o.sub ? h("span", { class: "quiet" }, o.sub) : null))));
+      h("span", { class: "choice-mark", "aria-hidden": "true" }), h("span", { class: "choice-text" }, h("strong", {}, ...[].concat(o.label)), o.sub ? h("span", { class: "quiet" }, o.sub) : null, o.time ? h("span", { class: "small" }, o.time) : null))));
     draw(value);
     return group;
   };
@@ -203,7 +206,7 @@ async function newCard(ctx) {
   });
   const tierOptions = catalogue.tiers.map((x) => ({ id: x.id, label: `${t(x.label)} · RM${x.priceRM}`, sub: x.note && t(x.note) }));
   const { PRODUCT_CHOICES, priceTag } = await import("./landing.js");
-  const productOptions = PRODUCT_CHOICES().map((p) => ({ id: p.id, label: [p.title, " · ", ...priceTag(p)], sub: p.sub }));
+  const productOptions = PRODUCT_CHOICES().map((p) => ({ id: p.id, label: [p.title, " · ", ...priceTag(p)], sub: p.sub, time: p.time }));
   const tierBox = h("fieldset", { class: "group", hidden: product !== "digital" }, h("legend", {}, t("Pakej")), radios(t("Pakej"), tierOptions, tier, (v) => { tier = v; setQuery({ tier: v }); }),
     h("p", { class: "quiet" }, t("Bayar bila kad anda sudah siap. Anda boleh membina dan melihat pratonton dahulu.")));
   const paintProduct = () => {
@@ -300,6 +303,7 @@ async function cardOverview(ctx, id) {
               h("p", { class: "quiet" }, progressText(status))),
         h("nav", { class: "tasks", "aria-label": t("Urus kad") }, ...tasks),
         printed ? orderPanel({ api, card, ready: !!card.printReady, product: card.product }) : pdfPanel({ api, card, ready: !!card.printReady }),
+        card.removesAt ? h("p", { class: "small quiet" }, removalText(card, getLang())) : null,
         h("p", { class: "quiet" }, printed ? productLabel(card.product) : t("Pakej {tier} · Alamat /{slug}", { tier: t(card.tier === "custom" ? "Reka Khas" : (card.tier === "full" ? "Premium" : "Asas")), slug: card.slug }))))));
 }
 // The print brief uses only copy that can appear on the artwork.

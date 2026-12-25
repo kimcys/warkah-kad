@@ -392,6 +392,7 @@ img.missing { visibility: hidden; }
 .product-opt-text { display: grid; gap: 3px; }
 .product-opt-text strong { font: 650 .9375rem/1.25 var(--wk-sans); }
 .product-opt-text small { font: var(--wk-small); color: var(--wk-muted); }
+.product-opt-text small.product-opt-time { color: var(--wk-ink); }
 .product-opt-price { display: inline-flex; align-items: center; gap: 6px; flex: none; font: 700 .875rem/1 var(--wk-sans); white-space: nowrap; }
 .product-opt-price svg { width: 16px; height: 16px; }
 

@@ -9,7 +9,7 @@ import { fromIso } from "@warkah/card-kit";
 import { h, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { mailTo } from "./chrome.js";
-import { MY_STATES, PRINT_CARDS, PRINT_DIMENSIONS, PRINT_PDF, PRINT_SIZE, VIDEO, printQuote } from "./print-prices.js";
+import { MY_STATES, PRINT_CARDS, PRINT_DIMENSIONS, PRINT_PDF, PRINT_SIZE, VIDEO, deliveryNote, deliveryShort, printQuote } from "./print-prices.js";
 
 export function printSummary(draft, { design, edit, product } = {}) {
   const paper = printProduct(product) ? printBrief(draft) : draft.host?.print;
@@ -111,6 +111,7 @@ export function packagePanel({ api, card, tiers }) {
           h("button", { type: "button", role: "radio", class: "pay-tier", "aria-checked": String(chosen === x.id), onclick: () => { chosen = x.id; paint(); } },
             h("span", { class: "pay-tier-top" }, h("b", {}, t(x.label)), h("span", { class: "pay-price" }, RM((info.prices[x.id] ?? x.priceRM * 100) / 100))),
             x.note ? h("small", {}, t(x.note)) : null))),
+        h("p", { class: "quiet" }, deliveryNote("digital")),
         h("button", { type: "button", class: "btn primary pay-go", disabled: busy, onclick: () => pay({ kind: "card", tier: chosen }) },
           busy ? t("Membuka halaman bayaran…") : t("Bayar {rm} dan aktifkan", { rm: RM((info.prices[chosen] ?? 0) / 100) })),
         METHODS());
@@ -205,7 +206,7 @@ export function orderPanel({ api, card, ready, product = "pdf", compact = false 
   };
   const orderRow = (p) => h("div", { class: "pay-order" },
     h("span", { class: "pay-order-what" }, h("b", {}, p.kind === "print" ? t("{n} keping {size}", { n: p.quantity, size: p.size }) : p.kind === "video" ? t("Video gerak") : t("PDF {size}", { size: p.size }), " · ", RM(p.amountRM)),
-      p.kind === "video" ? null : progressDetails(p),
+      p.kind === "video" ? (p.hasVideo ? null : h("small", {}, deliveryNote("video"))) : progressDetails(p),
       h("small", {}, t("Dibayar {date}", { date: new Date(p.paidAt).toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" }) })),
       h("small", {}, t("Pindaan {n}/3", { n: p.amendments || 0 })),
       p.kind === "print" && p.tracking ? h("small", {}, t("No. penjejakan: {n}", { n: p.tracking })) : null),
@@ -218,7 +219,8 @@ export function orderPanel({ api, card, ready, product = "pdf", compact = false 
   const paint = () => {
     const head = h("div", { class: "pay-pdf-head" },
       h("div", {}, h("h3", { id: `order-${card.id}-${product}` }, isPrint ? t("Kad fizikal A6") : isVideo ? t("Video gerak") : t("E-kad PDF A6")),
-        h("p", { class: "quiet" }, isVideo ? t("Video {s} saat, MP4 menegak untuk WhatsApp dan media sosial", { s: VIDEO.seconds }) : [PRINT_DIMENSIONS, " · ", isPrint ? t("Termasuk e-kad PDF percuma") : t("Melalui WhatsApp")])),
+        h("p", { class: "quiet" }, isVideo ? t("Video {s} saat, MP4 menegak untuk WhatsApp dan media sosial", { s: VIDEO.seconds }) : [PRINT_DIMENSIONS, " · ", isPrint ? t("Termasuk e-kad PDF percuma") : t("Melalui WhatsApp")]),
+        h("p", { class: "quiet" }, deliveryShort(product))),
       !isPrint ? h("span", { class: "pay-price big" }, wasSen() ? h("s", { class: "price-was", "aria-label": t("Harga asal {p}", { p: RM(wasSen() / 100) }) }, RM(wasSen() / 100)) : null, wasSen() ? " " : null, RM(pdfSen() / 100)) : null);
     const kids = [head];
     if (!info) kids.push(h("p", { class: "quiet" }, t("Memuatkan…")));
@@ -283,9 +285,11 @@ export function orderProgress(p) {
     p.delivered ? t("Tempahan selesai") : t("Sedang diproses"));
 }
 
+// while an order is open: who gets in touch next, and how long it takes (DELIVERY)
 function progressDetails(p) {
   return h("div", {}, orderProgress(p),
-    !p.delivered && p.proofState === "preparing" ? h("small", {}, t("Admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf.")) : null);
+    !p.delivered && p.proofState === "preparing" ? h("small", {}, t("Admin Warkah akan menghubungi anda melalui WhatsApp untuk semakan draf.")) : null,
+    p.delivered ? null : h("small", {}, deliveryNote(p.kind)));
 }
 
 /** The PDF, on a website card's page (an extra). */
@@ -305,7 +309,7 @@ export function paymentPage(ctx, cardId, pid) {
       body.replaceChildren(h("div", { class: "pay-done ok" }, icon("check")),
         h("h2", {}, t("Terima kasih, bayaran diterima")),
         h("p", { class: "quiet" }, `${what} · ${RM(p.amountRM)}`),
-        p.kind === "print" || p.kind === "pdf" ? progressDetails(p) : null,
+        p.kind === "print" || p.kind === "pdf" ? progressDetails(p) : p.kind === "video" ? h("p", { class: "quiet" }, deliveryNote("video")) : null,
         p.kind !== "card"
           ? h("p", {}, t("Pesanan anda diterima. Ikuti status pesanan di halaman kad."))
           : h("p", {}, t("Pakej anda sudah aktif. Lihat pratonton terakhir dan terbitkan kad anda.")),

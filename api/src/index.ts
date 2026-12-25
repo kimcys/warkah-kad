@@ -81,7 +81,9 @@ export default {
   async scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
     // Every minute: keep the builder awake while there is work (and hourly, the media backup). Daily (20:00 UTC = 04:00 Malaysia): cleanup.
     if (controller.cron === DAILY) {
-      ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now()));
+      let email: EmailSender | null = null;
+      try { email = senderFromEnv(env); } catch (e) { console.error("cleanup: no email sender, removal reminders wait", e); }
+      ctx.waitUntil(cleanup(env, controller.scheduledTime ?? Date.now(), email));
       if (env.MIGRATE_GUEST_NAMES === "true") ctx.waitUntil(migrateGuestNames(env));
     }
     else {

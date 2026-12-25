@@ -45,6 +45,7 @@ export interface CardRow {
   live_engine: string | null;
   live_json: string | null;
   published_at: number | null;
+  removal_notice_at?: number | null;   // when the owner was told the card will be removed (migration 0013)
   created_at: number;
   updated_at: number;
 }
@@ -64,6 +65,32 @@ export interface AssetRow {
 
 export const MAX_DRAFT_BYTES = 100_000;
 export const DRAFT_IDLE_DAYS = 90;
+
+// ---------- removal after the event
+
+const DAY = 86_400_000;
+const MYT = 8 * 3_600_000;              // Malaysia keeps UTC+8 all year (no daylight saving)
+export const REMOVE_AFTER_DAYS = 60;    // every card is removed this long after its event (lib/cleanup.ts)
+export const NOTICE_DAYS = 7;           // the owner is emailed this long before
+export const MIN_NOTICE_DAYS = 6;       // and a card is never removed sooner than this after that email (it went at 04:00 on the day, a week before)
+
+/**
+ * When a card is removed: the end of the 60th day after its event, Malaysian time (00:00 the day after), or null for a card with no date.
+ * The event is the later of the start and the end. lib/cleanup.ts asks the same in SQL (REMOVE_AT_SQL): keep the two in step.
+ */
+export function removalAt(draft: Record<string, any>): number | null {
+  const times = [draft.date?.start, draft.date?.end].map((v) => (typeof v === "string" ? Date.parse(v) : NaN)).filter(Number.isFinite);
+  if (!times.length) return null;
+  const day = new Date(Math.max(...times) + MYT);
+  return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + REMOVE_AFTER_DAYS + 1) - MYT;
+}
+
+/** The removal date the couple is shown: as above, unless the reminder went late (a date changed late, a send failed), which moves it on. */
+export function removesAt(row: Pick<CardRow, "removal_notice_at">, draft: Record<string, any>): number | null {
+  const at = removalAt(draft);
+  if (at === null) return null;
+  return row.removal_notice_at ? Math.max(at, row.removal_notice_at + MIN_NOTICE_DAYS * DAY) : at;
+}
 export { KIT_VERSION, mergePatch };
 
 // A repeat order stays in progress until staff finish every paid order of this product (the PDF sent, the cards posted, the final video uploaded).
@@ -175,6 +202,7 @@ export function cardView(row: CardRow, draft: Record<string, any>, status: Draft
     printReady: printStatus(status).ready,
     previewVersion: row.preview_version,
     publishedAt: row.published_at,
+    removesAt: row.status === "archived" ? null : removesAt(row, draft),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
