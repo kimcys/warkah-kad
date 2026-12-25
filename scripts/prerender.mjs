@@ -56,6 +56,8 @@ for (const route of ROUTES) {
       // only what the shell has, plus the page: anything the app put straight on <body> (a dialog, a toast) is drawn again when it starts
       for (const el of [...document.body.children]) if (!el.matches("#app, #toast, .skip, script")) el.remove();
       document.documentElement.classList.remove("scrolled", "menu-lock");
+      // a video in the saved page must not start downloading before the app takes over (the film on / is 1 to 4 MB): its poster only
+      for (const v of document.querySelectorAll("video")) { v.removeAttribute("src"); v.removeAttribute("autoplay"); v.setAttribute("preload", "none"); }
       return "<!doctype html>\n" + document.documentElement.outerHTML;
     });
     const words = (await page.locator("#app").innerText()).split(/\s+/).filter(Boolean).length;

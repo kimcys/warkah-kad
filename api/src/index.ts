@@ -17,6 +17,7 @@ import { previewSite } from "./routes/preview-site";
 import { adminRequestRoutes, requestRoutes } from "./routes/requests";
 import { adminPaymentRoutes, cardPaymentRoutes, paymentRoutes } from "./routes/payments";
 import { backupMedia } from "./lib/backup";
+import { WORKER_HEADERS } from "./lib/card-pages";
 
 export interface Deps {
   /** Injected in tests; production resolves it from the environment (fails closed without credentials). */
@@ -31,6 +32,16 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.use("*", async (c, next) => {
     c.set("now", deps.now());
     await next();
+    // HSTS and Permissions-Policy on everything the Worker answers (lib/card-pages.ts WORKER_HEADERS); a file passed through from ASSETS
+    // already has them from _headers. A response with locked headers (one fetched as is) is copied first.
+    const missing = Object.entries(WORKER_HEADERS).filter(([k]) => !c.res.headers.has(k));
+    if (!missing.length) return;
+    try { for (const [k, v] of missing) c.res.headers.set(k, v); }
+    catch {
+      const out = new Response(c.res.body, c.res);
+      for (const [k, v] of missing) out.headers.set(k, v);
+      c.res = out;
+    }
   });
   app.use("*", cardSite);   // a published card, on the card host
   app.use("*", audit);

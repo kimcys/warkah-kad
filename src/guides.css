@@ -1,7 +1,7 @@
 /* Panduan & alat: the /panduan pages and the home page's section. The same file in Warkah Kad (src/guides.css) and Warkah Kenang
    (src/styles/guides.css): change them together. Its own names (gd-) and its own values, which match both sites' white, ink and maroon. */
 .gd, .gd-teaser {
-  --gd-ink: #141414; --gd-ink-2: #404040; --gd-muted: #707070; --gd-soft: #f3f3f3; --gd-soft-2: #ebebeb; --gd-line: #e8e8e8;
+  --gd-ink: #141414; --gd-ink-2: #404040; --gd-muted: #666; --gd-soft: #f3f3f3; --gd-soft-2: #ebebeb; --gd-line: #e8e8e8;
   --gd-accent: #6b2119; --gd-cream: #fbf7f2; --gd-r: 24px; --gd-r-in: 14px; --gd-ease: cubic-bezier(.2, .7, .2, 1);
   --gd-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--gd-ink); font-family: var(--gd-font);

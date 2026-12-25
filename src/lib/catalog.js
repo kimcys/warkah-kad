@@ -41,12 +41,16 @@ const thumb = (path) => (path ? `/builder/${path.replace(/^samples\//, "")}` : "
 export const kitThumb = (key) => { const th = themeOf(key); return thumb(th?.thumbnails?.opening || th?.thumbnails?.classic?.home); };
 const familyOf = (key) => PREFIX[String(key).split("-")[0]] || "Modern";
 
-function withMedia(d) {
+/** The still's WebP copies (scripts/sync-builder-assets.mjs) as a srcset, when the catalogue has them; else "" and the JPEG alone. */
+const stillSrcset = (d, widths) => (d.stillSet && widths?.length ? widths.map((w) => `${BASE}stills/${d.stillSet}-${w}.webp ${w}w`).join(", ") : "");
+
+function withMedia(d, widths) {
   const th = themeOf(d.theme);
-  const { name, label, description, ...rest } = d;
+  const { name, label, description, stillSet, ...rest } = d;
   return localised({
     ...rest,
     still: `${BASE}screens/${d.theme}.jpg`,
+    stillSrcset: stillSrcset(d, widths),
     loop: `${BASE}screens/${d.theme}.mp4`,
     // the 30 s Video gerak (silent catalogue copy), played in the round badge at the top of the e-card
     film: d.film ? `${BASE}films/${d.film}` : "",
@@ -79,7 +83,7 @@ export function loadDesigns() {
     .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : Promise.reject(new Error("no catalogue"))))
     .then((data) => {
       const keys = new Set(selectableThemes(kit.themes).map((x) => x.key));
-      const list = (data.designs || []).filter((d) => keys.has(d.theme)).map(withMedia);
+      const list = (data.designs || []).filter((d) => keys.has(d.theme)).map((d) => withMedia(d, data.stillWidths));
       if (!list.length) throw new Error("empty catalogue");
       return list;
     })
@@ -112,23 +116,42 @@ export function printArtwork(d, lazy = false) {
 
 /**
  * A Video gerak order's preview: the design's 30 s film, silent, playing in a loop that never stops (its cover still until it
- * loads). `hd` uses the sharp 720p copy for the large previews. Designs without a film show the A6 pair instead.
+ * loads). `hd` uses the sharp 720p copy (3 to 4 MB) for the large previews, except on a phone-sized screen, where the 432 px copy
+ * (about 1 MB) fills the space as well. `lazy` downloads nothing until the video comes near the screen: autoplay would ignore
+ * preload="none", so the source is only set then. Designs without a film show the A6 pair instead.
  */
 export function filmArtwork(d, { hd = false, lazy = false } = {}) {
   if (!d?.film) return printArtwork(d, lazy);
   const still = !reduce.matches;
-  const video = h("video", { class: "film-artwork", src: (hd && d.filmHd) || d.film, poster: d.filmStill || "", muted: true, loop: true, playsinline: true,
-    autoplay: still, preload: lazy ? "metadata" : "auto", "aria-label": t("Video gerak {name}", { name: d.name }) });
+  const src = (hd && d.filmHd && !narrow.matches && d.filmHd) || d.film;
+  const deferred = lazy && typeof IntersectionObserver === "function";
+  const video = h("video", { class: "film-artwork", src: deferred ? null : src, poster: d.filmStill || "", muted: true, loop: true, playsinline: true,
+    autoplay: still && !deferred, preload: lazy ? "none" : "auto", "aria-label": t("Video gerak {name}", { name: d.name }) });
   video.muted = video.defaultMuted = video.loop = video.playsInline = true;
   // a browser that blocks autoplay or pauses the film off screen: start it again when it comes back
-  if (still) video.addEventListener("pause", () => { if (!document.hidden && video.isConnected) video.play().catch(() => {}); });
+  if (still) video.addEventListener("pause", () => { if (!document.hidden && video.isConnected && video.hasAttribute("src")) video.play().catch(() => {}); });
+  if (deferred) {
+    const near = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      near.disconnect();
+      video.src = src;
+      if (still) { video.autoplay = true; video.play().catch(() => {}); }
+    }, { rootMargin: "200px 0px" });
+    near.observe(video);
+  }
   return video;
 }
 
-/** An <img> of a design that falls back to the kit thumbnail, then to an empty paper, when a file is missing. */
-export function artImage(d, { kind = "art", alt = "", lazy = true } = {}) {
-  const img = h("img", { src: d?.[kind] || kitThumb(d?.theme) || "", alt, loading: lazy ? "lazy" : "eager", decoding: "async" });
+/**
+ * An <img> of a design that falls back to the kit thumbnail, then to an empty paper, when a file is missing. The phone still ("still") comes
+ * as WebP copies sized for its place on the page when the catalogue has them; `sizes` is how wide it shows (default: a small picture).
+ */
+export function artImage(d, { kind = "art", alt = "", lazy = true, sizes = "(max-width: 699px) 45vw, 240px" } = {}) {
+  const srcset = kind === "still" && d?.[kind] ? d.stillSrcset : "";
+  const img = h("img", { src: d?.[kind] || kitThumb(d?.theme) || "", srcset: srcset || null, sizes: srcset ? sizes : null, alt, loading: lazy ? "lazy" : "eager", decoding: "async" });
   img.addEventListener("error", function fallback() {
+    img.removeAttribute("srcset");   // a missing WebP: the JPEG, then the kit thumbnail
+    if (srcset && img.getAttribute("src") === d[kind] && !img.dataset.retried) { img.dataset.retried = "1"; img.src = d[kind]; return; }
     const next = kitThumb(d?.theme);
     if (next && !img.src.endsWith(next)) img.src = next;
     else { img.removeEventListener("error", fallback); img.classList.add("missing"); img.removeAttribute("src"); }
@@ -143,6 +166,7 @@ export function artImage(d, { kind = "art", alt = "", lazy = true } = {}) {
 const reduce = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false, addEventListener() {} };
 const playing = new Map();  // article -> its previews (the e-card loop, and the round film when the design has one)
 const touch = typeof matchMedia === "function" ? matchMedia("(hover: none)") : { matches: false };
+const narrow = typeof matchMedia === "function" ? matchMedia("(max-width: 699px)") : { matches: false };
 let active = null;          // the article whose previews play
 
 function update(p) {
@@ -261,7 +285,7 @@ export function openShowcase(d, trigger) {
 export function designTile(d, { onOpen, onPick = onOpen, pickLabel = t("Pilih rekaan"), eager = false, current = false } = {}) {
   const video = h("video", { muted: true, loop: true, playsinline: true, preload: "none", "aria-hidden": "true" });
   video.muted = video.defaultMuted = video.loop = video.playsInline = true;
-  const screen = h("button", { type: "button", class: "screen", "aria-label": t("Lihat butiran {name}", { name: d.name }), onclick: () => onOpen?.(d) }, artImage(d, { kind: "still", lazy: !eager }), video);
+  const screen = h("button", { type: "button", class: "screen", "aria-label": t("Lihat butiran {name}", { name: d.name }), onclick: () => onOpen?.(d) }, artImage(d, { kind: "still", lazy: !eager, sizes: "(max-width: 699px) 45vw, 200px" }), video);
   // The round badge at the top of the e-card: the design's 30 s Video gerak, silent, playing while the tile is in view.
   let bubble = null, filmVideo = null;
   if (d.film) {

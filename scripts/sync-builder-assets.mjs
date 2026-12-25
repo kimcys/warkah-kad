@@ -5,6 +5,8 @@
 // The engine repository is a sibling folder and stays private: only these generated files are copied, never its source.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -165,5 +167,48 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
       writeFileSync(join(out, `${f.id}.svg`), svg);
     }
     console.log(`✔ doodle faces (${DOODLE_FACES.length})`);
+  }
+}
+
+// ---------- the catalogue's phone stills, sized for the page: screens/<theme>.jpg is 1080 x 2334 and 0.1 to 1.3 MB, shown about 180 px wide ----------
+// Each still gets WebP copies at STILL_WIDTHS, named by the JPEG's content hash so they can be cached for good (public/_headers):
+//   public/builder/catalog/stills/<theme>-<hash>-<width>.webp
+// index.json then says so: stillWidths at the top, stillSet ("<theme>-<hash>") on each design. src/lib/catalog.js uses them as a srcset and keeps the
+// JPEG as the src, so a catalogue without them (no sharp, an old published catalogue) shows the JPEGs as before. Runs on whatever catalogue is in
+// public/builder/catalog: the laptop's fresh export, or the published one the deploy unpacks (sharp comes from the engine's node_modules there).
+{
+  const out = join(root, "public", "builder", "catalog");
+  const indexFile = join(out, "index.json");
+  const STILL_WIDTHS = [240, 360, 480, 720];
+  let sharp = null;
+  for (const from of [join(root, "package.json"), join(engine, "package.json")]) {
+    try { sharp = createRequire(from)("sharp"); break; } catch { /* next */ }
+  }
+  if (!existsSync(indexFile)) { /* no catalogue: nothing to size */ }
+  else if (!sharp) console.warn("! catalogue stills skipped: sharp not found (npm ci in the engine); the JPEGs are shown");
+  else {
+    const index = JSON.parse(readFileSync(indexFile, "utf8"));
+    const dir = join(out, "stills");
+    mkdirSync(dir, { recursive: true });
+    const keep = new Set();
+    let made = 0;
+    const jobs = [];
+    for (const d of index.designs || []) {
+      const src = join(out, "screens", `${d.theme}.jpg`);
+      if (!existsSync(src)) { delete d.stillSet; continue; }
+      const set = `${d.theme}-${createHash("sha1").update(readFileSync(src)).digest("hex").slice(0, 10)}`;
+      d.stillSet = set;
+      for (const w of STILL_WIDTHS) {
+        const file = join(dir, `${set}-${w}.webp`);
+        keep.add(file);
+        if (!existsSync(file)) jobs.push(() => sharp(src).resize({ width: w }).webp({ quality: 80, effort: 5 }).toFile(file).then(() => made++));
+      }
+    }
+    // a few at a time: sharp already spreads each picture over the cores
+    for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map((job) => job()));
+    for (const f of readdirSync(dir)) if (!keep.has(join(dir, f))) rmSync(join(dir, f));
+    index.stillWidths = STILL_WIDTHS;
+    writeFileSync(indexFile, JSON.stringify(index));
+    console.log(`✔ catalogue stills (${keep.size} WebP, ${made} new)`);
   }
 }

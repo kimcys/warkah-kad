@@ -55,3 +55,14 @@ export const CARD_HEADERS: Record<string, string> = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Content-Type-Options": "nosniff"
 };
+
+/**
+ * What every answer of the Worker carries, as the site's own files do from dist/_headers: HTTPS only for a year, and no camera, microphone
+ * or location. Added in index.ts to the API, to published cards and previews (/<slug>/, /p/<token>/) and to the not-found page, when a
+ * response has not set them itself. A card asks for none of the three (no frames or location; its map buttons are links to Google Maps or
+ * Waze, its music a plain <audio> element), so nothing on a card changes.
+ */
+export const WORKER_HEADERS: Record<string, string> = {
+  "Strict-Transport-Security": "max-age=31536000",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+};

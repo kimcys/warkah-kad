@@ -54,3 +54,11 @@ it("only lets the account revoke one of its own other sessions", async () => {
   expect((await h.call("GET", "/api/auth/me", undefined, old)).status).toBe(401);
   expect((await h.call("GET", "/api/auth/me", undefined, current)).status).toBe(200);
 });
+
+it("sends HSTS and the Permissions-Policy on the API and on pages the Worker serves", async () => {
+  const h = harness();
+  for (const res of [await h.call("GET", "/api/health"), await h.call("GET", "/api/auth/me"), await h.call("GET", `/p/${"0".repeat(32)}/`)]) {
+    expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000");
+    expect(res.headers.get("permissions-policy")).toBe("camera=(), microphone=(), geolocation=()");
+  }
+});

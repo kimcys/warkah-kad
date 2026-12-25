@@ -220,7 +220,7 @@ function home({ go, detail }) {
   const showFamily = (key) => {
     for (const b of winTabs.children) b.setAttribute("aria-pressed", String(b.dataset.family === key));
     const list = (key ? all.filter((d) => d.family === key) : all).slice(0, 8);
-    winGrid.replaceChildren(...list.map((d) => h("button", { type: "button", class: "win-item", onclick: () => detail(d), "aria-label": t("Lihat butiran {name}", { name: d.name }) },
+    winGrid.replaceChildren(...list.map((d) => h("button", { type: "button", class: "win-item", onclick: () => detail(d) },
       h("span", { class: "win-shot" }, artImage(d, { kind: "still", alt: "" })), h("span", { class: "win-name" }, d.name, h("small", {}, designLine(d))))));
   };
   winTabs.append(...[["", t("Semua")], ...Object.entries(FAMILIES).slice(0, 5).map(([k, f]) => [k, f.name])].map(([key, name]) =>

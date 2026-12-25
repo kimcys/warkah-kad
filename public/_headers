@@ -30,6 +30,47 @@
 # Hashed bundles never change under the same name.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+# The design previews' Astro stylesheets (index.<hash>.css), and the catalogue files named by content hash: films and showcase loops
+# (<code>-<hash>.mp4|.hd.mp4|.jpg) and the sized stills (scripts/sync-builder-assets.mjs: <theme>-<hash>-<width>.webp).
+/preview/:theme/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+/builder/catalog/films/*
+  Cache-Control: public, max-age=31536000, immutable
+/builder/catalog/showcase/*
+  Cache-Control: public, max-age=31536000, immutable
+/builder/catalog/stills/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Stable files under fixed names (brand pictures and fonts, catalogue stills and posters, builder pictures): a day fresh, then served
+# from cache while it checks. Keep these paths apart from the ones above: two Cache-Control rules on one path would be joined with a comma.
+# Left out, so always checked: the catalogue's index.json (it names the current release's hashed films) and /brand/pwa/ (the board's
+# script, stylesheet and manifests change with the apps).
+/brand/:file
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/brand/fonts/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/brand/hero/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/brand/guides/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/brand/mascot/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/catalog/screens/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/catalog/media/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/catalog/posters/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/thumbnails/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/models/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/faces/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/venues/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/builder/link-previews/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 # The staff app's service worker (src/lib/pwa.js): always the newest.
 /admin-sw.js
