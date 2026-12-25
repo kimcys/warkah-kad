@@ -24,7 +24,8 @@ function item({ src, small, priority, wide, narrow }, k, cls = "") {
   // drawn width: narrow calc(nw * min(1.5px, 100vw / 390)), wide calc(w * min(.92px, 100vw / 1565)) (src/hero-art.css in Kad, src/styles/hero-art.css in Kenang)
   const across = (n, px, perVw) => `min(${Math.round(n * px)}px, ${(n / perVw).toFixed(2)}vw)`;
   const sizes = small ? `${narrow ? `(max-width: 1099px) ${across(narrow[3], 1.5, 3.9)}, ` : ""}${across(w, 0.92, 15.65)}` : null;
-  const img = h("img", { src, srcset: small ? `${small} 200w, ${src} 400w` : null, sizes, alt: "", width: 400, height: 400, decoding: "async", draggable: "false",
+  // srcset and sizes before src: an image starts loading when src is set, so a phone would also fetch the 400 px file
+  const img = h("img", { srcset: small ? `${small} 200w, ${src} 400w` : null, sizes, src, alt: "", width: 400, height: 400, decoding: "async", draggable: "false",
     loading: narrow ? "eager" : "lazy", fetchpriority: priority || "auto" });
   return h("span", { class: `ha-item${narrow ? "" : " ha-wide-only"}${narrow?.[1] === "bottom" ? " ha-from-bottom" : ""}${cls}`, style: style.join(";"), "data-depth": String(0.04 + (k % 4) * 0.035) }, img);
 }
