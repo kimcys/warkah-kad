@@ -2,7 +2,7 @@ import { grantTestAdmin } from "./helpers";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { harness } from "./helpers";
-import { build, buildEnv, bytes, finishJob, html, readyCard, serveAs, state, webp, type H } from "./build-helpers";
+import { build, buildEnv, bytes, finishJob, html, readyCard, rootLinkedPage, serveAs, state, webp, type H } from "./build-helpers";
 
 const CARD_HOST = "cards.test";
 const hostEnv = { ...buildEnv, CARD_HOST };
@@ -98,7 +98,7 @@ describe("publish: the build and what is served", () => {
     expect((await publishState(h, card.id, card.cookie)).state).toBe("building");
     const slug = claimed.job.slug;
     expect((await asHost(h, `/${slug}/`)).status).toBeLessThan(500);
-    const done = await finishJob(h, claimed.job.id, { "index.html": html, "_astro/a.js": bytes("console.log(1)"), "event/gallery/1.webp": bytes("x") });
+    const done = await finishJob(h, claimed.job.id, { "index.html": rootLinkedPage(`/${slug}/`), "admin/index.html": rootLinkedPage(`/${slug}/`), "_astro/a.js": bytes("console.log(1)"), "event/gallery/1.webp": bytes("x") });
     expect(done.status).toBe(200);
 
     const live = await publishState(h, card.id, card.cookie);
@@ -110,7 +110,19 @@ describe("publish: the build and what is served", () => {
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("hello");
     expect(page.headers.get("x-robots-tag")).toBeNull();                              // (the card itself says noindex in its HTML: the engine does that for every card under a path)
-    expect(page.headers.get("content-security-policy")).toBeNull();
+    // the card shares the app's origin: its pages (and its signed-in board) may be framed only by this site
+    expect(page.headers.get("content-security-policy")).toBe("frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
+    expect(page.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    // a card built before the engine pointed Astro's stylesheets into the card's folder: put right as it is served, on the card and the board
+    expect(await (await asHost(h, `/${slug}/`)).text()).toContain(`href="/${slug}/_astro/index.Ab1.css"`);
+    const board = await asHost(h, `/${slug}/admin/`);
+    expect(board.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(board.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
+    const boardText = await board.text();
+    expect(boardText).toContain(`src="/${slug}/_astro/page.Ef3.js"`);
+    expect(boardText).toContain("app.webmanifest");                                  // and the couple's app is still added to the board's head
+    expect(boardText).not.toContain('"/_astro/');
+    expect(page.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
     expect((await asHost(h, `/${slug}/_astro/a.js`)).headers.get("cache-control")).toContain("immutable");
     expect((await asHost(h, `/${slug}`)).status).toBe(301);
     expect((await asHost(h, `/${slug}/nope.html`)).status).toBe(404);
@@ -118,7 +130,10 @@ describe("publish: the build and what is served", () => {
     // not on any other host, and never for something that is not live
     expect((await serveAs(h, `/${slug}/`)).headers.get("content-type") ?? "").not.toContain("hello");
     expect(await (await h.app.request(`https://kad.test/${slug}/`, {}, hostEnv)).text()).not.toContain("hello");
-    expect(await (await asHost(h, `/kad-zzzzzz/`)).text()).not.toContain("hello");
+    const none = await asHost(h, `/kad-zzzzzz/`);
+    expect(none.status).toBe(404);                                                   // no such card: the app's own not-found page, a real 404
+    expect(none.headers.get("x-robots-tag")).toBe("noindex");
+    expect(await none.text()).not.toContain("hello");
     // the preview is still there
     expect((await state(h, card.id, card.cookie)).state).toBe("ready");
     // the card host's own paths are never taken by a card

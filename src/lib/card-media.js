@@ -3,11 +3,13 @@
 //   media.rule(kind)                the kit's upload rule      media.asset(path)  the stored file at a path, or undefined
 //   media.url(asset)                where to show it           media.upload(kind, file, { slot, square })  prepares, uploads, reloads
 //   media.remove(asset)             deletes it and reloads     media.message(error)  words for a failure
-import { h, icon } from "./dom.js";
+import { h, icon, toast } from "./dom.js";
 import { t } from "./i18n.js";
 import { blankGift, featureRows, isBlankGift, moveItem } from "./card-form.js";
 
 const kb = (n) => Math.round(n / 1024);
+// A gallery upload's problems, waiting for the gallery field that the refresh after the upload draws (galleryField below).
+let carried = "";
 
 /** One picture: a thumbnail (or an empty frame), a button to pick or replace it, a button to remove it. */
 export function imageBox({ label, hint, kind, slot, square = false, asset, media, small = false, required = false, defaultSrc }) {
@@ -49,12 +51,16 @@ export function galleryField({ field, draft, media, commit }) {
   const input = h("input", { type: "file", multiple: true, accept: "image/jpeg,image/png,image/webp,image/heic,image/heif", class: "cd-hidden" });
   const add = h("button", { type: "button", class: "btn light slim", onclick: () => input.click() }, icon("plus"), t("Tambah gambar"));
   const status = h("span", { class: "muted cd-hint" });
+  // what the last upload could not take, shown beside the step's own check (setError below must not wipe it)
+  let uploadNote = carried; carried = "";
+  let checkNote = "";
+  const paintErr = () => { err.textContent = [checkNote, uploadNote].filter(Boolean).join(" "); };
   input.addEventListener("change", async () => {
     const files = [...(input.files || [])];
     input.value = "";
     if (!files.length) return;
     const room = max - items().length;
-    err.textContent = files.length > room ? t("Hanya {n} gambar lagi boleh ditambah.", { n: Math.max(room, 0) }) : "";
+    uploadNote = files.length > room ? t("Hanya {n} gambar lagi boleh ditambah.", { n: Math.max(room, 0) }) : ""; paintErr();
     add.disabled = true;
     const problems = [];
     let done = 0;
@@ -63,8 +69,14 @@ export function galleryField({ field, draft, media, commit }) {
       try { await media.upload("gallery", file, { reload: false }); } catch (e) { problems.push(`${file.name}: ${media.message(e)}`); }
     }
     status.textContent = "";
+    // The refresh draws the step again from the server, with a new gallery field: this one (and its error line) is then off the page.
+    // The problems are handed over to the field that replaces it (carried, read below), and also told in a toast.
+    if (problems.length) {
+      carried = [uploadNote, ...problems].filter(Boolean).join(" ");
+      toast(problems.length === 1 ? problems[0] : t("{n} gambar tidak dimuat naik.", { n: problems.length }), "alert");
+    }
     await media.refresh();
-    if (problems.length) err.textContent = problems.join(" ");
+    if (carried && err.isConnected) { uploadNote = carried; carried = ""; paintErr(); }   // the refresh failed: this field is still the one on screen
   });
   const draw = () => {
     const list = items();
@@ -78,15 +90,16 @@ export function galleryField({ field, draft, media, commit }) {
           h("div", { class: "row-acts" },
             h("button", { type: "button", class: "iconbtn cd-small", "aria-label": t("Naik"), disabled: i === 0, onclick: () => { commit({ gallery: moveItem(items(), i, i - 1) }); draw(); } }, "↑"),
             h("button", { type: "button", class: "iconbtn cd-small", "aria-label": t("Turun"), disabled: i === list.length - 1, onclick: () => { commit({ gallery: moveItem(items(), i, i + 1) }); draw(); } }, "↓"),
-            h("button", { type: "button", class: "linkbtn bad", disabled: !asset, onclick: async () => { err.textContent = ""; try { await media.remove(asset); } catch (e) { err.textContent = media.message(e); } } }, t("Buang")))));
+            h("button", { type: "button", class: "linkbtn bad", disabled: !asset, onclick: async () => { uploadNote = ""; paintErr(); try { await media.remove(asset); } catch (e) { uploadNote = media.message(e); paintErr(); } } }, t("Buang")))));
     }));
     add.disabled = list.length >= max;
   };
   draw();
+  if (uploadNote) { paintErr(); requestAnimationFrame(() => err.scrollIntoView?.({ block: "nearest" })); }
   const node = h("div", { class: "field list" },
     h("span", { class: "lab" }, t(field.label), h("span", { class: "muted" }, ` (${items().length}/${max})`)),
     h("span", { class: "muted cd-hint" }, t(rule?.hint || "")), body, add, status, input, err);
-  return { node, setError: (m) => { err.textContent = m || ""; node.classList.toggle("bad", !!m); } };
+  return { node, setError: (m) => { checkNote = m || ""; paintErr(); node.classList.toggle("bad", !!m); } };
 }
 
 /** The switches: what the card has. Pages first, then extras; ones outside the package are locked. */

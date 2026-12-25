@@ -258,6 +258,7 @@ export function cardErrorMessage(err) {
     card_limit: t("Had 5 kad telah dicapai. Padam satu kad di Kad saya untuk membuat kad baharu."),
     card_busy: t("Kad sedang diproses atau tempahan belum selesai. Cuba lagi selepas proses selesai."),
     invalid_input: t("Maklumat tidak sah. Sila semak semula."),
+    invalid_link: t("Pautan mesti bermula dengan https://"),
     not_ready: t("Lengkapkan semua maklumat wajib dahulu."),
     payment_required: t("Lengkapkan bayaran melalui CHIP di Pautan kad."),
     preview_required: t("Lihat pratonton terkini kad anda dahulu."),

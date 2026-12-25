@@ -13,7 +13,7 @@
   "dependencies": {
     "@cloudflare/containers": "^0.3.7",
     "@warkah/card-kit": "file:../../warkah-engine/kit",
-    "hono": "^4.13.14",
+    "hono": "^4.13.28",
     "valibot": "^1.5.0"
   },
   "devDependencies": {

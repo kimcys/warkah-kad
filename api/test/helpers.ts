@@ -17,7 +17,7 @@ export function harness() {
       `https://kad.test${path}`,
       {
         method,
-        headers: { "Content-Type": "application/json", "cf-connecting-ip": ip, ...(cookie ? { Cookie: cookie } : {}), ...extra },
+        headers: { "Content-Type": "application/json", "cf-connecting-ip": ip, ...(cookie ? { Cookie: cookie, Origin: "https://kad.test" } : {}), ...extra },
         body: body === undefined ? undefined : JSON.stringify(body)
       },
       env
@@ -30,7 +30,7 @@ export function harness() {
     if (file) fd.set("file", file);
     return app.request(
       `https://kad.test${path}`,
-      { method: "POST", headers: { "cf-connecting-ip": ip, ...(cookie ? { Cookie: cookie } : {}) }, body: fd },
+      { method: "POST", headers: { "cf-connecting-ip": ip, ...(cookie ? { Cookie: cookie, Origin: "https://kad.test" } : {}) }, body: fd },
       env
     );
   };

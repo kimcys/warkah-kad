@@ -16,6 +16,7 @@ function phone(h: H) {
     const headers = new Headers(init.headers);
     headers.set("cf-connecting-ip", h.ip);
     if (cookie) headers.set("Cookie", cookie);
+    if (cookie && !headers.has("Origin")) headers.set("Origin", "https://kad.test");   // as the browser does on a write from the page
     const res = await h.app.request(url, { ...init, headers }, env);
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0].endsWith("=") ? "" : set.split(";")[0];

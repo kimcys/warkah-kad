@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { cleanup } from "../src/lib/cleanup";
 import { harness, uniq } from "./helpers";
 
-import { SECRET, bytes, build, buildEnv, finishJob, html, readyCard, serveAs, state, webp, type H } from "./build-helpers";
+import { SECRET, bytes, build, buildEnv, finishJob, html, readyCard, rootLinkedPage, serveAs, state, webp, type H } from "./build-helpers";
 
 describe("preview: asking for one", () => {
   it("needs sign-in, a card of your own, and a complete card", async () => {
@@ -101,12 +101,49 @@ describe("the build server's side", () => {
     expect(page.headers.get("x-robots-tag")).toContain("noindex");
     expect(page.headers.get("referrer-policy")).toBe("no-referrer");
     expect(page.headers.get("content-security-policy")).toContain("sandbox");
-    expect((await serveAs(h, `/p/${job.token}/_astro/a.css`)).headers.get("content-type")).toContain("text/css");
+    expect(page.headers.get("access-control-allow-origin")).toBeNull();                 // the page itself: no CORS
+    // the sandboxed page has the origin "null": its module scripts, fonts and data are fetched with CORS, so the files say anyone may read them
+    const css = await serveAs(h, `/p/${job.token}/_astro/a.css`);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    expect(css.headers.get("access-control-allow-origin")).toBe("*");
+    expect(css.headers.get("access-control-allow-credentials")).toBeNull();
     expect((await serveAs(h, `/p/${job.token}/missing.js`)).status).toBe(404);
     expect((await serveAs(h, `/p/${job.token}/%2e%2e/x`)).status).toBe(404);
     expect((await serveAs(h, `/p/${job.token}/a%2F..%2Fb`)).status).toBe(404);
     expect((await serveAs(h, `/p/${"0".repeat(32)}/`)).status).toBe(404);
     expect((await serveAs(h, `/p/${job.token}`)).status).toBe(301);
+  });
+
+  it("points Astro's root-linked stylesheets into the preview's folder, on the card and its board", async () => {
+    const h = harness();
+    await env.DB.prepare("UPDATE card_jobs SET state = 'ready' WHERE state IN ('queued', 'building')").run();
+    const { id, cookie } = await readyCard(h);
+    await h.call("POST", `/api/cards/${id}/preview`, {}, cookie);
+    const { job } = await h.json(await build(h, "POST", "/claim"));
+    const base = `/p/${job.token}/`;
+    expect((await finishJob(h, job.id, { "index.html": rootLinkedPage(base), "admin/index.html": rootLinkedPage(base), "_astro/index.Ab1.css": "body{}" })).status).toBe(200);
+    for (const path of [base, `${base}admin/`]) {
+      const page = await serveAs(h, path);
+      expect(page.status).toBe(200);
+      const text = await page.text();
+      expect(text, path).toContain(`href="${base}_astro/index.Ab1.css"`);
+      expect(text).toContain(`href="${base}_astro/event-schema.Cd2.css"`);
+      expect(text).toContain(`src="${base}_astro/page.Ef3.js"`);
+      expect(text).toContain(`src="${base}core/card.js"`);                     // the engine's own links were right already, and stay
+      expect(text).not.toContain('"/_astro/');
+      expect(page.headers.get("content-security-policy")).toContain("sandbox");
+    }
+    expect((await serveAs(h, `${base}_astro/index.Ab1.css`)).status).toBe(200);
+  });
+
+  it("answers a preview that is not there with the app's not-found page and a 404", async () => {
+    const h = harness();
+    const res = await serveAs(h, `/p/${"0".repeat(32)}/`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
+    expect(res.headers.get("content-security-policy")).not.toContain("sandbox");
+    expect((await serveAs(h, "/p/not-a-token/")).status).toBe(404);
   });
 
   it("the preview goes stale when the card changes afterwards, and a rebuild keeps the same link", async () => {

@@ -29,7 +29,7 @@ export const venueSrc = (id) => `/builder/venues/${id}.svg`;
 export const venueLabel = (id) => VENUE_ARTS.find((a) => a.id === id)?.label || "";
 export { AYAT_DEFAULT, AYAT_OPTIONS, DOODLE_DEFAULTS, DOODLE_FACES, DRESS_COLOURS, DRESS_PALETTES, VENUE_ARTS };
 /** A row of paint dabs, painted like the card's Tema warna page. */
-export const dabRow = (colors, cls = "") => h("span", { class: `dabs ${cls}` }, ...colors.map(([label, hex]) => h("i", { class: "dab", style: `--dab:${hex}`, title: label })));
+export const dabRow = (colors, cls = "") => h("span", { class: `dabs ${cls}` }, ...colors.map(([label, hex]) => h("i", { class: "dab", style: `--dab:${hex}`, title: t(label) })));
 
 /** The modal frame shared by both pickers. Returns { dialog, close }. Focus goes to the title and back to the trigger. */
 function frame({ title, lede, body, onKeep, keepLabel = t("Guna pilihan ini") }) {
@@ -173,15 +173,15 @@ export function openPalettePicker({ value = "", onKeep }) {
   const stage = h("div", { class: "pick-stage one", "aria-live": "polite" }, h("div", { class: "slot" }, big, name));
   function paintStage() {
     const p = DRESS_PALETTES.find((x) => x.id === chosen);
-    big.replaceChildren(...(p ? p.colors.map(([label, hex]) => h("span", { class: "palette-dab" }, h("i", { class: "dab", style: `--dab:${hex}` }), h("small", {}, label))) : [h("span", { class: "quiet" }, t("Pilih satu palet di atas."))]));
-    name.textContent = p ? p.name : "";
+    big.replaceChildren(...(p ? p.colors.map(([label, hex]) => h("span", { class: "palette-dab" }, h("i", { class: "dab", style: `--dab:${hex}` }), h("small", {}, t(label)))) : [h("span", { class: "quiet" }, t("Pilih satu palet di atas."))]));
+    name.textContent = p ? t(p.name) : "";
   }
   function paint() {
     tabs.replaceChildren(...[["", "Semua"], ...PALETTE_GROUPS].map(([key, label]) => h("button", { type: "button", class: "chip", "aria-pressed": String(group === key), onclick: () => { group = key; paint(); } }, t(label))));
     const list = DRESS_PALETTES.filter((x) => !group || x.group === group);
     count.textContent = t("{n} palet", { n: list.length });
     grid.replaceChildren(...list.map((x) => h("button", { type: "button", class: "pick-cell palette", role: "radio", "aria-checked": String(x.id === chosen), onclick: () => { chosen = x.id; paint(); } },
-      dabRow(x.colors, "palette-cell-dabs"), h("span", { class: "pick-name" }, x.name))));
+      dabRow(x.colors, "palette-cell-dabs"), h("span", { class: "pick-name" }, t(x.name)))));
     paintStage();
   }
   frame({ title: t("Tema warna pakaian"), lede: t("Warna yang tetamu diminta pakai, dicalit seperti di kad anda. Warna rekaan kad tidak berubah."),
@@ -221,12 +221,12 @@ export function openColourPicker({ value = [], onKeep }) {
     count.classList.toggle("full", full);
     grid.replaceChildren(...DRESS_COLOURS.filter((c) => !family || c.family === family).map((c) => {
       const i = at(c.hex);
-      return h("button", { type: "button", class: "pick-cell colour", "aria-pressed": String(i >= 0), disabled: full && i < 0, title: c.label, onclick: () => toggle(c) },
-        h("i", { class: "dab", style: `--dab:${c.hex}` }), h("span", { class: "pick-name" }, c.label), i >= 0 ? h("span", { class: "pick-num" }, String(i + 1)) : null);
+      return h("button", { type: "button", class: "pick-cell colour", "aria-pressed": String(i >= 0), disabled: full && i < 0, title: t(c.label), onclick: () => toggle(c) },
+        h("i", { class: "dab", style: `--dab:${c.hex}` }), h("span", { class: "pick-name" }, t(c.label)), i >= 0 ? h("span", { class: "pick-num" }, String(i + 1)) : null);
     }));
     stageRow.replaceChildren(...(chosen.length ? chosen.map((c, i) => h("span", { class: "palette-dab" },
-      h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, c.label),
-      h("button", { type: "button", class: "dab-x", "aria-label": t("Buang {name}", { name: c.label }), onclick: () => { chosen.splice(i, 1); paint(); } }, icon("close")))) : [h("span", { class: "quiet" }, t("Tekan warna di atas untuk menambah."))]));
+      h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, t(c.label)),
+      h("button", { type: "button", class: "dab-x", "aria-label": t("Buang {name}", { name: t(c.label) }), onclick: () => { chosen.splice(i, 1); paint(); } }, icon("close")))) : [h("span", { class: "quiet" }, t("Tekan warna di atas untuk menambah."))]));
     note.textContent = full ? t("Sudah lima warna. Buang satu untuk menukar.") : t("Pilih sehingga {max} warna, satu demi satu.", { max: MAX_DRESS_COLOURS });
   }
   frame({ title: t("Tema warna pakaian"), lede: t("Warna yang tetamu diminta pakai, dicalit seperti di kad anda. Warna rekaan kad tidak berubah."),

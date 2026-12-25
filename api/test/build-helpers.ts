@@ -42,6 +42,8 @@ export const state = async (h: H, id: string, cookie: string) => h.json(await h.
 export const serveAs = (h: H, path: string) => h.app.request(`https://kad.test${path}`, { headers: { "cf-connecting-ip": h.ip } }, env);
 export const bytes = (text: string) => new TextEncoder().encode(text);
 export const html = bytes("<!doctype html><title>Kad</title><p>hello");
+/** A page as the engine built it before it pointed Astro's own stylesheets into the card's folder: they are linked from the site root. */
+export const rootLinkedPage = (prefix: string) => bytes(`<!doctype html><head><link rel="stylesheet" href="/_astro/index.Ab1.css"><link rel="stylesheet" href="/_astro/event-schema.Cd2.css"><link rel="stylesheet" href="${prefix}core/sections.css"></head><body><p>hello</p><script type="module" src="${prefix}core/card.js"></script><script type="module" src="/_astro/page.Ef3.js"></script></body>`);
 
 export async function finishJob(h: H, jobId: string, files: Record<string, Uint8Array | string> = { "index.html": html }) {
   for (const [path, data] of Object.entries(files)) expect((await build(h, "PUT", `/jobs/${jobId}/out/${path}`, data)).status).toBe(200);

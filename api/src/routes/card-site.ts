@@ -6,8 +6,9 @@ import { serveObject } from "../lib/media";
 import { livePrefix } from "../lib/previews";
 import type { AppEnv } from "../lib/session";
 import { BOARD_PAGE, CARD_APP_FILES, CARD_APP_SW, cardAppHead, cardAppManifest, type CardAppRow } from "../lib/card-app";
+import { CARD_HEADERS, notFound, pointAstroAssets } from "../lib/card-pages";
 
-const gone = (c: import("hono").Context<AppEnv>) => c.text("Tidak dijumpai", 404);
+const gone = notFound;   // the app's own not-found page, with a real 404 (lib/card-pages.ts)
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 // The site's own public pages at the top of the host, never a card: the guides (also in RESERVED_SLUGS in the kit, so no card can take them).
@@ -35,14 +36,19 @@ export const cardSite: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
   const res = await serveObject(c.env.MEDIA, livePrefix(slug, row.live_job) + path, c.req.raw, path.startsWith("_astro/") ? "public, max-age=31536000, immutable" : "public, max-age=60");
   if (!res) return gone(c);
-  if (path === "admin/index.html" && res.status === 200) {
+  for (const [k, v] of Object.entries(CARD_HEADERS)) res.headers.set(k, v);
+  if (!path.endsWith(".html") || res.status !== 200) return res;
+  // a page: its Astro stylesheets from this card's folder (cards built before the engine did it itself)
+  let page = pointAstroAssets(res, `/${slug}/`);
+  if (path === "admin/index.html") {
     const head = cardAppHead(row);
-    const page = new HTMLRewriter()
+    page = new HTMLRewriter()
       .on('meta[name="theme-color"]', { element: (el) => { el.setAttribute("content", BOARD_PAGE); } })
-      .on("head", { element: (el) => { el.append(head, { html: true }); } }).transform(res);
+      .on("head", { element: (el) => { el.append(head, { html: true }); } }).transform(page);
     page.headers.set("Cache-Control", "private, no-cache");   // the board page carries no guest data, but it changes with this app
-    page.headers.delete("ETag");
-    return page;
   }
-  return res;
+  // rewritten as it streams: the length and the stored file's tag no longer describe what is sent
+  page.headers.delete("Content-Length");
+  page.headers.delete("ETag");
+  return page;
 };

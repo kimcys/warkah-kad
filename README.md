@@ -52,7 +52,19 @@ One place each, so moving to `kad.warkah.com.my` is a settings change:
 - `PUBLIC_ORIGIN` and the route in `api/wrangler.toml`: the site.
 - `CARD_HOST` in `api/wrangler.toml`: where published cards are served (may be the same host). Keep in step with `CARD_DOMAIN` in the engine (`src/lib/system-fields.js`).
 
-## Not done yet
+## Done, and not done yet
 
-- Deploy: create the D1 database and R2 bucket, put their ids and names in `wrangler.toml`, add the route/DNS, set the `OTP_PEPPER`, `BUILD_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM` secrets, run the build server on a host (DigitalOcean) and send it `KAD_URL` and `BUILD_SECRET`.
-- Online payment (an admin marks cards paid for now), the privacy notice and terms (sign-in does not link to them yet), English text, an admin screen (the API exists).
+Done:
+- Deployed on Cloudflare (`kad.warkah.com.my`, `npm run deploy`; a staging copy with `--env staging`): D1, R2 with an hourly backup to `warkah-backups`, and the build server as a Cloudflare container (`Builder`, from `../warkah-engine/Dockerfile`), woken by the Worker while there are jobs.
+- Online payment through CHIP (FPX, cards, DuitNow QR, e-wallets) for the website packages, the PDF, the printed cards and the motion video, read back from CHIP before anything is marked paid. Without CHIP keys the pay panel offers ordering by e-mail. `PAYMENT_MODE=fake` and `EMAIL_MODE=fake` work on a local site only (`api/src/lib/local.ts`).
+- The privacy notice, the terms and the refund policy (`/privasi`, `/terma`, `/terma/bayaran-balik`), linked from the footer, the sign-in and the pay panel.
+- The site in Bahasa Malaysia, English, 中文 and தமிழ், the guides and tools included.
+- The staff screen at `/app/admin` (a second factor, `ADMIN_TOTP_KEYS`): find a card, set its package and add-ons, send drafts and record approvals, upload the PDF or the video, record posting.
+- Published cards have the app's not-found page (a real 404) for an address with no card, and security headers (`frame-ancestors 'self'`, `X-Frame-Options`); previews are sandboxed.
+
+Not done yet:
+- Production secrets that still need their real values: `GUEST_KEYS`, the live CHIP keys (`CHIP_SECRET_KEY`, `CHIP_BRAND_ID`), `ADMIN_TOTP_KEYS`.
+- Print shipping rates (`shared/print-prices.js`) are placeholders.
+- Cloudflare's SSL/TLS setting for the zone (Full (strict), Always Use HTTPS).
+- A script policy (`script-src`) for published cards: they run inline scripts and load Firebase, Google Fonts and the map and music hosts, so it needs testing against every theme first.
+- A review of the Chinese and Tamil text by native speakers.

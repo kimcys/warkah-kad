@@ -9,10 +9,10 @@ type H = ReturnType<typeof harness>;
 
 // The Worker with CHIP keys (the real gateway is replaced by a fake fetch), and with the local pretend mode.
 const chipEnv = { ...env, CHIP_SECRET_KEY: "test-secret", CHIP_BRAND_ID: "brand-1", PAYMENT_MODE: "test" };
-const fakeEnv = { ...env, PAYMENT_MODE: "fake" };
+const fakeEnv = { ...env, PAYMENT_MODE: "fake", PUBLIC_ORIGIN: "http://localhost:8787" };   // the pretend gateway exists on a local site only
 const offEnv = { ...env, PAYMENT_MODE: "", CHIP_SECRET_KEY: "", CHIP_BRAND_ID: "" };
 const call = (h: H, e: object, method: string, path: string, body?: unknown, cookie?: string, headers: Record<string, string> = {}) =>
-  h.app.request(`https://kad.test${path}`, { method, headers: { "Content-Type": "application/json", "cf-connecting-ip": h.ip, ...(cookie ? { Cookie: cookie } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }, e);
+  h.app.request(`https://kad.test${path}`, { method, headers: { "Content-Type": "application/json", "cf-connecting-ip": h.ip, ...(cookie ? { Cookie: cookie, Origin: "https://kad.test" } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }, e);
 
 /** A pretend CHIP: purchases it made, and the status each one reports. */
 function chip(test = true) {
@@ -211,7 +211,7 @@ describe("payments: the PDF", () => {
     expect((await call(h, liveEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, cookie)).status).toBe(403);
     const list = await h.json(await call(h, liveEnv, "GET", "/api/admin/payments?kind=pdf&open=1", undefined, sc));
     expect(list.payments.map((p: any) => p.id)).toContain(out.payment.id);
-    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: c, "Content-Type": "application/pdf", "cf-connecting-ip": h.ip }, body }, liveEnv);
+    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: c, Origin: "https://kad.test", "Content-Type": "application/pdf", "cf-connecting-ip": h.ip }, body }, liveEnv);
     expect((await put(new TextEncoder().encode("hello"))).status).toBe(415);
     expect((await put(new TextEncoder().encode("%PDF-1.7 x"), cookie)).status).toBe(403);
     expect((await put(new TextEncoder().encode("%PDF-1.7 the card"))).status).toBe(409);
@@ -248,6 +248,20 @@ describe("payments: the local pretend gateway (PAYMENT_MODE=fake)", () => {
     const st = await h.json(await call(h, fakeEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
     expect(st.payment.status).toBe("paid");
     expect(await cardRow(id)).toEqual({ tier: "basic", status: "paid" });
+  });
+
+  it("is refused on a site that is not local, even with CHIP keys: no pretend page, no online payment at all", async () => {
+    const h = harness();
+    const { id, cookie } = await draftCard(h);
+    const out = await h.json(await call(h, fakeEnv, "POST", `/api/cards/${id}/checkout`, { kind: "card", tier: "basic" }, cookie));
+    for (const deployed of [{ ...env, PAYMENT_MODE: "fake", PUBLIC_ORIGIN: "https://kad.warkah.com.my" }, { ...chipEnv, PAYMENT_MODE: "fake", PUBLIC_ORIGIN: "https://kad.warkah.com.my" }]) {
+      expect((await h.json(await call(h, deployed, "GET", `/api/cards/${id}/payments`, undefined, cookie))).online).toBe(false);
+      expect((await call(h, deployed, "POST", `/api/cards/${id}/checkout`, { kind: "card", tier: "basic" }, cookie)).status).toBe(503);
+      expect((await call(h, deployed, "GET", `/api/payments/fake/${out.payment.id}`)).status).toBe(404);
+      const fd = new FormData(); fd.set("result", "paid");
+      expect((await h.app.request(`https://kad.test/api/payments/fake/${out.payment.id}`, { method: "POST", body: fd, headers: { "cf-connecting-ip": h.ip } }, deployed)).status).toBe(404);
+    }
+    expect((await cardRow(id))?.status).toBe("draft");
   });
 
   it("is not there without PAYMENT_MODE=fake, and a fake payment is never settled by a real setup", async () => {
@@ -392,6 +406,10 @@ describe("payments: the motion video", () => {
     const st = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
     expect(st.payment).toMatchObject({ status: "paid", kind: "video", size: null, delivered: false, hasVideo: false, proofState: "preparing" });
     expect((await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, cookie)).status).toBe(404);
+    // paid: the card's page shows the order in progress (like a print order), not a draft still to check and pay for
+    const orderStatus = async () => (await h.json(await h.call("GET", `/api/cards/${id}`, undefined, cookie))).card.orderStatus;
+    expect(await orderStatus()).toBe("in_progress");
+    expect((await h.json(await h.call("GET", "/api/cards", undefined, cookie))).cards.find((c: any) => c.id === id).orderStatus).toBe("in_progress");
 
     const staff = `adm-${uniq()}@example.com`;
     const sc = await h.signIn(staff);
@@ -400,7 +418,7 @@ describe("payments: the motion video", () => {
     expect(list.payments.map((p: any) => p.id)).toEqual([out.payment.id]);
     expect((await h.json(await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/details`, {}, sc))).proof).toMatchObject({ whatsapp: "0123456789", venue: { name: "Rumah Abang Jamil" } });
     const mp4 = (tail: string) => new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom"), ...new TextEncoder().encode(tail)]);
-    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/video`, { method: "PUT", headers: { Cookie: c, "Content-Type": "video/mp4", "cf-connecting-ip": h.ip }, body }, chipEnv);
+    const put = (body: Uint8Array, c = sc) => h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/video`, { method: "PUT", headers: { Cookie: c, Origin: "https://kad.test", "Content-Type": "video/mp4", "cf-connecting-ip": h.ip }, body }, chipEnv);
     expect((await put(mp4("film"))).status).toBe(409);              // not before the customer approved the draft
     const proof = async (action: string, round: number) => (await call(h, chipEnv, "POST", `/api/admin/payments/${out.payment.id}/proof`, { action, round }, sc)).status;
     for (let round = 0; round < 3; round++) { expect(await proof("sent", round)).toBe(200); expect(await proof("amend", round)).toBe(200); }
@@ -413,10 +431,11 @@ describe("payments: the motion video", () => {
     expect((await put(mp4("film"), cookie)).status).toBe(403);
     expect((await put(mp4("the film"))).status).toBe(200);
     // the PDF upload does not take a video order
-    expect((await h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: sc, "cf-connecting-ip": h.ip }, body: new TextEncoder().encode("%PDF-1.7 x") }, chipEnv)).status).toBe(404);
+    expect((await h.app.request(`https://kad.test/api/admin/payments/${out.payment.id}/pdf`, { method: "PUT", headers: { Cookie: sc, Origin: "https://kad.test", "cf-connecting-ip": h.ip }, body: new TextEncoder().encode("%PDF-1.7 x") }, chipEnv)).status).toBe(404);
 
     const after = await h.json(await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}`, undefined, cookie));
     expect(after.payment).toMatchObject({ delivered: true, hasVideo: true, hasPdf: false });
+    expect(await orderStatus()).toBe("completed");
     const dl = await call(h, chipEnv, "GET", `/api/cards/${id}/payments/${out.payment.id}/video`, undefined, cookie);
     expect(dl.status).toBe(200);
     expect(dl.headers.get("content-type")).toBe("video/mp4");

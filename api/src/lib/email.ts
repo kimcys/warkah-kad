@@ -1,5 +1,6 @@
 // Sending email. Resend's API is documented at https://resend.com/docs/api-reference/emails/send-email and its errors at
 // https://resend.com/docs/api-reference/errors. This module is verified against those docs and NOT yet against the live service.
+import { localSite } from "./local";
 
 export interface EmailMessage {
   to: string;
@@ -140,6 +141,9 @@ export function senderFromEnv(env: Cloudflare.Env): EmailSender {
     }
     console.error("[email] RESEND_API_KEY and a valid EMAIL_FROM (address or 'Name <address>') are both required");
   }
-  if (env.EMAIL_MODE === "fake") return new ConsoleSender();
+  if (env.EMAIL_MODE === "fake") {
+    if (localSite(env)) return new ConsoleSender();
+    console.error("[email] EMAIL_MODE=fake is ignored: PUBLIC_ORIGIN is not localhost (lib/local.ts)");
+  }
   throw new Error("email_not_configured");
 }

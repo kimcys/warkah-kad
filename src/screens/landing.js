@@ -324,7 +324,7 @@ function home({ go, detail }) {
   const palName = h("strong", { class: "mini-ref" });
   const showColours = (list) => {
     chosen = list.slice(0, MAX_COLOURS);
-    palBig.replaceChildren(...chosen.map((c) => h("span", {}, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, c.label))));
+    palBig.replaceChildren(...chosen.map((c) => h("span", {}, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, t(c.label)))));
     palName.textContent = t("{n} daripada {max} warna dipilih", { n: chosen.length, max: MAX_COLOURS });
     for (const b of palRow.children) b.setAttribute("aria-pressed", String(chosen.some((c) => c.hex === b.dataset.hex)));
   };
@@ -334,7 +334,7 @@ function home({ go, detail }) {
     else if (chosen.length < MAX_COLOURS) showColours([...chosen, c]);
   };
   const palRow = h("div", { class: "mini-pals swatches", role: "group", "aria-label": t("Warna pakaian") }, ...COLOUR_FAMILIES.flatMap(([fam]) => DRESS_COLOURS.filter((c) => c.family === fam).slice(0, 2)).map((c) =>
-    h("button", { type: "button", class: "mini-pal one", "data-hex": c.hex, "aria-pressed": "false", "aria-label": c.label, title: c.label, onclick: () => toggle(c) }, h("i", { class: "dab", style: `--dab:${c.hex}` }))));
+    h("button", { type: "button", class: "mini-pal one", "data-hex": c.hex, "aria-pressed": "false", "aria-label": t(c.label), title: t(c.label), onclick: () => toggle(c) }, h("i", { class: "dab", style: `--dab:${c.hex}` }))));
   showColours(chosen);
   const tryPalette = async () => { const { openColourPicker } = await import("../lib/pickers.js"); openColourPicker({ value: chosen, onKeep: (rows) => showColours(rows) }); };
 

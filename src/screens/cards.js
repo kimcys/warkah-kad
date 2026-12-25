@@ -17,6 +17,7 @@ import "../cards.css";
 import { CARD_LIMIT } from "../../shared/card-limit.js";
 import { ASSET_RULES, effectiveFeatures, isNoop, mergePatch, suggestSlug, venueArtFor } from "@warkah/card-kit";
 import { h, icon, toast } from "../lib/dom.js";
+import { BUSINESS } from "../lib/business.js";
 import { getLang, t } from "../lib/i18n.js";
 import { openSheet } from "../lib/sheet.js";
 import { isSignedOut } from "../lib/session.js";
@@ -77,6 +78,8 @@ const backTo = (ctx, path, label) => Object.assign(() => ctx.go(path), { label }
 const statusBadge = (status) => h("span", { class: `badge ${status}` }, t(STATUS_LABEL[status] || status));
 const percent = (c) => (c.completeness?.total ? Math.round((100 * c.completeness.done) / c.completeness.total) : 0);
 const linkTo = (ctx, path, ...kids) => h("a", { href: path, onclick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); ctx.go(path); } }, ...kids);
+/** A link the customer typed, only if it is a web address (http or https): never javascript:, data: or anything else a click would run. */
+const webLink = (url) => { try { const u = new URL(String(url ?? "").trim()); return u.protocol === "https:" || u.protocol === "http:" ? u.href : ""; } catch { return ""; } };
 const copyText = async (text) => { try { await navigator.clipboard.writeText(text); toast(t("Pautan disalin")); } catch { window.prompt(t("Salin pautan ini"), text); } };
 /** Sunday, 30 May 2030 from the card's ISO start, in Malaysian wall time. */
 const eventDate = (iso, lang = "ms") => { const d = new Date(iso || ""); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(lang === "en" ? "en-MY" : "ms-MY", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kuala_Lumpur" }); };
@@ -108,7 +111,7 @@ async function cardsHome(ctx) {
       h("h2", { class: "sec" }, t("Padam {name}?", { name: card.names || card.slug })),
       h("p", {}, t("Kad, gambar, ucapan dan RSVP akan dipadam. Pautan kad akan berhenti berfungsi. Tindakan ini tidak boleh dibatalkan.")),
       // an order still in progress: say plainly what deleting does to it
-      card.orderStatus === "in_progress" ? h("p", { class: "quiet" }, t("Kad ini ada tempahan yang belum selesai. Selepas dipadam, anda tidak lagi boleh melihat atau memuat turunnya di sini. Hubungi Warkah melalui WhatsApp jika perlu.")) : null,
+      card.orderStatus === "in_progress" ? h("p", { class: "quiet" }, t("Kad ini ada tempahan yang belum selesai. Selepas dipadam, anda tidak lagi boleh melihat atau memuat turunnya di sini. E-mel Warkah di {email} jika perlu.", { email: BUSINESS.email })) : null,
       err, h("div", { class: "actions" }, h("button", { type: "button", class: "btn light", onclick: close }, t("Batal")), remove));
   });
   const tile = (c) => {
@@ -369,7 +372,7 @@ async function giftsView(ctx, id) {
       h("h3", {}, g.name || t("Hadiah tanpa nama")),
       h("p", { class: "quiet" }, [g.price ? `${t("Anggaran")} ${/^\s*rm/i.test(g.price) ? g.price : `RM${g.price}`}` : "", priceOf(g.price) > limit ? t("Boleh dikongsi") : t("Seorang pemberi")].filter(Boolean).join(" · ")),
       g.note ? h("p", { class: "small" }, g.note) : null,
-      g.url ? h("a", { class: "small", href: g.url, target: "_blank", rel: "noopener noreferrer" }, t("Pautan kedai"), icon("share")) : null,
+      webLink(g.url) ? h("a", { class: "small", href: webLink(g.url), target: "_blank", rel: "noopener noreferrer" }, t("Pautan kedai"), icon("share")) : null,
       claimText(g)),
     h("button", { type: "button", class: "btn light slim", onclick: edit, "aria-label": t("Edit {name}", { name: g.name || t("hadiah") }) }, t("Edit"))));
   // claims on items that were in the published card but are no longer in the draft

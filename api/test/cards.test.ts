@@ -234,6 +234,25 @@ describe("cards: saving the draft", () => {
     expect((await patch(h, cookie, card.id, 1, { gallery: [{ src: "gallery/1.webp", width: 10, height: 10, alt: "a" }], duitnow: { image: "duitnow/qr.png" }, music: { src: "audio/song.m4a", type: "audio/mp4", title: "t", artist: "a" } })).status).toBe(200);
   });
 
+  it("stores only web links in the link fields: http(s), or an address still without its scheme", async () => {
+    const h = harness();
+    const { cookie } = await signedIn(h);
+    const { card } = await newCard(h, cookie);
+    const gift = (url: string) => ({ gifts: { items: [{ id: "g1", name: "Mesin kopi", price: "RM 350", note: "", url }] } });
+    for (const bad of [{ venue: { maps: "javascript:alert(1)" } }, { venue: { waze: " JaVaScRiPt:alert(1)" } }, { venue: { maps: "java\tscript:alert(1)" } },
+      { venue: { maps: "data:text/html,<script>alert(1)</script>" } }, { venue: { maps: "vbscript:x" } }, gift("javascript:alert(document.cookie)"), gift("data:text/html,x")]) {
+      const res = await patch(h, cookie, card.id, 1, bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+      expect((await h.json(res)).error).toBe("invalid_link");
+    }
+    const saved = await patch(h, cookie, card.id, 1, { venue: { maps: "https://maps.app.goo.gl/abc", waze: "waze.com/ul/hw283" }, ...gift("https://shopee.com.my/x") });
+    expect(saved.status).toBe(200);
+    // typed letter by letter: a half-written link is still saved (the full check is at preview and publish)
+    expect((await patch(h, cookie, card.id, 2, gift("https://sho"))).status).toBe(200);
+    const draft = (await h.json(await h.call("GET", `/api/cards/${card.id}`, undefined, cookie))).draft;
+    expect(draft.venue).toMatchObject({ maps: "https://maps.app.goo.gl/abc", waze: "waze.com/ul/hw283" });
+  });
+
   it("cleans what is written: control characters, long text, and any markup in the HTML fields", async () => {
     const h = harness();
     const { cookie } = await signedIn(h);
@@ -411,6 +430,13 @@ describe("cards: the address", () => {
     expect((await check("ab")).ok).toBe(false);
     expect((await check("admin")).problem).toMatch(/dikhaskan/);
     expect((await check(theirs.card.slug)).problem).toMatch(/sudah digunakan/);
+    // a deleted card keeps its address: the check says so, and saving it agrees
+    const gone = await newCard(h, b.cookie);
+    const kept = `kept-${uniq()}`;
+    expect((await h.call("PUT", `/api/cards/${gone.card.id}/slug`, { slug: kept }, b.cookie)).status).toBe(200);
+    expect((await h.call("DELETE", `/api/cards/${gone.card.id}`, undefined, b.cookie)).status).toBe(200);
+    expect((await check(kept)).problem).toMatch(/sudah digunakan/);
+    expect((await h.call("PUT", `/api/cards/${mine.card.id}/slug`, { slug: kept }, a.cookie)).status).toBe(409);
   });
 
   it("sets the address while it is a draft, and refuses a taken or reserved one", async () => {

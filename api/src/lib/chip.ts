@@ -4,6 +4,8 @@
 // The Worker never trusts a redirect or a callback body: it reads the purchase back from this API before anything is marked paid.
 // PAYMENT_MODE=fake (local development only) replaces CHIP with a pretend payment page served by this Worker.
 
+import { localSite } from "./local";
+
 export const CHIP_API = "https://gate.chip-in.asia/api/v1";
 
 export type ChipStatus = "paid" | "pending" | "failed" | "cancelled";
@@ -24,9 +26,10 @@ export interface PurchaseState { status: ChipStatus; amountSen: number | null; c
 
 export class PaymentUnavailable extends Error {}
 
-/** Whether online payment is set up: CHIP keys, or the local pretend mode. */
+/** Whether online payment is set up: CHIP keys, or the local pretend mode. PAYMENT_MODE=fake on a site that is not local (lib/local.ts) is
+ *  no mode at all: online payment is off, even with CHIP keys, and the pay panel offers ordering by e-mail. No pretend page, nothing paid. */
 export function paymentMode(env: Cloudflare.Env): "chip" | "fake" | null {
-  if (env.PAYMENT_MODE === "fake") return "fake";
+  if (env.PAYMENT_MODE === "fake") return localSite(env) ? "fake" : null;
   return env.CHIP_SECRET_KEY && env.CHIP_BRAND_ID ? "chip" : null;
 }
 

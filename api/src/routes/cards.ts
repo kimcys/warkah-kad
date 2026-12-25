@@ -4,7 +4,7 @@ import { CARD_LIMIT } from "../../../shared/card-limit.js";
 import * as v from "valibot";
 import { supportsCeremony, wordingSchema, OFFERED_FEATURES, THEME_KEYS, TIERS, effectiveFeatures, isValidSlug, sanitizeDraft, slugProblem } from "@warkah/card-kit";
 import catalogue from "@warkah/card-kit/catalogue.json";
-import { CARD_SELECT, cardLang, addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, EDITABLE_KEYS, KIT_VERSION, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
+import { CARD_SELECT, cardLang, addonsOf, ownedCard, assetsOf, assetView, cardView, fullView, parseDraft, statusOf, mergePatch, fileRefProblems, linkProblems, EDITABLE_KEYS, KIT_VERSION, MAX_DRAFT_BYTES, type AssetRow, type CardRow } from "../lib/cards";
 import { UPLOAD_STATUS, inspect, place, ruleFor, unreference } from "../lib/card-assets";
 import { serveObject } from "../lib/media";
 import { deletePrefix, livePrefix, livePreview, newToken, previewView, publishView, type JobRow } from "../lib/previews";
@@ -183,6 +183,11 @@ cardRoutes.patch("/:id", async (c) => {
     return c.json({ error: "invalid_input", fields: ["host.wording"] }, 400);
   const badRefs = fileRefProblems(merged);
   if (badRefs.length) return c.json({ error: "invalid_input", fields: badRefs }, 400);
+  // only links this save changes: a link saved before this check existed must not block every other edit (the builder and the kit's
+  // publish check never show or build it anyway)
+  const at = (d: Record<string, any>, path: string) => path.split(".").reduce<any>((o, k) => (o == null ? undefined : o[k]), d);
+  const badLinks = linkProblems(merged).filter((path) => at(merged, path) !== at(previous, path));
+  if (badLinks.length) return c.json({ error: "invalid_link", fields: badLinks }, 400);
 
   const { draft, changes } = sanitizeDraft(merged);
   const json = JSON.stringify(draft);
@@ -243,9 +248,11 @@ cardRoutes.put("/:id/slug", async (c) => {
   return c.json(await fullView(db, (await db.prepare(CARD_SELECT + " WHERE id = ?").bind(row.id).first<CardRow>())!));
 });
 
-/** An address another card already uses. */
+/** An address another card already uses, or used: a deleted card keeps its address (see the delete route), because it may be printed or
+ *  sitting in guests' chats, and a stranger must not take it over. The unique index on cards.slug counts deleted cards too, so the check
+ *  and the save always agree. */
 async function slugTaken(db: D1Database, slug: string, card: CardRow): Promise<boolean> {
-  return !!(await db.prepare("SELECT 1 AS x FROM cards WHERE slug = ? AND id != ? AND status != 'archived'").bind(slug, card.id).first());
+  return !!(await db.prepare("SELECT 1 AS x FROM cards WHERE slug = ? AND id != ?").bind(slug, card.id).first());
 }
 
 // ---------- files

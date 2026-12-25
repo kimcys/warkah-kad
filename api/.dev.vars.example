@@ -1,5 +1,8 @@
 # Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
 OTP_PEPPER=dev-only-change-me
+# The site's address. Local: the pretend modes below (EMAIL_MODE=fake, PAYMENT_MODE=fake) work only while this is localhost or 127.0.0.1
+# (api/src/lib/local.ts); on any other address they are ignored and the Worker fails closed. Use http://localhost:5180 with Google sign-in.
+PUBLIC_ORIGIN=http://localhost:8787
 # Sign-in codes: "fake" prints them in the Worker's log. To send real email through Resend instead, comment EMAIL_MODE out and set both of these
 # (the sending domain must be verified in Resend; until then Resend only delivers to the e-mail address of your own Resend account).
 EMAIL_MODE=fake
@@ -22,6 +25,5 @@ PAYMENT_MODE=test
 
 # Continue with Google (api/src/lib/google.ts). Optional: without both, the button is hidden. The OAuth client must list
 # http://localhost:5180/api/auth/google/callback as a redirect URI, and the local site must be opened at that address.
-# PUBLIC_ORIGIN=http://localhost:5180
 # GOOGLE_CLIENT_ID=...apps.googleusercontent.com
 # GOOGLE_CLIENT_SECRET=...

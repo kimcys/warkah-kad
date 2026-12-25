@@ -64,7 +64,10 @@ export function printSummary(draft, { design, edit, product } = {}) {
 }
 
 const RM = (n) => `RM${Number.isInteger(n) ? n : n.toFixed(2)}`;
-const METHODS = () => h("p", { class: "pay-methods" }, icon("lock"), t("Bayaran selamat melalui CHIP: FPX perbankan dalam talian, kad debit/kredit, DuitNow QR dan e-dompet."));
+// Under every pay button: how CHIP takes the money, and the refund policy before anyone pays (in a new tab, so the order being filled in stays).
+const METHODS = () => h("div", { class: "pay-notes" },
+  h("p", { class: "pay-methods" }, icon("lock"), t("Bayaran selamat melalui CHIP: FPX perbankan dalam talian, kad debit/kredit, DuitNow QR dan e-dompet.")),
+  h("p", { class: "pay-methods" }, h("a", { href: "/terma/bayaran-balik", target: "_blank", rel: "noopener" }, t("Baca polisi bayaran balik sebelum membayar"))));
 
 async function go_(api, cardId, body, onError) {
   try {

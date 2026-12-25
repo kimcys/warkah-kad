@@ -302,7 +302,7 @@ function dressColorsField(field, { value, onInput }) {
   const draw = () => {
     const picked = rows.filter((c) => c.hex);
     body.replaceChildren(
-      picked.length ? h("div", { class: "dabs" }, ...picked.map((c) => h("span", { class: "palette-dab" }, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, c.label))))
+      picked.length ? h("div", { class: "dabs" }, ...picked.map((c) => h("span", { class: "palette-dab" }, h("i", { class: "dab", style: `--dab:${c.hex}` }), h("small", {}, t(c.label)))))
         : h("span", { class: "quiet" }, t("Belum ada warna dipilih.")),
       h("button", { type: "button", class: "btn light slim", onclick: () => openColourPicker({ value: rows, onKeep: (next) => { rows = next; draw(); onInput(next); } }) },
         icon("plus"), picked.length ? t("Tukar warna ({n}/{max})", { n: picked.length, max: MAX_DRESS_COLOURS }) : t("Pilih warna")));

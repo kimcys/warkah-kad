@@ -182,7 +182,7 @@ describe("sessions", () => {
 
   it("logout ends the session", async () => {
     const { cookie } = await signIn("bye@example.com");
-    expect((await call("/api/auth/logout", {}, { Cookie: cookie })).status).toBe(200);
+    expect((await call("/api/auth/logout", {}, { Cookie: cookie, Origin: ORIGIN })).status).toBe(200);
     expect((await call("/api/auth/me", undefined, { Cookie: cookie })).status).toBe(401);
   });
 
@@ -191,6 +191,17 @@ describe("sessions", () => {
     expect(res.status).toBe(403);
     expect(sent).toHaveLength(0);
   });
+
+  it("refuses a write on the session cookie that comes with no Origin, unless the browser says it is same-origin", async () => {
+    const { cookie } = await signIn("no-origin@example.com");
+    // a page elsewhere cannot make a browser leave Origin out of a write; a script or an old client can, and it gets nothing done
+    expect((await call("/api/auth/logout", {}, { Cookie: cookie })).status).toBe(403);
+    expect((await call("/api/auth/logout", {}, { Cookie: cookie, "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect((await call("/api/auth/me", undefined, { Cookie: cookie })).status).toBe(200);      // reads are not writes
+    expect((await call("/api/auth/logout", {}, { Cookie: cookie, "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
+    // without the cookie there is nothing to forge: the sign-in itself still works from any client
+    expect((await call("/api/auth/otp/request", { email: "no-origin-2@example.com" })).status).toBe(200);
+  });
 });
 
 describe("email configuration", () => {
@@ -198,9 +209,13 @@ describe("email configuration", () => {
     expect(() => senderFromEnv({ ...env, RESEND_API_KEY: undefined, EMAIL_FROM: undefined, EMAIL_MODE: undefined })).toThrow("email_not_configured");
   });
 
-  it("allows the console sender only when EMAIL_MODE is fake", () => {
-    expect(() => senderFromEnv({ ...env, EMAIL_MODE: "fake" })).not.toThrow();
-    expect(() => senderFromEnv({ ...env, EMAIL_MODE: "true" })).toThrow();
+  it("allows the console sender only when EMAIL_MODE is fake, and only on a local site", () => {
+    expect(() => senderFromEnv({ ...env, EMAIL_MODE: "fake", PUBLIC_ORIGIN: "http://localhost:8787" })).not.toThrow();
+    expect(() => senderFromEnv({ ...env, EMAIL_MODE: "fake", PUBLIC_ORIGIN: "http://127.0.0.1:5180" })).not.toThrow();
+    expect(() => senderFromEnv({ ...env, EMAIL_MODE: "true", PUBLIC_ORIGIN: "http://localhost:8787" })).toThrow();
+    // a deployed Worker with the fake mode left on fails closed: no sign-in code printed to a log
+    for (const origin of ["https://kad.warkah.com.my", "https://localhost.evil.example", "", undefined])
+      expect(() => senderFromEnv({ ...env, EMAIL_MODE: "fake", PUBLIC_ORIGIN: origin as string, RESEND_API_KEY: undefined, EMAIL_FROM: undefined }), String(origin)).toThrow("email_not_configured");
   });
 
   it("answers 500 email_not_configured on the real app without credentials", async () => {

@@ -66,8 +66,8 @@ export const MAX_DRAFT_BYTES = 100_000;
 export const DRAFT_IDLE_DAYS = 90;
 export { KIT_VERSION, mergePatch };
 
-// A repeat order stays in progress until staff finish every paid order of this product.
-export const CARD_SELECT = `SELECT cards.*, CASE WHEN cards.product IN ('pdf','print') THEN
+// A repeat order stays in progress until staff finish every paid order of this product (the PDF sent, the cards posted, the final video uploaded).
+export const CARD_SELECT = `SELECT cards.*, CASE WHEN cards.product IN ('pdf','print','video') THEN
   (SELECT CASE WHEN COUNT(*) = 0 THEN NULL WHEN COUNT(delivered_at) < COUNT(*) THEN 'in_progress' ELSE 'completed' END
    FROM payments WHERE card_id = cards.id AND kind = cards.product AND status = 'paid')
   END AS order_status FROM cards`;
@@ -217,5 +217,30 @@ export function fileRefProblems(draft: Record<string, any>): string[] {
   if (draft.music?.type !== undefined && !["audio/mpeg", "audio/mp4"].includes(String(draft.music.type))) bad.push("music.type");
   if (draft.music?.fallback !== undefined) bad.push("music.fallback");
   if (draft.duitnow?.image !== undefined && !/^duitnow\/qr\.(png|webp)$/.test(String(draft.duitnow.image))) bad.push("duitnow.image");
+  return bad;
+}
+
+/** Whether a link the customer typed is safe to save: empty, an address without a scheme yet (the kit adds https:// when the card is
+ *  built), or http(s). Anything with another scheme (javascript:, data:, vbscript:, ...) would run or open something else when clicked, in
+ *  the builder or on the card, so it is never stored. The browser ignores tabs, newlines and spaces inside a scheme ("java\tscript:"),
+ *  so they are dropped before looking. The full check (Google Maps or Waze, https only) is the kit's checkUrl, at preview and publish:
+ *  autosave stores what is typed, letter by letter, and "https://sho" must not be refused on the way. */
+export function safeLink(value: unknown): boolean {
+  if (value === undefined || value === null || value === "") return true;
+  if (typeof value !== "string" || value.length > 500) return false;
+  const text = value.replace(/[\u0000- \u007f]/g, "");
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text)?.[1]?.toLowerCase();
+  if (!scheme) return true;
+  // "maps.app.goo.gl:443/..." would read as a scheme: a host with a dot is an address, not a scheme
+  if (scheme.includes(".")) return true;
+  return scheme === "https" || scheme === "http";
+}
+
+/** The draft's link fields (the venue's map links and every gift's shop link) that are not safe to store, as field paths. */
+export function linkProblems(draft: Record<string, any>): string[] {
+  const bad: string[] = [];
+  for (const key of ["maps", "waze"]) if (isObject(draft.venue) && !safeLink(draft.venue[key])) bad.push(`venue.${key}`);
+  const items = draft.gifts?.items;
+  if (Array.isArray(items)) items.forEach((g: any, i: number) => { if (isObject(g) && !safeLink(g.url)) bad.push(`gifts.items.${i}.url`); });
   return bad;
 }

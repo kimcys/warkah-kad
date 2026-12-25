@@ -72,6 +72,10 @@ export const sameOriginOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (new URL(c.req.url).pathname === "/api/payments/chip/callback") return next();
   const origin = c.req.header("Origin");
   if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: "forbidden_origin" }, 403);
+  // No Origin at all: every browser sends one on a POST, PATCH, PUT or DELETE from a page (fetch or form), so a write that rides on the session
+  // cookie without one is not from our pages; it is refused unless the browser says it is same-origin (Sec-Fetch-Site). Calls without the
+  // cookie are server to server and prove themselves another way: the build server's BUILD_SECRET (routes/build.ts), CHIP's callback above.
+  if (!origin && readSessionToken(c) && c.req.header("Sec-Fetch-Site") !== "same-origin") return c.json({ error: "forbidden_origin" }, 403);
   await next();
 };
 

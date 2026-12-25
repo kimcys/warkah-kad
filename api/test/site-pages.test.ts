@@ -33,6 +33,18 @@ describe("the site's own pages", () => {
     }
   });
 
+  it("answers an address the app has no page for with its shell and a real 404 (the app draws its not-found screen)", async () => {
+    for (const path of ["/harga", "/x", "/panduan/tiada-panduan", "/p", "/p/", "/apa-ini/lagi"]) {
+      const res = await get(path);
+      expect(res.status, path).toBe(404);
+      expect(await res.text()).toBe("shell");
+      expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
+    }
+    // the app's own routes keep their 200
+    for (const path of ["/app", "/app/cards/new", "/app/cards/abc/bayaran/def", "/app/admin", "/panduan/mesej-jemputan-whatsapp", "/index.html"]) expect((await get(path)).status, path).toBe(200);
+    expect((await get("/robots.txt")).status).toBe(200);
+  });
+
   it("never serves a saved copy under its own address", async () => {
     expect((await get("/_pre/home")).status).toBe(404);
     expect((await get("/_pre")).status).toBe(404);
