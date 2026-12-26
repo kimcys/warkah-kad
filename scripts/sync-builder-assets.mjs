@@ -57,7 +57,7 @@ copy(join(engine, "previews"), join(root, "public", "preview"), `builder preview
 // The export is git-ignored in the engine; without it the site falls back to the kit's theme thumbnails.
 {
   const intro = join(engine, "design-export", "card-intro");
-  const posters = join(engine, "design-export", "card-posters", "posters");
+  const posters = join(engine, "design-export", "card-posters");   // <code>.jpg, straight in the folder (was card-posters/posters/ until 26 Dec 2026)
   const out = join(root, "public", "builder", "catalog");
   const manifest = join(intro, "catalog-data.js");
   if (!existsSync(manifest)) console.warn(`! catalogue skipped: ${manifest} not found (the export lives in the engine's design-export/)`);
