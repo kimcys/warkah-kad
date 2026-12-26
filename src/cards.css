@@ -140,7 +140,8 @@
 .row-acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .iconbtn.cd-small { width: 36px; height: 36px; }
 .field.list > .btn, .field > .btn { justify-self: start; }
-.cd-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* !important: a row's "input { width: 100% }" stretched the hidden file inputs past the screen, and the whole page with them */
+.cd-hidden { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden; clip-path: inset(50%); }
 .cd-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--wk-ok); font: var(--wk-label); }
 .cd-ok .ico svg { width: 16px; height: 16px; }
 .cd-small { font: var(--wk-small); }

@@ -148,9 +148,13 @@ export function designLive(index) {
     if (audio) {
       audio.pause();
       audio.replaceChildren();
-      doc.getElementById("musicNavButton")?.remove();
-      const nav = doc.querySelector(".bottom-nav");
-      nav?.style.setProperty("--nav-count", nav.querySelectorAll("button").length);
+    }
+    // The music button shows whether the card has music. It plays nothing here, so it cannot be pressed.
+    const music = doc.getElementById("musicNavButton");
+    if (music) {
+      music.style.pointerEvents = "none";
+      music.tabIndex = -1;
+      music.setAttribute("aria-hidden", "true");
     }
     page = readPage(doc);
     page.wordingDefaults = {
@@ -372,6 +376,13 @@ export function designLive(index) {
         if (box) { const html = lines.map((l, i) => escHtml(i && !/^&/.test(l) ? `& ${l}` : l)).join("<br>"); if (box.innerHTML !== html) box.innerHTML = html; }
         sec.querySelector(".mempelai-role")?.toggleAttribute("hidden", !lines.length);
       }
+    }
+
+    // the music button and the width of the bar's other buttons, as on a card built with or without music
+    const music = doc.getElementById("musicNavButton"), nav = music?.closest(".bottom-nav");
+    if (nav) {
+      music.classList.toggle("wk-hide", features.music !== true);
+      nav.style.setProperty("--nav-count", nav.querySelectorAll("button:not(.wk-hide)").length);
     }
 
     // the date, in each form the card prints it
