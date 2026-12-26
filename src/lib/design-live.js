@@ -9,12 +9,13 @@ import { resolveWording, nameInitial } from "@warkah/card-kit";
 //   pictures   doodle faces, the venue drawing and the programme icons are drawn here with the kit's own drawings
 //   colours    the palette (html[data-palette], every palette's CSS is in the page) and the dress-code colours, in the design's own tiles
 //   sections   a part the customer switched off is hidden
-//   dates      the sample's date, in every way the card prints it, swapped for the customer's
+//   dates      the sample's date, in every way the card prints it, swapped for the customer's; the month calendar is drawn again
 // The frame is zoomed (not transformed) so its text stays sharp, and it follows the field being edited only when that field is out of sight.
 import QRCode from "qrcode";
 import { DAYS, MONTHS, ayatFor, completeDraft, doodleFace, hijriOf, htmlToLines, partsIn, sampleFor, time12, timeWords, timelineIcon, venueArt, venueArtFor, VENUE_ARTS } from "@warkah/card-kit";
 import { h } from "./dom.js";
 import { t } from "./i18n.js";
+import { drawMonth } from "./month-grid.js";
 
 const TZ = "Asia/Kuala_Lumpur";
 const pad = (n) => String(n).padStart(2, "0");
@@ -188,7 +189,7 @@ export function designLive(index) {
       rows[list] = groups.filter((g) => g.parent && g.rows.length);
     }
     const texts = [];
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("script,style,noscript,[data-f]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("script,style,noscript,[data-f],.cal-grid") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.trim()) texts.push([n, n.data]);
     const dress = doc.querySelector("#dressCode .swatches, #dressCode .dresscode-grid");
     return { rows, texts, dress, dressProto: dress?.firstElementChild?.cloneNode(true) || null, faces: {} };
@@ -384,6 +385,11 @@ export function designLive(index) {
       const next = whole.has(trimmed) ? orig.replace(trimmed, whole.get(trimmed)) : re ? orig.replace(re, (m) => pairs.get(m)) : orig;
       if (n.data !== next) n.data = next;
     }
+    // the month calendar is drawn again for the customer's month (its cells are plain numbers: swapping texts would misplace them)
+    try {
+      const when = partsIn(mine.date.start, mine.date.timeZone || TZ), mon = MONTHS[lang][when.m - 1];
+      doc.querySelectorAll(".month-cal").forEach((cal) => drawMonth(cal, when, `${mon} ${when.y}: ${when.d} ${mon}`));
+    } catch { /* no date yet */ }
 
     // the location QR codes, from the customer's own links (the design's own while a link is not there yet)
     for (const img of doc.querySelectorAll("img")) {
